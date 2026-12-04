@@ -24,7 +24,7 @@ jobs:
           apt-get install -y --no-install-recommends \
             git ca-certificates curl build-essential pkg-config \
             libgtk-4-dev libadwaita-1-dev libvte-2.91-gtk4-dev
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Rust (sürüm rust-toolchain.toml'dan)
         run: |
           curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs \
@@ -39,5 +39,5 @@ jobs:
     name: Bağımlılık denetimi (cargo-deny)
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: EmbarkStudios/cargo-deny-action@v2
