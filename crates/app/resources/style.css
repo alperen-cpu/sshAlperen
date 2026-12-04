@@ -234,6 +234,13 @@ button:drop(active) {
   font-size: 0.8em;
 }
 
+.tag-chip.group-chip {
+  background-color: var(--ls-selected);
+  color: var(--ls-accent-text);
+  box-shadow: none;
+  font-weight: 600;
+}
+
 /* --- Renkler (koyu) --- */
 
 @media (prefers-color-scheme: dark) {

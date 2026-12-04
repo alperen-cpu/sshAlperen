@@ -129,6 +129,13 @@ impl HostCard {
         while let Some(child) = imp.tags_box.first_child() {
             imp.tags_box.remove(&child);
         }
+        // Grup adı ilk çip: ana ekranda hostun hangi grupta olduğu görünsün.
+        let group = item.meta.group();
+        if let Some(group) = &group {
+            let group_chip = chip(group.as_str());
+            group_chip.add_css_class("group-chip");
+            imp.tags_box.append(&group_chip);
+        }
         let tags = item.meta.tags();
         for tag in tags.iter().take(MAX_TAGS) {
             imp.tags_box.append(&chip(tag.as_str()));
@@ -137,7 +144,8 @@ impl HostCard {
             imp.tags_box
                 .append(&chip(&format!("+{}", tags.len() - MAX_TAGS)));
         }
-        imp.tags_box.set_visible(!tags.is_empty());
+        imp.tags_box
+            .set_visible(group.is_some() || !tags.is_empty());
 
         let favorite = item.meta.favorite;
         let (icon, tooltip) = if favorite {

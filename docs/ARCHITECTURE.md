@@ -83,7 +83,7 @@ resources/
 ├─────────────┬─────────────────────────────────────────────────┤
 │ Tüm hostlar │ 🔍 arama                       [+ Yeni host ▾]  │ ← HomePage
 │ Favoriler   │ Gruplar:  [📁 Üretim] [📁 Ev]                   │   (sabit sekme)
-│ ETİKETLER   │ Hostlar:  [kart] [kart] [kart]  (grupsuzlar)    │
+│ ETİKETLER   │ Hostlar:  [kart] [kart] [kart]  (tümü)          │
 │ # prod      │                                                 │
 └─────────────┴─────────────────────────────────────────────────┘
 ```

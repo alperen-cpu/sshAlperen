@@ -2,8 +2,8 @@
 //! Arayüz yalnızca sonucu çizer.
 //!
 //! Düzen (Termius gibi):
-//! - Tüm hostlar: üstte gruplar (içindeki host sayısıyla), altta grupsuz
-//!   hostlar. Gruptaki hostlar grubun içinde görünür.
+//! - Tüm hostlar: üstte gruplar (içindeki host sayısıyla), altta **tüm**
+//!   hostlar; gruptaki hostlar hem burada hem grubun içinde görünür.
 //! - Arama yapılırken gruplara bakılmaz; eşleşen tüm hostlar düz listelenir.
 //! - Grup, favoriler, etiket görünümleri: yalnızca o hostlar.
 
@@ -87,7 +87,7 @@ pub fn arrange(
                     hosts: HostFilter::Group(g.clone()).count(items),
                 })
                 .collect(),
-            hosts: matching(&|i| i.meta.group().is_none()),
+            hosts: matching(&|_| true),
         },
         filter => Listing {
             groups: Vec::new(),
@@ -132,7 +132,7 @@ mod tests {
     }
 
     #[test]
-    fn all_view_shows_groups_then_ungrouped_hosts() {
+    fn all_view_shows_groups_then_all_hosts() {
         let (lib, items) = library();
         let listing = arrange(&items, &lib.groups(), &HostFilter::All, "");
         assert_eq!(
@@ -148,7 +148,7 @@ mod tests {
                 },
             ]
         );
-        assert_eq!(labels(&listing), ["db", "nas"]);
+        assert_eq!(labels(&listing), ["db", "nas", "web"]);
     }
 
     #[test]
