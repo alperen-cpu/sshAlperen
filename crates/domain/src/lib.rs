@@ -1,0 +1,23 @@
+//! Uygulamanın saf alan modeli.
+//!
+//! Bu crate'in kuralları (bkz. `docs/ARCHITECTURE.md`):
+//! - Dosya, ağ, süreç ya da GTK erişimi yoktur; her şey birim testle doğrulanabilir.
+//! - Dışarıdan gelen her metin (config, arama kutusu) burada doğrulanmış tiplere
+//!   dönüşür. Geçersiz bir değer bu tiplerle temsil edilemez.
+//! - Çalıştırılacak komut satırları yalnızca [`session::SessionSpec::command`]
+//!   ile üretilir; başka hiçbir yerde argv birleştirilmez.
+
+#![forbid(unsafe_code)]
+
+pub mod host;
+pub mod session;
+pub mod settings;
+pub mod validate;
+
+pub use host::HostEntry;
+pub use session::{
+    CommandLine, Destination, ExitStatus, InvalidTransition, Programs, SessionEvent, SessionSpec,
+    SessionState,
+};
+pub use settings::Settings;
+pub use validate::{HostAlias, Hostname, Port, Username, ValidationError};

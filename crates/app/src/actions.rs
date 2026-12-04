@@ -1,0 +1,54 @@
+//! Pencere eylemlerinin ve kısayollarının tek kaydı.
+//!
+//! Yeni bir eylem: buraya ad + kısayol ekle, davranışı `ui/window.rs` içindeki
+//! `setup_actions`a yaz. Kısayollar Ctrl+Shift ile başlar: Ctrl+K, Ctrl+W,
+//! Ctrl+C gibi tuşlar terminalde çalışan programlara (bash, vim…) aittir.
+
+/// Pencere (`win.`) eylem adları.
+pub mod win {
+    pub const SEARCH: &str = "search";
+    pub const LOCAL_TAB: &str = "local-tab";
+    pub const CLOSE_TAB: &str = "close-tab";
+    pub const RECONNECT: &str = "reconnect";
+    pub const COPY: &str = "copy";
+    pub const PASTE: &str = "paste";
+    pub const RELOAD_HOSTS: &str = "reload-hosts";
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct Shortcut {
+    pub action: &'static str,
+    pub accels: &'static [&'static str],
+}
+
+pub const SHORTCUTS: &[Shortcut] = &[
+    Shortcut {
+        action: win::SEARCH,
+        accels: &["<Ctrl><Shift>k"],
+    },
+    Shortcut {
+        action: win::LOCAL_TAB,
+        accels: &["<Ctrl><Shift>t"],
+    },
+    Shortcut {
+        action: win::CLOSE_TAB,
+        accels: &["<Ctrl><Shift>w"],
+    },
+    Shortcut {
+        action: win::RECONNECT,
+        accels: &["<Ctrl><Shift>r"],
+    },
+    Shortcut {
+        action: win::COPY,
+        accels: &["<Ctrl><Shift>c"],
+    },
+    Shortcut {
+        action: win::PASTE,
+        accels: &["<Ctrl><Shift>v"],
+    },
+];
+
+/// `win.<ad>` biçimi.
+pub fn detailed(action: &str) -> String {
+    format!("win.{action}")
+}

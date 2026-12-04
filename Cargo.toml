@@ -1,0 +1,50 @@
+[workspace]
+resolver = "3"
+members = ["crates/domain", "crates/ssh-config", "crates/store", "crates/app"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.100"
+license = "GPL-3.0-or-later"
+publish = false
+
+# Sürümler tek yerde: crate'ler `dep.workspace = true` ile kullanır.
+[workspace.dependencies]
+domain = { path = "crates/domain" }
+ssh-config = { path = "crates/ssh-config" }
+store = { path = "crates/store" }
+
+adw = { version = "0.9", package = "libadwaita", features = ["v1_8"] }
+gtk = { version = "0.11", package = "gtk4", features = ["v4_18"] }
+vte4 = { version = "0.10", features = ["v0_80", "gtk_v4_18"] }
+glib-build-tools = "0.22"
+
+glob = "0.3"
+rustix = { version = "1", features = ["process"] }
+serde = { version = "1", features = ["derive"] }
+thiserror = "2"
+toml = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+tempfile = "3"
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+missing_debug_implementations = "warn"
+
+[workspace.lints.clippy]
+# Hata yönetimi açık olsun: üretim kodunda panik yerine Result.
+unwrap_used = "warn"
+dbg_macro = "warn"
+todo = "warn"
+# Çıktı `tracing` üzerinden gider; doğrudan print kullanılmaz.
+print_stdout = "warn"
+print_stderr = "warn"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "debuginfo"
+# Taşmalar release'te de yakalansın.
+overflow-checks = true

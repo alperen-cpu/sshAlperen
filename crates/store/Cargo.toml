@@ -1,0 +1,19 @@
+[package]
+name = "store"
+description = "Uygulamanın kendi verileri: güvenli dizin/dosya işlemleri ve ayarların kalıcılığı."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+domain.workspace = true
+rustix.workspace = true
+serde.workspace = true
+tempfile.workspace = true
+thiserror.workspace = true
+toml.workspace = true
+
+[lints]
+workspace = true

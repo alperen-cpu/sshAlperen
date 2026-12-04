@@ -1,0 +1,58 @@
+# sshAlperen
+
+Ubuntu için hafif, yerel (GTK4 + libadwaita) bir SSH istemcisi. Rust ile yazıldı.
+
+- **Hızlı:** Electron/WebView yok. Terminal motoru VTE (GNOME Terminal'in motoru).
+- **Güvenilir:** SSH işini sistemdeki OpenSSH yapar; uygulama kendi kripto
+  kodunu içermez, parola saklamaz.
+- **Senin ayarların:** Hostlar `~/.ssh/config` dosyandan okunur.
+
+## Kurulum
+
+```bash
+sudo apt install libgtk-4-dev libadwaita-1-dev libvte-2.91-gtk4-dev build-essential pkg-config
+cargo run --release
+```
+
+Gereken en düşük sürümler: GTK 4.18, libadwaita 1.8, VTE 0.80 (Ubuntu 26.04).
+
+## Kısayollar
+
+| Tuş | İşlev |
+|---|---|
+| Ctrl+Shift+K | Host ara / hızlı bağlan |
+| Ctrl+Shift+T | Yerel terminal sekmesi |
+| Ctrl+Shift+W | Sekmeyi kapat |
+| Ctrl+Shift+R | Yeniden bağlan (bağlantı koptuysa Enter da olur) |
+| Ctrl+Shift+C / V | Kopyala / yapıştır |
+
+Arama kutusunda Enter: ilk eşleşen host'a, eşleşme yoksa yazılan
+`[user@]host[:port]` adresine bağlanır.
+
+## Ayarlar
+
+`~/.config/sshalperen/settings.toml` (isteğe bağlı; yoksa varsayılanlar):
+
+```toml
+[appearance]
+color_scheme = "system"   # system | light | dark
+
+[terminal]
+font = "JetBrains Mono 11"
+scrollback_lines = 10000
+```
+
+## Geliştirme
+
+```bash
+cargo test --workspace
+cargo clippy --workspace --all-targets -- -D warnings
+SSHALPEREN_LOG=debug cargo run
+```
+
+Kod yazmadan önce oku: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md),
+[SECURITY.md](SECURITY.md), [ROADMAP.md](ROADMAP.md), [docs/adr/](docs/adr/).
+
+## Lisans
+
+GPL-3.0-or-later

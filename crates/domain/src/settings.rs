@@ -1,0 +1,107 @@
+//! Kullanıcı ayarlarının modeli. Kalıcılık `store` crate'inin işidir.
+//!
+//! Uyumluluk kuralları:
+//! - Her alanın varsayılanı vardır (`#[serde(default)]`), eksik alan hata değildir.
+//! - Bilinmeyen alanlar yok sayılır; daha yeni bir sürümün yazdığı dosya okunabilir.
+//! - `schema_version` bilinen sürümden büyükse `store` dosyayı **yazmaz**.
+
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Settings {
+    pub schema_version: u32,
+    pub appearance: Appearance,
+    pub terminal: TerminalSettings,
+}
+
+impl Settings {
+    pub const CURRENT_VERSION: u32 = 1;
+
+    /// Değerleri güvenli aralıklara çeker. Dosyadan okunan her ayar bundan geçer.
+    pub fn sanitized(mut self) -> Self {
+        self.terminal.scrollback_lines = self
+            .terminal
+            .scrollback_lines
+            .min(TerminalSettings::MAX_SCROLLBACK);
+        self.terminal.font = self
+            .terminal
+            .font
+            .map(|f| f.trim().to_string())
+            .filter(|f| !f.is_empty() && f.len() <= 200 && !f.chars().any(char::is_control));
+        self
+    }
+}
+
+impl Default for Settings {
+    fn default() -> Self {
+        Self {
+            schema_version: Self::CURRENT_VERSION,
+            appearance: Appearance::default(),
+            terminal: TerminalSettings::default(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Appearance {
+    pub color_scheme: ColorScheme,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ColorScheme {
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TerminalSettings {
+    /// Pango yazı tipi tanımı, ör. `"JetBrains Mono 11"`. Yoksa sistem eş aralıklı yazı tipi.
+    pub font: Option<String>,
+    pub scrollback_lines: u32,
+}
+
+impl TerminalSettings {
+    pub const MAX_SCROLLBACK: u32 = 100_000;
+}
+
+impl Default for TerminalSettings {
+    fn default() -> Self {
+        Self {
+            font: None,
+            scrollback_lines: 10_000,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn missing_and_unknown_fields_are_tolerated() {
+        let s: Settings =
+            toml::from_str("[terminal]\nscrollback_lines = 500\nfuture_key = 1\n").unwrap();
+        assert_eq!(s.terminal.scrollback_lines, 500);
+        assert_eq!(s.schema_version, Settings::CURRENT_VERSION);
+        assert_eq!(s.appearance.color_scheme, ColorScheme::System);
+    }
+
+    #[test]
+    fn sanitize_clamps_values() {
+        let mut s = Settings::default();
+        s.terminal.scrollback_lines = u32::MAX;
+        s.terminal.font = Some("  \u{7}bad ".into());
+        let s = s.sanitized();
+        assert_eq!(
+            s.terminal.scrollback_lines,
+            TerminalSettings::MAX_SCROLLBACK
+        );
+        assert_eq!(s.terminal.font, None);
+    }
+}

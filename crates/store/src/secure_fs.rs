@@ -1,0 +1,175 @@
+//! İzin denetimli, atomik dosya işlemleri. Uygulamanın kendi dosyalarına
+//! erişimin tek yolu budur.
+
+use std::fs::{self, DirBuilder, File};
+use std::io::{Read, Write};
+use std::os::unix::fs::{DirBuilderExt, MetadataExt, PermissionsExt};
+use std::path::Path;
+
+use crate::StoreError;
+
+/// Okunacak dosyalar için üst sınır: ayar dosyaları küçüktür; büyük bir dosya
+/// bozulma ya da kötüye kullanım belirtisidir.
+pub const MAX_FILE_SIZE: u64 = 1024 * 1024;
+
+const PRIVATE_DIR_MODE: u32 = 0o700;
+const GROUP_OTHER_WRITE: u32 = 0o022;
+const GROUP_OTHER_ALL: u32 = 0o077;
+
+fn current_uid() -> u32 {
+    rustix::process::getuid().as_raw()
+}
+
+/// Dizini (gerekirse) `0700` olarak oluşturur ve güvenli olduğunu doğrular.
+///
+/// Dizin bize aitse ama izinleri gevşekse sıkılaştırılır; başka bir kullanıcıya
+/// aitse reddedilir.
+pub fn ensure_private_dir(dir: &Path) -> Result<(), StoreError> {
+    DirBuilder::new()
+        .recursive(true)
+        .mode(PRIVATE_DIR_MODE)
+        .create(dir)
+        .map_err(|e| StoreError::io(dir, e))?;
+    let meta = fs::metadata(dir).map_err(|e| StoreError::io(dir, e))?;
+    if !meta.is_dir() {
+        return Err(insecure(dir, "dizin değil"));
+    }
+    if meta.uid() != current_uid() {
+        return Err(insecure(dir, "başka bir kullanıcıya ait"));
+    }
+    if meta.mode() & GROUP_OTHER_ALL != 0 {
+        fs::set_permissions(dir, fs::Permissions::from_mode(PRIVATE_DIR_MODE))
+            .map_err(|e| StoreError::io(dir, e))?;
+    }
+    Ok(())
+}
+
+/// Bize ait bir dosyayı okur. Dosya yoksa `None` döner.
+///
+/// Sembolik bağlara izin verilir (dotfile yöneticileri kullanır) ama hedef
+/// dosya bize ait olmalı ve başkalarınca yazılabilir olmamalıdır.
+pub fn read_private(path: &Path) -> Result<Option<String>, StoreError> {
+    let file = match File::open(path) {
+        Ok(f) => f,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(StoreError::io(path, e)),
+    };
+    // Denetimi açılmış dosya üzerinde yap: kontrol ile okuma arasında dosya değiştirilemez.
+    let meta = file.metadata().map_err(|e| StoreError::io(path, e))?;
+    if !meta.is_file() {
+        return Err(insecure(path, "normal dosya değil"));
+    }
+    if meta.uid() != current_uid() {
+        return Err(insecure(path, "başka bir kullanıcıya ait"));
+    }
+    if meta.mode() & GROUP_OTHER_WRITE != 0 {
+        return Err(insecure(path, "başka kullanıcılar yazabiliyor"));
+    }
+    if meta.len() > MAX_FILE_SIZE {
+        return Err(StoreError::TooLarge {
+            path: path.into(),
+            size: meta.len(),
+            limit: MAX_FILE_SIZE,
+        });
+    }
+    let mut text = String::new();
+    file.take(MAX_FILE_SIZE + 1)
+        .read_to_string(&mut text)
+        .map_err(|e| StoreError::io(path, e))?;
+    Ok(Some(text))
+}
+
+/// Dosyayı atomik olarak `0600` izinle yazar: önce aynı dizinde geçici dosya,
+/// sonra `fsync` ve `rename`. Çökme ya da elektrik kesintisinde eski ya da yeni
+/// içerikten biri kalır, asla yarım dosya kalmaz.
+pub fn write_private_atomic(path: &Path, contents: &[u8]) -> Result<(), StoreError> {
+    let dir = path
+        .parent()
+        .ok_or_else(|| insecure(path, "üst dizin yok"))?;
+    ensure_private_dir(dir)?;
+    // tempfile dosyayı O_EXCL ve 0600 ile oluşturur.
+    let mut tmp = tempfile::NamedTempFile::new_in(dir).map_err(|e| StoreError::io(dir, e))?;
+    tmp.write_all(contents)
+        .map_err(|e| StoreError::io(tmp.path(), e))?;
+    tmp.as_file()
+        .sync_all()
+        .map_err(|e| StoreError::io(tmp.path(), e))?;
+    tmp.persist(path)
+        .map_err(|e| StoreError::io(path, e.error))?;
+    File::open(dir)
+        .and_then(|d| d.sync_all())
+        .map_err(|e| StoreError::io(dir, e))?;
+    Ok(())
+}
+
+fn insecure(path: &Path, reason: &str) -> StoreError {
+    StoreError::InsecurePermissions {
+        path: path.into(),
+        reason: reason.into(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn mode(path: &Path) -> u32 {
+        fs::metadata(path).unwrap().mode() & 0o777
+    }
+
+    #[test]
+    fn write_then_read_with_private_modes() {
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path().join("app");
+        let file = dir.join("settings.toml");
+        write_private_atomic(&file, b"hello").unwrap();
+        assert_eq!(mode(&dir), 0o700);
+        assert_eq!(mode(&file), 0o600);
+        assert_eq!(read_private(&file).unwrap().as_deref(), Some("hello"));
+
+        write_private_atomic(&file, b"world").unwrap();
+        assert_eq!(read_private(&file).unwrap().as_deref(), Some("world"));
+        // Geçici dosya geride kalmamalı.
+        assert_eq!(fs::read_dir(&dir).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn missing_file_is_none() {
+        let root = tempfile::tempdir().unwrap();
+        assert_eq!(read_private(&root.path().join("nope")).unwrap(), None);
+    }
+
+    #[test]
+    fn rejects_group_writable_file() {
+        let root = tempfile::tempdir().unwrap();
+        let file = root.path().join("f");
+        fs::write(&file, "x").unwrap();
+        fs::set_permissions(&file, fs::Permissions::from_mode(0o666)).unwrap();
+        assert!(matches!(
+            read_private(&file),
+            Err(StoreError::InsecurePermissions { .. })
+        ));
+    }
+
+    #[test]
+    fn tightens_loose_own_dir() {
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path().join("d");
+        fs::create_dir(&dir).unwrap();
+        fs::set_permissions(&dir, fs::Permissions::from_mode(0o755)).unwrap();
+        ensure_private_dir(&dir).unwrap();
+        assert_eq!(mode(&dir), 0o700);
+    }
+
+    #[test]
+    fn rejects_oversized_file() {
+        let root = tempfile::tempdir().unwrap();
+        let file = root.path().join("big");
+        fs::write(&file, vec![b'a'; (MAX_FILE_SIZE + 1) as usize]).unwrap();
+        fs::set_permissions(&file, fs::Permissions::from_mode(0o600)).unwrap();
+        assert!(matches!(
+            read_private(&file),
+            Err(StoreError::TooLarge { .. })
+        ));
+    }
+}

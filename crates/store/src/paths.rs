@@ -1,0 +1,58 @@
+//! Standart dosya konumları (XDG Base Directory).
+
+use std::path::{Path, PathBuf};
+
+use crate::StoreError;
+
+/// Uygulama dizin adı.
+pub const APP_DIR: &str = "sshalperen";
+
+/// `$XDG_CONFIG_HOME/sshalperen`, yoksa `~/.config/sshalperen`.
+/// XDG belirtimine göre göreli bir `XDG_CONFIG_HOME` yok sayılır.
+pub fn config_dir() -> Result<PathBuf, StoreError> {
+    let xdg = std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from);
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    resolve_config_dir(xdg.as_deref(), home.as_deref())
+}
+
+fn resolve_config_dir(xdg: Option<&Path>, home: Option<&Path>) -> Result<PathBuf, StoreError> {
+    let base = match xdg.filter(|p| p.is_absolute()) {
+        Some(x) => x.to_path_buf(),
+        None => home
+            .filter(|p| p.is_absolute())
+            .ok_or(StoreError::NoHome)?
+            .join(".config"),
+    };
+    Ok(base.join(APP_DIR))
+}
+
+/// Kullanıcının OpenSSH dizini (`~/.ssh`).
+pub fn ssh_dir() -> Result<PathBuf, StoreError> {
+    std::env::var_os("HOME")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .map(|h| h.join(".ssh"))
+        .ok_or(StoreError::NoHome)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn xdg_takes_precedence_only_when_absolute() {
+        let home = Path::new("/home/u");
+        assert_eq!(
+            resolve_config_dir(Some(Path::new("/x")), Some(home)).unwrap(),
+            Path::new("/x/sshalperen")
+        );
+        assert_eq!(
+            resolve_config_dir(Some(Path::new("rel")), Some(home)).unwrap(),
+            Path::new("/home/u/.config/sshalperen")
+        );
+        assert!(matches!(
+            resolve_config_dir(None, None),
+            Err(StoreError::NoHome)
+        ));
+    }
+}

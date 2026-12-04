@@ -1,0 +1,6 @@
+/* Uygulama genelindeki görsel ayarlar. Renk/boşluk gibi tasarım kararları
+   koda değil buraya yazılır. libadwaita bu dosyayı otomatik yükler. */
+
+vte-terminal {
+  padding: 4px 8px;
+}

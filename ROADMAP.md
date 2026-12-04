@@ -1,0 +1,38 @@
+# Yol haritası
+
+Her faz, bir öncekinin altyapısı oturduktan sonra başlar. Bir fazda yapılmayan
+iş "ileride" diye koda yarım bırakılmaz; buraya yazılır.
+
+## Faz 1: Çekirdek ve altyapı ✅
+
+- [x] Katmanlı workspace: `domain` / `ssh-config` / `store` / `app`
+- [x] Doğrulanmış tipler ve tek noktadan komut satırı üretimi
+- [x] Oturum durum makinesi; koparsa Enter ya da Ctrl+Shift+R ile yeniden bağlanma
+- [x] Güvenli dosya katmanı (0700/0600, atomik yazma, sahiplik denetimi)
+- [x] Sürümlü ayar dosyası (`settings.toml`)
+- [x] GTK şablonları, CSS, eylem kaydı, liste modeli
+- [x] Lint kuralları, CI, cargo-deny, Dependabot
+- [x] Mimari, güvenlik, ADR belgeleri
+
+## Faz 2: Günlük kullanım
+
+- [ ] Ayarlar penceresi (yazı tipi, tema, kaydırma geçmişi)
+- [ ] Kısayol yardım penceresi
+- [ ] Favoriler ve gruplar (store içinde, alias'a bağlı)
+- [ ] `~/.ssh/config` değişince listeyi kendiliğinden yenileme
+- [ ] Sekme kapatırken açık bağlantı için onay
+- [ ] Bölünmüş paneller
+- [ ] Masaüstü dosyası ve simge; `.deb` paketi
+
+## Faz 3: Dosya ve ağ araçları
+
+- [ ] ControlMaster ile bağlantı paylaşımı (ADR gerekli)
+- [ ] Çift panelli SFTP tarayıcısı
+- [ ] Kayıtlı port yönlendirme kuralları (L/R/D)
+- [ ] Snippet'ler
+
+## Faz 4: Gelişmiş
+
+- [ ] Birden çok sunucuya aynı komutu gönderme
+- [ ] Oturum kaydı (isteğe bağlı, yerel)
+- [ ] Arayüzden host ekleme (ayrı Include dosyasına; ADR gerekli)

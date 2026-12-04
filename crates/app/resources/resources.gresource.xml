@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<gresources>
+  <!-- Önek, uygulama kimliğinden türer; libadwaita style.css'i buradan otomatik yükler. -->
+  <gresource prefix="/io/github/alperen_cpu/SshAlperen">
+    <file compressed="true" preprocess="xml-stripblanks">ui/window.ui</file>
+    <file compressed="true">style.css</file>
+  </gresource>
+</gresources>

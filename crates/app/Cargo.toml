@@ -1,0 +1,24 @@
+[package]
+name = "sshalperen"
+description = "GTK4/libadwaita arayüzü. İş kuralı içermez; domain, ssh-config ve store'u birbirine bağlar."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+adw.workspace = true
+domain.workspace = true
+gtk.workspace = true
+ssh-config.workspace = true
+store.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+vte4.workspace = true
+
+[build-dependencies]
+glib-build-tools.workspace = true
+
+[lints]
+workspace = true
