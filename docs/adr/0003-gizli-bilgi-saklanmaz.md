@@ -1,6 +1,6 @@
 # ADR 0003: Uygulama parola ya da özel anahtar saklamaz
 
-- Durum: Kabul edildi
+- Durum: Yerini ADR 0007 aldı (kullanıcı kendi şifreli kasayı seçti)
 - Tarih: 2026-12-04
 
 ## Bağlam

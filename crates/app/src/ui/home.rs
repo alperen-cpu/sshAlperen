@@ -3,7 +3,7 @@
 //! - Gösterilen hostlar: `~/.ssh/config` hostları (`HostsService`) ve
 //!   uygulamada kayıtlı hostlar (`LibraryService`); birleştirme
 //!   `HostLibrary::items`, neyin görüneceği `domain::arrange` işidir.
-//! - Solda görünümler: tüm hostlar, favoriler, etiketler. Gruplar Termius
+//! - Solda görünümler: tüm hostlar, favoriler, anahtarlık, etiketler. Gruplar Termius
 //!   gibi "Tüm hostlar" ekranında kutucuktur; tıklanınca gruba girilir.
 //! - Herhangi bir veri değişince kenar çubuğu ve ızgara baştan kurulur.
 //!   Yüzlerce host için yeterince hızlıdır; binlerce host gerekirse tek bir
@@ -11,7 +11,7 @@
 //! - Sayfa oturum açmaz; isteği `session-requested` sinyaliyle pencereye
 //!   bildirir. Kullanıcı mesajları `toast` sinyaliyle gider.
 
-use std::cell::{OnceCell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::sync::OnceLock;
 
 use adw::prelude::*;
@@ -27,7 +27,16 @@ use super::dialogs;
 use super::group_card::{GroupCard, group_menu};
 use super::host_card::{HostCard, action_item, actions};
 use super::host_editor::{EditTarget, HostEditor};
-use crate::model::{HostObject, HostsService, LibraryService, SessionRequest};
+use super::keychain_page::KeychainPage;
+use crate::model::ssh_keys::KeyTools;
+use crate::model::{HostObject, HostsService, LibraryService, SessionRequest, VaultService};
+
+/// Kenar çubuğundaki bir satırın açtığı ekran.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Nav {
+    Hosts(HostFilter),
+    Keychain,
+}
 
 mod imp {
     use super::*;
@@ -39,6 +48,10 @@ mod imp {
         pub nav_list: TemplateChild<gtk::ListBox>,
         #[template_child]
         pub search_entry: TemplateChild<gtk::SearchEntry>,
+        #[template_child]
+        pub search_clamp: TemplateChild<adw::Clamp>,
+        #[template_child]
+        pub new_host_button: TemplateChild<adw::SplitButton>,
         #[template_child]
         pub content_stack: TemplateChild<gtk::Stack>,
         #[template_child]
@@ -56,6 +69,10 @@ mod imp {
 
         pub hosts: OnceCell<HostsService>,
         pub library: OnceCell<LibraryService>,
+        pub vault: OnceCell<VaultService>,
+        pub keychain: OnceCell<KeychainPage>,
+        /// Anahtarlık ekranı açık mı?
+        pub showing_keychain: Cell<bool>,
         /// Tüm hostlar (config + kayıtlı), ada göre sıralı.
         pub items: RefCell<Vec<HostItem>>,
         /// Ekranda görünen hostlar, sırasıyla (hızlı bağlanma için).
@@ -63,7 +80,7 @@ mod imp {
         /// Kenar çubuğunda seçili görünüm.
         pub filter: RefCell<HostFilter>,
         /// Kenar çubuğu satırlarının görünümleri (satır sırasıyla; başlık satırı `None`).
-        pub nav_filters: RefCell<Vec<Option<HostFilter>>>,
+        pub nav_filters: RefCell<Vec<Option<Nav>>>,
     }
 
     #[glib::object_subclass]
@@ -197,11 +214,39 @@ fn install_actions(klass: &mut <imp::HomePage as ObjectSubclass>::Class) {
 }
 
 impl HomePage {
-    pub fn new(hosts: &HostsService, library: &LibraryService) -> Self {
+    pub fn new(
+        hosts: &HostsService,
+        library: &LibraryService,
+        vault: &VaultService,
+        tools: KeyTools,
+    ) -> Self {
         let page: Self = glib::Object::new();
         let imp = page.imp();
         let _ = imp.hosts.set(hosts.clone());
         let _ = imp.library.set(library.clone());
+        let _ = imp.vault.set(vault.clone());
+
+        let keychain = KeychainPage::new(vault, tools);
+        keychain.connect_toast(glib::clone!(
+            #[weak]
+            page,
+            move |_, msg| page.toast(msg)
+        ));
+        imp.content_stack.add_named(&keychain, Some("keychain"));
+        let _ = imp.keychain.set(keychain);
+        vault.connect_changed(glib::clone!(
+            #[weak]
+            page,
+            move |vault| {
+                // Kartlardaki "kasada kimlik var" bilgisi kasayla tutarlı kalsın.
+                if let Some(data) = vault.data() {
+                    page.library().update(|lib| {
+                        lib.sync_vault_flags(|key| data.credential(key).is_some());
+                    });
+                }
+                page.rebuild_nav();
+            }
+        ));
 
         hosts.model().connect_items_changed(glib::clone!(
             #[weak]
@@ -261,6 +306,10 @@ impl HomePage {
         self.imp().library.get().expect("new() servisi ayarlar")
     }
 
+    fn vault(&self) -> &VaultService {
+        self.imp().vault.get().expect("new() servisi ayarlar")
+    }
+
     fn request(&self, spec: SessionSpec) {
         self.emit_by_name::<()>("session-requested", &[&SessionRequest(spec)]);
     }
@@ -302,16 +351,25 @@ impl HomePage {
         let imp = self.imp();
         let library = self.library().get();
         let items = imp.items.borrow();
-        let mut rows: Vec<(gtk::ListBoxRow, Option<HostFilter>)> = Vec::new();
-        let count = |f: &HostFilter| f.count(&items);
+        let mut rows: Vec<(gtk::ListBoxRow, Option<Nav>)> = Vec::new();
+        let count = |f: &HostFilter| Some(f.count(&items));
 
         for (icon, filter) in [
             ("network-server-symbolic", HostFilter::All),
             ("starred-symbolic", HostFilter::Favorites),
         ] {
             let row = nav_row(Icon::Name(icon), &filter.title(), count(&filter), None);
-            rows.push((row, Some(filter)));
+            rows.push((row, Some(Nav::Hosts(filter))));
         }
+        // Kilitliyken anahtar sayısı bilinmez; sayı yerine boş bırakılır.
+        let keys = self.vault().data().map(|d| d.keys().len());
+        let row = nav_row(
+            Icon::Name("sshalperen-key-symbolic"),
+            "Anahtarlık",
+            keys,
+            None,
+        );
+        rows.push((row, Some(Nav::Keychain)));
 
         let tags = library.tags();
         if !tags.is_empty() {
@@ -332,7 +390,7 @@ impl HomePage {
             ));
             let filter = HostFilter::Tag(tag.clone());
             let row = nav_row(Icon::Hash, tag.as_str(), count(&filter), Some(menu));
-            rows.push((row, Some(filter)));
+            rows.push((row, Some(Nav::Hosts(filter))));
         }
         drop(items);
 
@@ -340,15 +398,18 @@ impl HomePage {
         let current = imp.filter.borrow().clone();
         let exists = match &current {
             HostFilter::Group(g) => library.groups().iter().any(|x| x.same_as(g)),
-            other => rows.iter().any(|(_, f)| f.as_ref() == Some(other)),
+            other => rows
+                .iter()
+                .any(|(_, f)| f.as_ref() == Some(&Nav::Hosts(other.clone()))),
         };
         if !exists {
             imp.filter.replace(HostFilter::All);
         }
         // Grubun içindeyken kenar çubuğunda "Tüm hostlar" seçili görünür.
         let shown = match &*imp.filter.borrow() {
-            HostFilter::Group(_) => HostFilter::All,
-            other => other.clone(),
+            _ if imp.showing_keychain.get() => Nav::Keychain,
+            HostFilter::Group(_) => Nav::Hosts(HostFilter::All),
+            other => Nav::Hosts(other.clone()),
         };
         let selected = rows
             .iter()
@@ -374,18 +435,22 @@ impl HomePage {
                 continue;
             };
             match filter.clone() {
-                Some(HostFilter::All) => self.accept_host_drops(&row, |lib, key| {
+                Some(Nav::Hosts(HostFilter::All)) => self.accept_host_drops(&row, |lib, key| {
                     lib.set_group(key, None);
                 }),
-                Some(HostFilter::Favorites) => self.accept_host_drops(&row, |lib, key| {
-                    lib.set_favorite(key, true);
-                }),
-                Some(HostFilter::Tag(tag)) => self.accept_host_drops(&row, move |lib, key| {
-                    let mut tags = lib.meta(key).tags();
-                    tags.push(tag.clone());
-                    lib.set_tags(key, tags);
-                }),
-                Some(HostFilter::Group(_)) | None => {}
+                Some(Nav::Hosts(HostFilter::Favorites)) => {
+                    self.accept_host_drops(&row, |lib, key| {
+                        lib.set_favorite(key, true);
+                    });
+                }
+                Some(Nav::Hosts(HostFilter::Tag(tag))) => {
+                    self.accept_host_drops(&row, move |lib, key| {
+                        let mut tags = lib.meta(key).tags();
+                        tags.push(tag.clone());
+                        lib.set_tags(key, tags);
+                    });
+                }
+                Some(Nav::Hosts(HostFilter::Group(_)) | Nav::Keychain) | None => {}
             }
         }
         imp.nav_filters.replace(filters);
@@ -425,17 +490,27 @@ impl HomePage {
 
     fn on_nav_activated(&self, row: &gtk::ListBoxRow) {
         let imp = self.imp();
-        let filter = usize::try_from(row.index())
+        let nav = usize::try_from(row.index())
             .ok()
             .and_then(|i| imp.nav_filters.borrow().get(i).cloned().flatten());
-        if let Some(filter) = filter {
-            self.show(filter);
+        match nav {
+            Some(Nav::Hosts(filter)) => self.show(filter),
+            Some(Nav::Keychain) => self.show_keychain(),
+            None => {}
         }
     }
 
     /// Bir görünüme geçer (kenar çubuğu, grup kutucuğu, geri düğmesi).
     fn show(&self, filter: HostFilter) {
+        self.imp().showing_keychain.set(false);
         self.imp().filter.replace(filter);
+        self.rebuild_nav();
+        self.rebuild_content();
+    }
+
+    /// Anahtarlık ekranı: arama ve "Yeni host" gizlenir.
+    pub fn show_keychain(&self) {
+        self.imp().showing_keychain.set(true);
         self.rebuild_nav();
         self.rebuild_content();
     }
@@ -444,6 +519,13 @@ impl HomePage {
 
     fn rebuild_content(&self) {
         let imp = self.imp();
+        let keychain = imp.showing_keychain.get();
+        imp.search_clamp.set_visible(!keychain);
+        imp.new_host_button.set_visible(!keychain);
+        if keychain {
+            imp.content_stack.set_visible_child_name("keychain");
+            return;
+        }
         let filter = imp.filter.borrow().clone();
         let query = imp.search_entry.text();
         let groups = self.library().get().groups();
@@ -671,7 +753,7 @@ impl HomePage {
             }
             Some(HostKey::Saved(_)) => return self.toast("Host bulunamadı"),
         };
-        HostEditor::new(self.library(), target).present(Some(self));
+        HostEditor::new(self.library(), self.vault(), target).present(Some(self));
     }
 
     fn ask_delete_host(&self, key: HostKey) {
@@ -687,7 +769,21 @@ impl HomePage {
             "Host silinsin mi?",
             &format!("“{}” uygulamadan silinecek.", item.label),
             "Sil",
-            move || library.update(|lib| lib.remove_saved(id)),
+            glib::clone!(
+                #[weak(rename_to = page)]
+                self,
+                move || {
+                    library.update(|lib| lib.remove_saved(id));
+                    // Kasa açıksa parolası/anahtar seçimi de silinir; kilitliyse
+                    // kayıt kalır ama hiçbir hostla eşleşmez (numaralar yeniden
+                    // kullanılmaz).
+                    if page.vault().is_unlocked() {
+                        let _ = page
+                            .vault()
+                            .update(|v| v.remove_credential(&HostKey::Saved(id)));
+                    }
+                }
+            ),
         );
     }
 
@@ -817,7 +913,12 @@ fn nav_heading(text: &str) -> gtk::ListBoxRow {
 
 /// Bir görünüm satırı: simge, ad, sayı; grup/etiket satırlarında ⋯ menüsü
 /// (sağ tıkla da açılır).
-fn nav_row(icon: Icon, label: &str, count: usize, menu: Option<gtk::gio::Menu>) -> gtk::ListBoxRow {
+fn nav_row(
+    icon: Icon,
+    label: &str,
+    count: Option<usize>,
+    menu: Option<gtk::gio::Menu>,
+) -> gtk::ListBoxRow {
     let row_box = gtk::Box::new(gtk::Orientation::Horizontal, 10);
     let icon: gtk::Widget = match icon {
         Icon::Name(name) => gtk::Image::from_icon_name(name).upcast(),
@@ -839,7 +940,7 @@ fn nav_row(icon: Icon, label: &str, count: usize, menu: Option<gtk::gio::Menu>) 
     );
     row_box.append(
         &gtk::Label::builder()
-            .label(count.to_string())
+            .label(count.map(|c| c.to_string()).unwrap_or_default())
             .css_classes(["nav-count"])
             .build(),
     );

@@ -1,0 +1,232 @@
+//! Kasadaki parolaları `ssh`ye veren köprünün uygulama tarafı (ADR 0008).
+//!
+//! Uygulama, kendi çalışma dizininde (`store::runtime`, `0700`) bir Unix
+//! soketi dinler. Kasadan parola kullanan her oturum rastgele bir belirteçle
+//! kaydedilir ve `SSH_ASKPASS` olarak uygulamanın kendisiyle başlatılır
+//! (bkz. `crate::askpass_helper`). Yardımcı belirteci ve soruyu gönderir;
+//! cevap `domain::askpass::AskpassPlan` kurallarıyla verilir: ya kasadaki
+//! değer ya da "terminalde sor".
+//!
+//! Güvenlik: soket yalnızca kullanıcıya açık dizindedir, bağlanan sürecin
+//! kullanıcı kimliği ayrıca denetlenir; belirteç tahmin edilemez; okunan
+//! veri sınırlıdır; hiçbir soru ya da cevap günlüğe yazılmaz.
+
+use std::cell::RefCell;
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::rc::Rc;
+
+use domain::askpass::{
+    AskpassPlan, ENV_SOCKET, ENV_TOKEN, MAX_PROMPT, MAX_TOKEN, REPLY_SECRET, REPLY_TTY,
+};
+use domain::{CommandLine, ResolvedTarget};
+use gtk::gio::prelude::*;
+use gtk::{gio, glib};
+use zeroize::Zeroizing;
+
+type Plans = Rc<RefCell<HashMap<String, AskpassPlan>>>;
+
+#[derive(Debug)]
+pub struct AskpassServer {
+    path: PathBuf,
+    program: PathBuf,
+    plans: Plans,
+    _service: gio::SocketService,
+}
+
+impl AskpassServer {
+    /// Soketi açar. Çalışma dizini yoksa `None`: kasadaki parolalar
+    /// kullanılamaz, ssh her zamanki gibi terminalde sorar.
+    pub fn start() -> Option<Self> {
+        let program = std::env::current_exe().ok()?;
+        let dir = store::runtime::process_dir()?;
+        let path = dir.join("askpass.sock");
+        let _ = store::secure_fs::remove_private(&path);
+        let service = gio::SocketService::new();
+        let address = gio::UnixSocketAddress::new(&path);
+        service
+            .add_address(
+                &address,
+                gio::SocketType::Stream,
+                gio::SocketProtocol::Default,
+                None::<&glib::Object>,
+            )
+            .map_err(|e| tracing::warn!("askpass soketi açılamadı: {e}"))
+            .ok()?;
+        let plans: Plans = Rc::default();
+        service.connect_incoming(glib::clone!(
+            #[strong]
+            plans,
+            move |_, connection, _| {
+                let connection = connection.clone();
+                let plans = plans.clone();
+                glib::spawn_future_local(async move {
+                    if let Err(e) = serve(&connection, &plans).await {
+                        tracing::debug!("askpass isteği yanıtlanamadı: {e}");
+                    }
+                    let _ = connection.close_future(glib::Priority::DEFAULT).await;
+                });
+                true
+            }
+        ));
+        service.start();
+        Some(Self {
+            path,
+            program,
+            plans,
+            _service: service,
+        })
+    }
+
+    /// Oturumu kaydeder; oturumun ortam değişkenlerini (`KEY=değer`) ve
+    /// belirteci döner.
+    pub fn register(&self, plan: AskpassPlan) -> (Vec<String>, String) {
+        let token = format!(
+            "{}{}",
+            glib::uuid_string_random().replace('-', ""),
+            glib::uuid_string_random().replace('-', "")
+        );
+        self.plans.borrow_mut().insert(token.clone(), plan);
+        let env = vec![
+            format!("SSH_ASKPASS={}", self.program.display()),
+            "SSH_ASKPASS_REQUIRE=force".to_string(),
+            format!("{ENV_SOCKET}={}", self.path.display()),
+            format!("{ENV_TOKEN}={token}"),
+        ];
+        (env, token)
+    }
+
+    /// Yeniden bağlanırken cevaplar bir kez daha verilebilsin.
+    pub fn rearm(&self, token: &str) {
+        if let Some(plan) = self.plans.borrow_mut().get_mut(token) {
+            plan.rearm();
+        }
+    }
+
+    /// Sekme kapandı: belirteç geçersiz olur, parolalar bellekten silinir.
+    pub fn unregister(&self, token: &str) {
+        self.plans.borrow_mut().remove(token);
+    }
+}
+
+async fn serve(connection: &gio::SocketConnection, plans: &Plans) -> Result<(), String> {
+    let uid = connection
+        .socket()
+        .credentials()
+        .and_then(|c| c.unix_user())
+        .map_err(|e| e.to_string())?;
+    if uid != rustix::process::getuid().as_raw() {
+        return Err("başka kullanıcı".into());
+    }
+    let request = read_all(connection, MAX_TOKEN + 1 + MAX_PROMPT).await?;
+    let text = std::str::from_utf8(&request).map_err(|_| "UTF-8 değil")?;
+    let (token, prompt) = text.split_once('\n').ok_or("biçim")?;
+    let answer = plans
+        .borrow_mut()
+        .get_mut(token)
+        .ok_or("bilinmeyen belirteç")?
+        .answer(prompt);
+    let reply = Zeroizing::new(match answer {
+        Some(secret) => {
+            let mut v = vec![REPLY_SECRET];
+            v.extend_from_slice(secret.expose().as_bytes());
+            v
+        }
+        None => vec![REPLY_TTY],
+    });
+    connection
+        .output_stream()
+        .write_all_future(reply.to_vec(), glib::Priority::DEFAULT)
+        .await
+        .map_err(|(_, e)| e.to_string())?;
+    Ok(())
+}
+
+/// Karşı taraf yazmayı bitirene kadar en fazla `limit` bayt okur.
+async fn read_all(connection: &gio::SocketConnection, limit: usize) -> Result<Vec<u8>, String> {
+    let input = connection.input_stream();
+    let mut buf = Vec::new();
+    loop {
+        let bytes = input
+            .read_bytes_future(4096, glib::Priority::DEFAULT)
+            .await
+            .map_err(|e| e.to_string())?;
+        if bytes.is_empty() {
+            return Ok(buf);
+        }
+        buf.extend_from_slice(&bytes);
+        if buf.len() > limit {
+            return Err("istek çok büyük".into());
+        }
+    }
+}
+
+/// `ssh -G` ile parola sorusunun hedefini (kullanıcı, host) çözer. Ağa
+/// çıkmaz; yalnızca `~/.ssh/config` uygulanır.
+pub async fn resolve_target(command: &CommandLine) -> Option<ResolvedTarget> {
+    let argv: Vec<&std::ffi::OsStr> = command.argv().iter().map(std::ffi::OsStr::new).collect();
+    let process = gio::Subprocess::newv(
+        &argv,
+        gio::SubprocessFlags::STDOUT_PIPE | gio::SubprocessFlags::STDERR_SILENCE,
+    )
+    .ok()?;
+    let (stdout, _) = process.communicate_utf8_future(None).await.ok()?;
+    ResolvedTarget::parse(stdout.as_deref()?)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::io::{Read, Write};
+    use std::os::unix::net::UnixStream;
+
+    use domain::Secret;
+
+    use super::*;
+
+    fn ask(path: &std::path::Path, token: &str, prompt: &str) -> Vec<u8> {
+        let mut s = UnixStream::connect(path).unwrap();
+        s.write_all(format!("{token}\n{prompt}").as_bytes())
+            .unwrap();
+        s.shutdown(std::net::Shutdown::Write).unwrap();
+        let mut out = Vec::new();
+        s.read_to_end(&mut out).unwrap();
+        out
+    }
+
+    #[test]
+    fn server_answers_by_plan() {
+        if std::env::var_os("XDG_RUNTIME_DIR").is_none() {
+            return;
+        }
+        let ctx = glib::MainContext::default();
+        let server = AskpassServer::start().unwrap();
+        let plan = AskpassPlan::default().with_password("root", "web", Secret::new("pw"));
+        let (env, token) = server.register(plan);
+        assert!(env.iter().any(|e| e == "SSH_ASKPASS_REQUIRE=force"));
+        let path = server.path.clone();
+        let worker = std::thread::spawn(move || {
+            [
+                ask(&path, &token, "root@web's password: "),
+                ask(&path, &token, "root@web's password: "),
+                ask(&path, "yanlis-belirtec", "root@web's password: "),
+                ask(
+                    &path,
+                    &token,
+                    "Are you sure you want to continue connecting?",
+                ),
+            ]
+        });
+        // Sunucu ana döngüde çalışır; işçi bitene kadar döngüyü çevir.
+        while !worker.is_finished() {
+            ctx.iteration(false);
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+        let [first, second, bad_token, question] = worker.join().unwrap();
+        assert_eq!(first, b"Spw");
+        // Bir kez verilir; ikinci deneme kullanıcıya sorulur.
+        assert_eq!(second, b"T");
+        // Bilinmeyen belirtece hiçbir şey dönmez (bağlantı kapanır).
+        assert!(bad_token.is_empty());
+        assert_eq!(question, b"T");
+    }
+}

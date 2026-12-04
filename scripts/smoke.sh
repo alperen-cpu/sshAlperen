@@ -73,6 +73,7 @@ ACTIONS=(
   "new-host|[]"
   "edit-host|[<'c:db'>]"
   "edit-host|[<'s:1'>]"
+  "keychain|[]"
 )
 for spec in "${ACTIONS[@]}"; do
   action="${spec%%|*}"; param="${spec#*|}"

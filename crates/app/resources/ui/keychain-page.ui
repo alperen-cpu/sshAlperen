@@ -1,0 +1,176 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Anahtarlık: kasadaki SSH anahtarları (ADR 0007). Kilitliyken yalnızca
+     kilit açma ekranı görünür. Davranış: src/ui/keychain_page.rs -->
+<interface>
+  <requires lib="gtk" version="4.0"/>
+  <requires lib="Adw" version="1.0"/>
+  <template class="SshAlperenKeychainPage" parent="AdwBin">
+    <property name="child">
+      <object class="GtkStack" id="stack">
+        <property name="vexpand">true</property>
+        <child>
+          <object class="GtkStackPage">
+            <property name="name">locked</property>
+            <property name="child">
+              <object class="AdwStatusPage" id="locked_page">
+                <property name="icon-name">sshalperen-key-symbolic</property>
+                <property name="title">Anahtarlık</property>
+                <property name="child">
+                  <object class="GtkButton" id="unlock_button">
+                    <property name="halign">center</property>
+                    <property name="action-name">keychain.unlock</property>
+                    <style>
+                      <class name="pill"/>
+                      <class name="suggested-action"/>
+                    </style>
+                  </object>
+                </property>
+              </object>
+            </property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkStackPage">
+            <property name="name">keys</property>
+            <property name="child">
+              <object class="GtkScrolledWindow">
+                <property name="hscrollbar-policy">never</property>
+                <property name="vexpand">true</property>
+                <property name="child">
+                  <object class="GtkBox">
+                    <property name="orientation">vertical</property>
+                    <property name="spacing">18</property>
+                    <style>
+                      <class name="host-page"/>
+                    </style>
+                    <child>
+                      <object class="GtkBox">
+                        <property name="spacing">8</property>
+                        <child>
+                          <object class="GtkBox">
+                            <property name="orientation">vertical</property>
+                            <property name="spacing">2</property>
+                            <property name="hexpand">true</property>
+                            <child>
+                              <object class="GtkLabel">
+                                <property name="label">Anahtarlık</property>
+                                <property name="xalign">0</property>
+                                <style>
+                                  <class name="title-2"/>
+                                </style>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="GtkLabel" id="count_label">
+                                <property name="xalign">0</property>
+                                <style>
+                                  <class name="dim-label"/>
+                                </style>
+                              </object>
+                            </child>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkButton">
+                            <property name="icon-name">changes-prevent-symbolic</property>
+                            <property name="tooltip-text">Kasayı kilitle</property>
+                            <property name="action-name">keychain.lock</property>
+                            <property name="valign">center</property>
+                            <style>
+                              <class name="flat"/>
+                              <class name="circular"/>
+                            </style>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkMenuButton">
+                            <property name="icon-name">view-more-symbolic</property>
+                            <property name="tooltip-text">Kasa işlemleri</property>
+                            <property name="menu-model">vault_menu</property>
+                            <property name="valign">center</property>
+                            <style>
+                              <class name="flat"/>
+                              <class name="circular"/>
+                            </style>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="AdwSplitButton">
+                            <property name="action-name">keychain.generate</property>
+                            <property name="menu-model">add_menu</property>
+                            <property name="tooltip-text">Yeni Ed25519 anahtar oluştur</property>
+                            <property name="dropdown-tooltip">Anahtar içe aktar</property>
+                            <property name="valign">center</property>
+                            <style>
+                              <class name="suggested-action"/>
+                            </style>
+                            <property name="child">
+                              <object class="AdwButtonContent">
+                                <property name="icon-name">list-add-symbolic</property>
+                                <property name="label">Yeni anahtar</property>
+                              </object>
+                            </property>
+                          </object>
+                        </child>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkFlowBox" id="keys_flow">
+                        <property name="selection-mode">none</property>
+                        <property name="homogeneous">true</property>
+                        <property name="min-children-per-line">1</property>
+                        <property name="max-children-per-line">8</property>
+                        <property name="column-spacing">14</property>
+                        <property name="row-spacing">14</property>
+                        <style>
+                          <class name="host-grid"/>
+                        </style>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="AdwStatusPage" id="empty_status">
+                        <property name="icon-name">sshalperen-key-symbolic</property>
+                        <property name="title">Henüz anahtar yok</property>
+                        <property name="description">“Yeni anahtar” ile Ed25519 anahtar oluştur ya da var olan bir anahtarı içe aktar. Sonra hostu düzenlerken seç; genel anahtarı sunucunun ~/.ssh/authorized_keys dosyasına eklemeyi unutma.</property>
+                        <property name="vexpand">true</property>
+                        <style>
+                          <class name="compact"/>
+                        </style>
+                      </object>
+                    </child>
+                  </object>
+                </property>
+              </object>
+            </property>
+          </object>
+        </child>
+      </object>
+    </property>
+  </template>
+
+  <menu id="add_menu">
+    <section>
+      <item>
+        <attribute name="label">Yeni Ed25519 anahtar oluştur</attribute>
+        <attribute name="action">keychain.generate</attribute>
+      </item>
+      <item>
+        <attribute name="label">Dosyadan içe aktar…</attribute>
+        <attribute name="action">keychain.import-file</attribute>
+      </item>
+      <item>
+        <attribute name="label">Metin olarak yapıştır…</attribute>
+        <attribute name="action">keychain.import-text</attribute>
+      </item>
+    </section>
+  </menu>
+
+  <menu id="vault_menu">
+    <section>
+      <item>
+        <attribute name="label">Ana parolayı değiştir…</attribute>
+        <attribute name="action">keychain.change-password</attribute>
+      </item>
+    </section>
+  </menu>
+</interface>

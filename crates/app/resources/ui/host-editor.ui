@@ -59,13 +59,41 @@
             </child>
             <child>
               <!-- Yalnızca uygulamada kayıtlı hostlarda; config hostlarında bu
-                   ayarlar ~/.ssh/config'tedir. -->
+                   ayarlar ~/.ssh/config'tedir. Parola ve anahtar şifreli kasada
+                   durur (ADR 0007); kasa kilitliyse yalnızca kilit açma satırı görünür. -->
               <object class="AdwPreferencesGroup" id="auth_group">
-                <property name="title">Kimlik ve yol</property>
-                <property name="description">Parola saklanmaz: anahtarın yalnızca yolu kaydedilir, parola ya da anahtar parolası bağlanırken terminalde sorulur.</property>
+                <property name="title">Kimlik doğrulama</property>
+                <property name="description">Parola ve anahtar ana parolayla şifrelenmiş kasada saklanır; bağlanırken ssh'ye otomatik verilir.</property>
+                <child>
+                  <object class="AdwActionRow" id="vault_locked_row">
+                    <property name="title">Kasa kilitli</property>
+                    <property name="subtitle">Parola kaydetmek ya da anahtarlıktan anahtar seçmek için kilidi aç</property>
+                    <child type="prefix">
+                      <object class="GtkImage">
+                        <property name="icon-name">changes-prevent-symbolic</property>
+                      </object>
+                    </child>
+                    <child type="suffix">
+                      <object class="GtkButton" id="vault_unlock_button">
+                        <property name="label">Kilidi aç</property>
+                        <property name="valign">center</property>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+                <child>
+                  <object class="AdwPasswordEntryRow" id="password_row">
+                    <property name="title">Parola (isteğe bağlı)</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="AdwComboRow" id="key_row">
+                    <property name="title">SSH anahtarı</property>
+                  </object>
+                </child>
                 <child>
                   <object class="AdwEntryRow" id="identity_row">
-                    <property name="title">Anahtar dosyası (isteğe bağlı, ör. ~/.ssh/id_ed25519)</property>
+                    <property name="title">Anahtar dosyası (ör. ~/.ssh/id_ed25519)</property>
                     <child type="suffix">
                       <object class="GtkButton" id="identity_button">
                         <property name="icon-name">document-open-symbolic</property>
@@ -81,6 +109,20 @@
                 <child>
                   <object class="AdwEntryRow" id="jump_row">
                     <property name="title">Atlama sunucusu (isteğe bağlı, ör. user@bastion:2222)</property>
+                  </object>
+                </child>
+              </object>
+            </child>
+            <child>
+              <!-- Yalnızca ~/.ssh/config hostlarında. -->
+              <object class="AdwPreferencesGroup" id="import_group">
+                <property name="visible">false</property>
+                <property name="title">Uygulamaya aktar</property>
+                <property name="description">Host uygulamaya kopyalanır ve tamamen düzenlenebilir olur (adres, kullanıcı, port, parola, anahtar). ~/.ssh/config dosyana dokunulmaz; oradaki kayıt bu listede gizlenir. Aktarılan hostu silersen yeniden görünür.</property>
+                <child>
+                  <object class="AdwButtonRow" id="import_row">
+                    <property name="title">Uygulamaya aktar ve düzenle</property>
+                    <property name="start-icon-name">document-edit-symbolic</property>
                   </object>
                 </child>
               </object>

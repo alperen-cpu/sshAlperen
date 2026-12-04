@@ -15,6 +15,8 @@ pub mod win {
     pub const RELOAD_HOSTS: &str = "reload-hosts";
     pub const PREFERENCES: &str = "preferences";
     pub const NEW_HOST: &str = "new-host";
+    /// Anahtarlık ekranını açar.
+    pub const KEYCHAIN: &str = "keychain";
     /// Hedef: host kimliği (`HostKey::token`, ör. `c:web`, `s:3`).
     pub const EDIT_HOST: &str = "edit-host";
 }

@@ -154,6 +154,16 @@ impl HostCard {
             group_chip.add_css_class("group-chip");
             imp.tags_box.append(&group_chip);
         }
+        // Kasada parola/anahtar varsa küçük bir anahtar simgesi.
+        if item.meta.vault {
+            let key = gtk::Image::builder()
+                .icon_name("sshalperen-key-symbolic")
+                .pixel_size(12)
+                .tooltip_text("Parola ya da anahtar kasada")
+                .css_classes(["tag-chip", "vault-chip"])
+                .build();
+            imp.tags_box.append(&key);
+        }
         let tags = item.meta.tags();
         for tag in tags.iter().take(MAX_TAGS) {
             imp.tags_box.append(&chip(tag.as_str()));
@@ -163,7 +173,7 @@ impl HostCard {
                 .append(&chip(&format!("+{}", tags.len() - MAX_TAGS)));
         }
         imp.tags_box
-            .set_visible(group.is_some() || !tags.is_empty());
+            .set_visible(group.is_some() || !tags.is_empty() || item.meta.vault);
 
         let favorite = item.meta.favorite;
         let (icon, tooltip) = if favorite {

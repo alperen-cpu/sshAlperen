@@ -6,6 +6,7 @@
 
 mod actions;
 mod application;
+mod askpass_helper;
 mod context;
 mod devtools;
 mod model;
@@ -33,7 +34,16 @@ pub const APP_ID: &str = if DEVEL {
 /// bağımsız sabittir; libadwaita `style.css`i buradan yükler.
 pub const RESOURCE_BASE: &str = "/io/github/alperen_cpu/SshAlperen";
 
-fn main() -> glib::ExitCode {
+fn main() -> std::process::ExitCode {
+    // `ssh` parola soracakken uygulamayı askpass yardımcısı olarak çalıştırır
+    // (ADR 0008): GTK ve günlük başlatılmadan cevaplanır.
+    if askpass_helper::requested() {
+        return askpass_helper::run();
+    }
+    run_app().into()
+}
+
+fn run_app() -> glib::ExitCode {
     init_logging();
     if let Err(e) = gio::resources_register_include!("sshalperen.gresource") {
         tracing::error!("arayüz kaynakları yüklenemedi: {e}");

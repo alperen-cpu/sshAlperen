@@ -1,0 +1,50 @@
+# ADR 0008: Kasadaki parola ve anahtar ssh'ye askpass köprüsüyle verilir
+
+- Durum: Kabul edildi
+- Tarih: 2026-12-04
+- İlgili: ADR 0007 (kasa), ADR 0001 (taşıma OpenSSH'dir).
+
+## Bağlam
+Oturum, VTE içinde çalışan gerçek bir `ssh` sürecidir. Parolayı terminale
+"yazmak" terminal akışını okumayı gerektirir (SECURITY.md ilke 6'ya aykırı,
+güvenilmez); `sshpass` gibi araçlar parolayı ortamda ya da komut satırında
+taşır.
+
+## Karar
+### Parola ve anahtar parolası: SSH_ASKPASS
+- Kasada bilgisi olan hostun oturumu `SSH_ASKPASS=<uygulamanın kendisi>`,
+  `SSH_ASKPASS_REQUIRE=force` ve iki değişkenle başlatılır: uygulamanın
+  çalışma dizinindeki Unix soketinin yolu ve oturuma özgü, tahmin edilemez
+  bir belirteç. Parolanın kendisi ortamda **yoktur**.
+- `ssh` bir şey soracağı zaman yardımcıyı çalıştırır; yardımcı
+  (`askpass_helper.rs`, GTK başlatılmaz) soruyu sokete iletir. Uygulama
+  (`model/askpass.rs`) bağlananın aynı kullanıcı olduğunu denetler ve
+  `domain::askpass::AskpassPlan` kurallarıyla cevaplar:
+  - parola yalnızca soru **tam olarak** `user@host's password:` ya da
+    `(user@host) …password…` ise verilir; `user` ve `host`, `ssh -G` ile
+    `~/.ssh/config` uygulanmış hâliyle çözülür. Atlama sunucusunun ya da adı
+    hedefi içeren başka bir hostun sorusu eşleşmez;
+  - anahtar parolası yalnızca o oturumun geçici anahtar yolunu soran soruya;
+  - her cevap **bir kez** verilir (yanlışsa ikinci deneme kullanıcıya sorulur);
+    "Yeniden bağlan" yeniden bir hak verir;
+  - eşleşmeyen her soru (ör. host anahtarı onayı) "terminalde sor" cevabı
+    alır; yardımcı soruyu oturumun terminalinde (`/dev/tty`) sorar, parola
+    soruları yazılırken gizlenir. Host anahtarı denetimi gevşetilmez.
+- Sekme kapanınca belirteç silinir. Sorular, cevaplar günlüğe yazılmaz.
+
+### Anahtar: geçici dosya
+- Kasadaki anahtar, bağlanırken çalışma dizinine (`$XDG_RUNTIME_DIR/
+  sshalperen/<pid>/`, bellekte, `0700`) `0600` dosya olarak yazılır ve
+  `-i <dosya> -o IdentitiesOnly=yes` ile verilir. Sekme kapanınca, uygulama
+  kapanınca silinir; uygulama çökerse bir sonraki açılışta silinir.
+- `ssh-agent`e yüklenmez: ajan, anahtarı tüm süreçlere açar ve ömrünü biz
+  denetleyemeyiz.
+
+## Sonuçlar
+- Oturum sürerken aynı kullanıcı olarak çalışan bir süreç geçici anahtar
+  dosyasını okuyabilir ya da belirteçle sokete parola sorabilir (bir kez).
+  Aynı kullanıcının süreçleri zaten terminale ve ajana erişebildiği için
+  tehdit modeline yeni bir saldırgan eklenmez; dosya ve belirteç yalnızca
+  sekme açıkken vardır.
+- OpenSSH soru metinlerini değiştirirse parola otomatik verilmez, kullanıcıya
+  sorulur (güvenli yönde bozulur). Biçimler OpenSSH 10 ile doğrulandı.

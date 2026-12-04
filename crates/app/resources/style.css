@@ -234,6 +234,11 @@ button:drop(active) {
   font-size: 0.8em;
 }
 
+.tag-chip.vault-chip {
+  padding: 2px 6px;
+  color: var(--ls-accent-text);
+}
+
 .tag-chip.group-chip {
   background-color: var(--ls-selected);
   color: var(--ls-accent-text);

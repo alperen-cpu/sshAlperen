@@ -129,8 +129,8 @@ fn validate_hostname(s: &str) -> Result<(), ValidationError> {
     }
 }
 
-/// SSH kimlik (özel anahtar) dosyasının **yolu**; dosyanın içeriği okunmaz,
-/// saklanmaz (ADR 0003). `ssh -i` ile ayrı bir argüman olarak verilir; `~/`
+/// SSH kimlik (özel anahtar) dosyasının **yolu**; bu dosyanın içeriği okunmaz,
+/// saklanmaz (kasaya alınan anahtarlar ayrıdır: ADR 0007). `ssh -i` ile ayrı bir argüman olarak verilir; `~/`
 /// ile başlayan yolu OpenSSH genişletir. Boşluk içerebilir (kabuk yok).
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct IdentityFile(String);

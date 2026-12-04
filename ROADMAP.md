@@ -32,6 +32,12 @@ iş "ileride" diye koda yarım bırakılmaz; buraya yazılır.
 - [x] Kayıtlı hostlar için kimlik dosyası (-i) ve atlama sunucusu (-J)
 - [x] Sunucu işletim sistemi simgesi: otomatik algılama, parolalı hostlarda da (bağlantı paylaşımı; ADR 0006)
 - [x] Oturum: bağlantı kopunca "Yeniden bağlan" şeridi; açık bağlantıyı kapatırken onay; sekmede OS simgesi
+- [x] Şifreli kasa (ana parola; Argon2id + XChaCha20-Poly1305; ADR 0007)
+- [x] Host kartında parola ve anahtar; ssh'ye askpass köprüsüyle (ADR 0008)
+- [x] Anahtarlık ekranı: Ed25519 üret, dosyadan/metinden içe aktar, genel anahtarı kopyala
+- [x] Config hostunu uygulamaya aktarıp tamamen düzenleme (ADR 0005 eki)
+- [ ] Kasa: otomatik kilitleme (boşta kalınca), dışa aktarma/yedek
+- [ ] Anahtarı sunucuya yükleme (ssh-copy-id gibi)
 - [ ] Kayıtlı hostu "terminalde de kullan" için config satırı olarak kopyalama
 - [x] `~/.ssh/config` değişince listeyi kendiliğinden yenileme (yenile düğmesi kaldırıldı)
 - [ ] Bölünmüş paneller

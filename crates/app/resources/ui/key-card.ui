@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Anahtarlıktaki tek anahtar kutucuğu. Görünüm: style.css (.host-tile, .key-avatar).
+     Menü eylemleri (keychain.*) KeychainPage'de tanımlı. Davranış: src/ui/key_card.rs -->
+<interface>
+  <requires lib="gtk" version="4.0"/>
+  <requires lib="Adw" version="1.0"/>
+  <template class="SshAlperenKeyCard" parent="AdwBin">
+    <style>
+      <class name="host-tile"/>
+    </style>
+    <property name="child">
+      <object class="GtkBox">
+        <property name="orientation">vertical</property>
+        <property name="spacing">12</property>
+        <child>
+          <object class="GtkBox">
+            <child>
+              <object class="GtkImage">
+                <property name="icon-name">sshalperen-key-symbolic</property>
+                <property name="pixel-size">22</property>
+                <property name="halign">start</property>
+                <property name="valign">start</property>
+                <style>
+                  <class name="host-avatar"/>
+                  <class name="key-avatar"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkBox">
+                <property name="hexpand">true</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="copy_button">
+                <property name="valign">start</property>
+                <property name="icon-name">edit-copy-symbolic</property>
+                <property name="tooltip-text">Genel anahtarı kopyala</property>
+                <property name="action-name">keychain.copy-public</property>
+                <style>
+                  <class name="flat"/>
+                  <class name="circular"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkMenuButton" id="menu_button">
+                <property name="valign">start</property>
+                <property name="icon-name">view-more-symbolic</property>
+                <property name="tooltip-text">Diğer işlemler</property>
+                <style>
+                  <class name="flat"/>
+                  <class name="circular"/>
+                </style>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="GtkBox">
+            <property name="orientation">vertical</property>
+            <property name="spacing">2</property>
+            <child>
+              <object class="GtkLabel" id="title_label">
+                <property name="xalign">0</property>
+                <property name="ellipsize">end</property>
+                <style>
+                  <class name="heading"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkLabel" id="fingerprint_label">
+                <property name="xalign">0</property>
+                <property name="ellipsize">middle</property>
+                <property name="selectable">true</property>
+                <style>
+                  <class name="dim-label"/>
+                  <class name="caption"/>
+                  <class name="monospace"/>
+                </style>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="GtkBox" id="chips_box">
+            <property name="spacing">4</property>
+          </object>
+        </child>
+      </object>
+    </property>
+  </template>
+</interface>

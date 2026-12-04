@@ -5,7 +5,7 @@
 //!   geçici olarak kaldırılan hostun kaydı silinmez; host geri gelince
 //!   bilgileri de geri gelir.
 //! - Uygulamada kayıtlı hostlar (adres, kullanıcı, port; ADR 0005). Parola ya
-//!   da anahtar **saklanmaz** (ADR 0003).
+//!   da anahtar burada **saklanmaz**; onlar şifreli kasadadır (ADR 0007).
 //! - Grup listesi: boş gruplar da korunur, böylece önce grup oluşturulup
 //!   sonra içine host taşınabilir.
 //!
@@ -176,6 +176,10 @@ pub struct HostMeta {
     /// Bilinmeyen değer (ör. daha yeni bir sürümden) yok sayılır.
     #[serde(skip_serializing_if = "Option::is_none")]
     os: Option<String>,
+    /// Kasada bu host için parola ya da anahtar var. Gizli bir şey içermez;
+    /// bağlanırken kasa kilitliyse kilidi açmayı önermek için.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub vault: bool,
 }
 
 impl HostMeta {
@@ -191,6 +195,7 @@ impl HostMeta {
         let mut meta = Self {
             favorite,
             os: None,
+            vault: false,
             group: group.map(|g| g.0),
             tags: tags.into_iter().map(|t| t.0).collect(),
         };
@@ -344,11 +349,14 @@ pub struct SavedHost {
     user: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     port: Option<u16>,
-    /// Anahtar dosyasının yolu (içeriği değil; ADR 0003).
+    /// Anahtar dosyasının yolu (içeriği değil; kasadaki anahtarlar: ADR 0007).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     identity_file: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     jump: Option<String>,
+    /// `~/.ssh/config`ten aktarıldıysa oradaki adı; o host listede gizlenir.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    imported_from: Option<String>,
     #[serde(flatten)]
     meta: HostMeta,
 }
@@ -363,6 +371,7 @@ impl SavedHost {
             port: None,
             identity_file: None,
             jump: None,
+            imported_from: None,
             meta,
         };
         host.set_connection(conn);
@@ -508,6 +517,9 @@ pub struct HostLibrary {
     hosts: BTreeMap<String, HostMeta>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     saved: Vec<SavedHost>,
+    /// Uygulamaya aktarılmış, listede gösterilmeyen config hostları.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    hidden: Vec<String>,
 }
 
 impl Default for HostLibrary {
@@ -517,6 +529,7 @@ impl Default for HostLibrary {
             groups: Vec::new(),
             hosts: BTreeMap::new(),
             saved: Vec::new(),
+            hidden: Vec::new(),
         }
     }
 }
@@ -557,6 +570,22 @@ impl HostLibrary {
 
     pub fn set_os(&mut self, key: &HostKey, os: Option<OsKind>) {
         self.edit_meta(key, |m| m.set_os(os));
+    }
+
+    /// "Kasada kimlik var" işaretlerini kasayla eşitler (kasa açıkken).
+    pub fn sync_vault_flags(&mut self, has_credential: impl Fn(&HostKey) -> bool) {
+        let keys: Vec<HostKey> = self
+            .hosts
+            .keys()
+            .filter_map(|a| HostAlias::new(a).ok().map(HostKey::Config))
+            .chain(self.saved.iter().map(|h| HostKey::Saved(h.id)))
+            .collect();
+        for key in keys {
+            let flag = has_credential(&key);
+            if self.meta(&key).vault != flag {
+                self.edit_meta(&key, |m| m.vault = flag);
+            }
+        }
     }
 
     /// Tüm bilgiyi birden değiştirir (düzenleme formu).
@@ -721,8 +750,47 @@ impl HostLibrary {
         }
     }
 
+    /// Kayıtlı hostu siler. Config'ten aktarılmışsa oradaki host yeniden görünür.
     pub fn remove_saved(&mut self, id: SavedId) {
+        if let Some(alias) = self.saved(id).and_then(|h| h.imported_from.clone()) {
+            self.hidden.retain(|a| *a != alias);
+        }
         self.saved.retain(|h| h.id != id);
+    }
+
+    /// Config hostunu uygulamaya aktarır (ADR 0005 eki): bağlantı bilgileri
+    /// kayıtlı hosta kopyalanır, favori/grup/etiketler taşınır, config hostu
+    /// listede gizlenir. `~/.ssh/config`e dokunulmaz. Geçersiz `IdentityFile`
+    /// ya da `ProxyJump` değeri aktarılmaz. Adres geçersizse `None`.
+    pub fn import_config(&mut self, entry: &HostEntry) -> Option<SavedId> {
+        let alias = entry.alias.as_str();
+        let hostname = Hostname::new(entry.hostname.as_deref().unwrap_or(alias)).ok()?;
+        let conn = Connection {
+            label: HostLabel::new(alias).ok()?,
+            hostname,
+            user: entry.user.as_deref().and_then(|u| Username::new(u).ok()),
+            port: entry.port.and_then(|p| p.to_string().parse().ok()),
+            identity: entry
+                .identity_file
+                .as_deref()
+                .and_then(|i| IdentityFile::new(i).ok()),
+            jump: entry
+                .proxy_jump
+                .as_deref()
+                .filter(|j| !j.eq_ignore_ascii_case("none"))
+                .and_then(|j| JumpHosts::new(j).ok()),
+        };
+        let key = HostKey::Config(entry.alias.clone());
+        let meta = self.meta(&key);
+        self.hosts.remove(alias);
+        let id = self.add_saved(conn, meta);
+        if let Some(host) = self.saved.iter_mut().find(|h| h.id == id) {
+            host.imported_from = Some(alias.to_string());
+        }
+        if !self.hidden.iter().any(|a| a == alias) {
+            self.hidden.push(alias.to_string());
+        }
+        Some(id)
     }
 
     // Gösterim
@@ -732,6 +800,7 @@ impl HostLibrary {
     pub fn items(&self, config: &[HostEntry]) -> Vec<HostItem> {
         let mut items: Vec<HostItem> = config
             .iter()
+            .filter(|e| !self.hidden.iter().any(|a| a == e.alias.as_str()))
             .map(|e| HostItem::from_config(e, self.meta(&HostKey::Config(e.alias.clone()))))
             .chain(self.saved.iter().filter_map(HostItem::from_saved))
             .collect();
@@ -759,6 +828,10 @@ impl HostLibrary {
             })
             .filter(|(_, meta)| !meta.is_default())
             .collect();
+
+        self.hidden.retain(|a| HostAlias::new(a).is_ok());
+        self.hidden.sort();
+        self.hidden.dedup();
 
         let mut seen = Vec::new();
         self.saved.retain(|h| {
@@ -854,6 +927,35 @@ mod tests {
         assert_eq!(format_tags(&tags), "db, Prod, web");
         assert!(parse_tags("ok, a\u{7}").is_err());
         assert_eq!(parse_tags("  ").unwrap(), []);
+    }
+
+    #[test]
+    fn import_config_host() {
+        let mut lib = HostLibrary::default();
+        let mut web = entry("web");
+        web.hostname = Some("10.0.0.5".into());
+        web.user = Some("deploy".into());
+        web.port = Some(2222);
+        web.identity_file = Some("~/.ssh/id_web".into());
+        web.proxy_jump = Some("-oProxyCommand=x".into());
+        lib.set_meta(
+            &key("web"),
+            HostMeta::new(true, Some(group("Prod")), vec![]),
+        );
+        let id = lib.import_config(&web).unwrap();
+        let items = lib.items(&[web.clone(), entry("db")]);
+        assert_eq!(items.len(), 2);
+        let item = items.iter().find(|i| i.key == HostKey::Saved(id)).unwrap();
+        assert_eq!(item.subtitle, "deploy@10.0.0.5:2222");
+        assert!(item.meta.favorite);
+        assert_eq!(item.identity.as_ref().unwrap().as_str(), "~/.ssh/id_web");
+        // Geçersiz ProxyJump aktarılmaz.
+        assert!(item.jump.is_none());
+        assert!(!lib.meta(&key("web")).favorite);
+        // Kayıtlı host silinince config hostu geri gelir.
+        lib.remove_saved(id);
+        assert_eq!(lib.items(&[web, entry("db")]).len(), 2);
+        assert!(lib.hidden.is_empty());
     }
 
     #[test]

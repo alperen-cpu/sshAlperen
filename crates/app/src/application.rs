@@ -41,6 +41,8 @@ pub fn run() -> glib::ExitCode {
         app.connect_shutdown(move |_| {
             settings.flush();
             library.flush();
+            // Geçici anahtarlar ve soketler.
+            store::runtime::cleanup();
         });
         let window = Window::new(app, ctx);
         if DEVEL {

@@ -13,6 +13,10 @@ pub struct HostEntry {
     pub hostname: Option<String>,
     pub user: Option<String>,
     pub port: Option<u16>,
+    /// İlk `IdentityFile` (yalnızca uygulamaya aktarırken kullanılır).
+    pub identity_file: Option<String>,
+    /// `ProxyJump` (yalnızca uygulamaya aktarırken kullanılır).
+    pub proxy_jump: Option<String>,
 }
 
 impl HostEntry {
@@ -22,6 +26,8 @@ impl HostEntry {
             hostname: None,
             user: None,
             port: None,
+            identity_file: None,
+            proxy_jump: None,
         }
     }
 
@@ -58,6 +64,8 @@ mod tests {
             hostname: Some("10.0.0.5".into()),
             user: Some("deploy".into()),
             port: Some(2222),
+            identity_file: None,
+            proxy_jump: None,
         }
     }
 

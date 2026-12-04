@@ -21,13 +21,28 @@ use super::palette;
 mod imp {
     use super::*;
 
-    #[derive(Debug, Default)]
+    #[derive(Default)]
     pub struct TerminalPage {
         pub terminal: vte4::Terminal,
         pub banner: adw::Banner,
         pub spec: OnceCell<SessionSpec>,
         pub command: OnceCell<CommandLine>,
+        /// Sürece eklenen ortam değişkenleri (`KEY=değer`; askpass).
+        pub env: RefCell<Vec<String>>,
         pub state: RefCell<SessionState>,
+        /// Sekme kapanınca çalışır: geçici anahtarı siler, askpass kaydını kaldırır.
+        pub cleanups: RefCell<Vec<Box<dyn FnOnce()>>>,
+        /// Yeniden bağlanmadan hemen önce çalışır (askpass cevaplarını yeniler).
+        pub restart_hooks: RefCell<Vec<Box<dyn Fn()>>>,
+    }
+
+    impl std::fmt::Debug for TerminalPage {
+        fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            f.debug_struct("TerminalPage")
+                .field("spec", &self.spec)
+                .field("state", &self.state)
+                .finish_non_exhaustive()
+        }
     }
 
     #[glib::object_subclass]
@@ -41,6 +56,12 @@ mod imp {
         fn signals() -> &'static [Signal] {
             static SIGNALS: OnceLock<Vec<Signal>> = OnceLock::new();
             SIGNALS.get_or_init(|| vec![Signal::builder("state-changed").build()])
+        }
+
+        fn dispose(&self) {
+            for cleanup in self.cleanups.take() {
+                cleanup();
+            }
         }
 
         fn constructed(&self) {
@@ -137,6 +158,20 @@ impl TerminalPage {
         term.set_font(font.as_ref());
     }
 
+    /// Sürece eklenecek ortam değişkenleri (başlatmadan önce).
+    pub fn set_env(&self, env: Vec<String>) {
+        self.imp().env.replace(env);
+    }
+
+    /// Sekme kapanınca (sayfa yok edilince) çalışacak temizlik.
+    pub fn add_cleanup(&self, f: impl FnOnce() + 'static) {
+        self.imp().cleanups.borrow_mut().push(Box::new(f));
+    }
+
+    pub fn add_restart_hook(&self, f: impl Fn() + 'static) {
+        self.imp().restart_hooks.borrow_mut().push(Box::new(f));
+    }
+
     pub fn spec(&self) -> Option<&SessionSpec> {
         self.imp().spec.get()
     }
@@ -165,11 +200,13 @@ impl TerminalPage {
             return;
         };
         let argv: Vec<&str> = command.argv().iter().map(String::as_str).collect();
+        let env = self.imp().env.borrow().clone();
+        let env: Vec<&str> = env.iter().map(String::as_str).collect();
         self.imp().terminal.spawn_async(
             vte4::PtyFlags::DEFAULT,
             None,
             &argv,
-            &[],
+            &env,
             glib::SpawnFlags::DEFAULT,
             || {},
             -1,
@@ -192,6 +229,9 @@ impl TerminalPage {
             return;
         }
         self.imp().terminal.feed(b"\r\n");
+        for hook in self.imp().restart_hooks.borrow().iter() {
+            hook();
+        }
         self.apply(SessionEvent::Restart);
         self.start();
     }

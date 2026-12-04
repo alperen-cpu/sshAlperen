@@ -32,8 +32,10 @@ ya da dosya sistemine bağlı değildir. Hiçbir crate `app`e bağlı değildir.
 
 ## Temel kurallar
 
-1. **Komut satırı tek yerde üretilir:** `domain::SessionSpec::command`. Başka
-   hiçbir yerde argv birleştirilmez, kabuk (`sh -c`) kullanılmaz.
+1. **Komut satırı yalnızca `domain`de üretilir:** oturumlar
+   `domain::SessionSpec` (`command`, `probe_command`, `resolve_command`),
+   anahtar işleri `domain::keygen`. Başka hiçbir yerde argv birleştirilmez,
+   kabuk (`sh -c`) kullanılmaz.
 2. **Dışarıdan gelen metin önce doğrulanır.** Config, arama kutusu ve ayar
    dosyasından gelen değerler `domain` tiplerine dönüşmeden kullanılmaz.
 3. **Uygulama dosyalarına yalnızca `store::secure_fs` ile erişilir.**
@@ -49,7 +51,8 @@ ya da dosya sistemine bağlı değildir. Hiçbir crate `app`e bağlı değildir.
 
 ```
 src/
-  main.rs              giriş, günlük, resource kaydı, uygulama kimliği
+  main.rs              giriş, günlük, resource kaydı, uygulama kimliği; askpass kipine yönlendirme
+  askpass_helper.rs    SSH_ASKPASS yardımcısı: soruyu uygulamaya iletir ya da terminalde sorar (ADR 0008)
   application.rs       adw::Application, kısayolların kaydı
   actions.rs           TÜM eylem adları ve kısayollar (tek kayıt)
   context.rs           açılışta bir kez hazırlanan bağlam
@@ -62,13 +65,19 @@ src/
     host_object.rs       HostEntry'yi liste modelinde taşıyan GObject
     session_request.rs   SessionSpec'i sinyallerle taşıyan sarmalayıcı
     os_probe.rs          sunucu işletim sistemini algılayan etkileşimsiz ssh (ADR 0006)
+    vault_service.rs     şifreli kasanın tek sahibi: kilit aç/kilitle, değişiklik (ADR 0007)
+    askpass.rs           askpass soketi: kasadaki parolayı doğru soruya verir (ADR 0008)
+    ssh_keys.rs          ssh-keygen ile anahtar üretme/okuma (Anahtarlık)
   devtools.rs          yalnızca geliştirme sürümü: ekran görüntüsü (make screenshot)
   ui/                  widget'lar; her biri GObject alt sınıfı
     window.rs            sekmeler, oturumlar, eylemler, bildirimler
     home.rs              sabit "Hostlar" sekmesi: görünümler (tümü/favoriler/etiketler), gruplar, hostlar, arama
     host_card.rs         ızgaradaki host kutucuğu; kart ve kenar çubuğu eylem adları
     group_card.rs        "Tüm hostlar"daki grup kutucuğu (tıklayınca gruba girilir)
-    host_editor.rs       host ekleme/düzenleme penceresi
+    host_editor.rs       host ekleme/düzenleme penceresi (parola, anahtar seçimi, uygulamaya aktar)
+    keychain_page.rs     Anahtarlık ekranı: kasadaki anahtarlar
+    key_card.rs          Anahtarlıktaki anahtar kutucuğu
+    vault_ui.rs          kasa oluştur / kilidi aç / ana parolayı değiştir pencereleri
     dialogs.rs           ortak soru pencereleri (ad sor, onay al)
     terminal_page.rs     oturum sekmesi: VTE + oturum durumu
     preferences.rs       tercihler penceresi
@@ -137,7 +146,9 @@ data/                  (depo kökünde) .desktop dosyası ve uygulama simgesi: m
 | `~/.ssh/config` (+ `Include`) | Hostlar | Salt okunur |
 | `~/.config/sshalperen/` (`0700`) | Uygulama verileri | `store::secure_fs` |
 | `~/.config/sshalperen/settings.toml` (`0600`) | Ayarlar | `SettingsStore` |
-| `~/.config/sshalperen/hosts.toml` (`0600`) | Gruplar; config hostlarının favori/grup/etiketleri (host adına bağlı); uygulamada kayıtlı hostlar (ADR 0005) | `LibraryStore` |
+| `~/.config/sshalperen/hosts.toml` (`0600`) | Gruplar; config hostlarının favori/grup/etiketleri (host adına bağlı); uygulamada kayıtlı hostlar (ADR 0005); gizlenen (aktarılmış) config hostları | `LibraryStore` |
+| `~/.config/sshalperen/vault.bin` (`0600`) | Şifreli kasa: parolalar, SSH anahtarları (ADR 0007) | `store::vault` |
+| `$XDG_RUNTIME_DIR/sshalperen/<pid>/` (`0700`, bellekte) | Paylaşım soketleri, askpass soketi, geçici anahtarlar; kapanışta silinir | `store::runtime` |
 
 ## Test stratejisi
 

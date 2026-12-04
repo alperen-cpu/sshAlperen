@@ -49,7 +49,7 @@ kullanıyor) ve elle seçim kullanıcıya iş çıkardı. Karar güncellendi:
   ile başlatılır. Soket `$XDG_RUNTIME_DIR/sshalperen/<rastgele uuid>`
   yolundadır; dizin `0700` (`secure_fs::ensure_private_dir`), soketi `ssh`
   `0600` olarak oluşturur. `XDG_RUNTIME_DIR` yoksa paylaşım açılmaz (`/tmp`e
-  düşülmez). Yol `ControlSocket` tipiyle doğrulanır (`%`, `~`, boşluk yok).
+  düşülmez). Yol `RuntimePath` tipiyle doğrulanır (`%`, `~`, boşluk yok).
 - `ssh` soketi ancak kullanıcı giriş yaptıktan sonra açar. Uygulama soketi
   saniyede bir yoklar (en çok 3 dakika); soket belirince algılama
   `-o ControlMaster=no -o ControlPath=<soket>` ile **aynı bağlantı

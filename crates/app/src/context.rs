@@ -3,17 +3,22 @@
 
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 
 use domain::Programs;
 use domain::session::choose_shell;
 
-use crate::model::{HostsService, LibraryService, SettingsService};
+use crate::model::askpass::AskpassServer;
+use crate::model::{HostsService, LibraryService, SettingsService, VaultService};
 
 #[derive(Debug)]
 pub struct AppContext {
     pub settings: SettingsService,
     pub hosts: HostsService,
     pub library: LibraryService,
+    pub vault: VaultService,
+    /// Kasadaki parolaları ssh'ye veren köprü; açılamadıysa `None` (ADR 0008).
+    pub askpass: Option<Rc<AskpassServer>>,
     pub programs: Programs,
     /// Açılışta kullanıcıya gösterilecek uyarılar (ör. bozuk ayar dosyası).
     pub startup_warnings: Vec<String>,
@@ -36,6 +41,8 @@ impl AppContext {
             );
             "/usr/bin/ssh".into()
         });
+        // ssh ile aynı pakette (openssh-client); yoksa anahtar işleri hata verir.
+        let ssh_keygen = find_program("ssh-keygen").unwrap_or_else(|| "/usr/bin/ssh-keygen".into());
         let etc_shells = std::fs::read_to_string("/etc/shells").unwrap_or_default();
         let shell = choose_shell(std::env::var("SHELL").ok().as_deref(), &etc_shells);
 
@@ -44,7 +51,13 @@ impl AppContext {
             settings,
             hosts: HostsService::default(),
             library,
-            programs: Programs { ssh, shell },
+            vault: VaultService::load(),
+            askpass: AskpassServer::start().map(Rc::new),
+            programs: Programs {
+                ssh,
+                ssh_keygen,
+                shell,
+            },
             startup_warnings: warnings,
         }
     }

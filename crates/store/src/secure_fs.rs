@@ -49,6 +49,19 @@ pub fn ensure_private_dir(dir: &Path) -> Result<(), StoreError> {
 /// Sembolik bağlara izin verilir (dotfile yöneticileri kullanır) ama hedef
 /// dosya bize ait olmalı ve başkalarınca yazılabilir olmamalıdır.
 pub fn read_private(path: &Path) -> Result<Option<String>, StoreError> {
+    let Some(bytes) = read_private_bytes(path)? else {
+        return Ok(None);
+    };
+    String::from_utf8(bytes)
+        .map(Some)
+        .map_err(|_| StoreError::Parse {
+            path: path.into(),
+            message: "UTF-8 değil".into(),
+        })
+}
+
+/// [`read_private`] gibi, ikili içerik için (kasa dosyası).
+pub fn read_private_bytes(path: &Path) -> Result<Option<Vec<u8>>, StoreError> {
     let file = match File::open(path) {
         Ok(f) => f,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
@@ -72,11 +85,36 @@ pub fn read_private(path: &Path) -> Result<Option<String>, StoreError> {
             limit: MAX_FILE_SIZE,
         });
     }
-    let mut text = String::new();
+    let mut bytes = Vec::new();
     file.take(MAX_FILE_SIZE + 1)
-        .read_to_string(&mut text)
+        .read_to_end(&mut bytes)
         .map_err(|e| StoreError::io(path, e))?;
-    Ok(Some(text))
+    Ok(Some(bytes))
+}
+
+/// Yeni bir dosyayı `0600` izinle oluşturup yazar; dosya varsa hata verir
+/// (`O_EXCL`, sembolik bağ izlenmez). Geçici, gizli dosyalar için: oturum
+/// anahtarı. Dizin [`ensure_private_dir`] ile hazırlanmış olmalı.
+pub fn create_private_new(path: &Path, contents: &[u8]) -> Result<(), StoreError> {
+    use std::os::unix::fs::OpenOptionsExt;
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .custom_flags(rustix::fs::OFlags::NOFOLLOW.bits() as i32)
+        .open(path)
+        .map_err(|e| StoreError::io(path, e))?;
+    file.write_all(contents)
+        .and_then(|()| file.sync_all())
+        .map_err(|e| StoreError::io(path, e))
+}
+
+/// Dosyayı siler; zaten yoksa hata saymaz.
+pub fn remove_private(path: &Path) -> Result<(), StoreError> {
+    match fs::remove_file(path) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(StoreError::io(path, e)),
+        _ => Ok(()),
+    }
 }
 
 /// Dosyayı atomik olarak `0600` izinle yazar: önce aynı dizinde geçici dosya,

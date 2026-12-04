@@ -160,6 +160,12 @@ impl Parser {
                             }
                             "user" if host.user.is_none() => host.user = Some(value.clone()),
                             "port" if host.port.is_none() => host.port = value.parse().ok(),
+                            "identityfile" if host.identity_file.is_none() => {
+                                host.identity_file = Some(value.clone());
+                            }
+                            "proxyjump" if host.proxy_jump.is_none() => {
+                                host.proxy_jump = Some(value.clone());
+                            }
                             _ => {}
                         }
                     }

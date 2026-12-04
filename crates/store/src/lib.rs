@@ -6,14 +6,17 @@
 //! - yazma atomiktir (geçici dosya + `fsync` + `rename`), yarım dosya kalmaz;
 //! - okunan dosyalara boyut sınırı uygulanır.
 //!
-//! Bu crate parola ya da özel anahtar saklamaz (bkz. `docs/adr/0003`).
+//! Parolalar ve özel anahtarlar yalnızca şifreli kasada ([`vault`]) durur
+//! (ADR 0007); diğer dosyalarda gizli bilgi yoktur.
 
 #![forbid(unsafe_code)]
 
 mod document;
 mod error;
 pub mod paths;
+pub mod runtime;
 pub mod secure_fs;
+pub mod vault;
 
 pub use document::{LibraryStore, SettingsStore, TomlStore, Versioned};
 pub use error::StoreError;

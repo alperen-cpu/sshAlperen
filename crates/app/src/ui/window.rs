@@ -10,16 +10,29 @@ use std::time::Duration;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
-use domain::{HostKey, SessionSpec, SessionState};
+use domain::askpass::AskpassPlan;
+use domain::{Credential, HostKey, IdentityFile, SessionSpec, SessionState, VaultData};
 use gtk::{gio, glib};
 
 use super::home::HomePage;
 use super::host_card::os_icon_name;
 use super::preferences::PreferencesDialog;
 use super::terminal_page::TerminalPage;
+use super::vault_ui;
 use crate::actions::win;
 use crate::context::AppContext;
-use crate::model::os_probe;
+use crate::model::ssh_keys::KeyTools;
+use crate::model::{askpass, os_probe};
+
+/// Kasadan bir oturuma verilenler.
+#[derive(Debug, Default)]
+struct SessionSecrets {
+    /// Sürecin ortamına eklenecekler (askpass).
+    env: Vec<String>,
+    token: Option<String>,
+    /// Geçici anahtar dosyası; sekme kapanınca silinir.
+    key_file: Option<std::path::PathBuf>,
+}
 
 mod imp {
     use super::*;
@@ -138,7 +151,12 @@ impl Window {
     }
 
     fn setup_home(&self) {
-        let home = HomePage::new(&self.ctx().hosts, &self.ctx().library);
+        let ctx = self.ctx();
+        let tools = KeyTools {
+            programs: ctx.programs.clone(),
+            askpass: ctx.askpass.clone(),
+        };
+        let home = HomePage::new(&ctx.hosts, &ctx.library, &ctx.vault, tools);
         home.connect_session_requested(glib::clone!(
             #[weak(rename_to = win)]
             self,
@@ -295,7 +313,117 @@ impl Window {
 
     // --- Oturumlar ---
 
+    /// Oturum açar. Host için kasada parola/anahtar varsa ve kasa kilitliyse
+    /// önce kilidi açmayı önerir.
     fn open_session(&self, spec: SessionSpec) {
+        let ctx = self.ctx();
+        let has_secrets = spec.host().is_some_and(|k| ctx.library.get().meta(k).vault);
+        if has_secrets && ctx.vault.exists() && !ctx.vault.is_unlocked() {
+            let reason = format!(
+                "“{}” için parola ya da anahtar kasada kayıtlı.",
+                spec.title()
+            );
+            vault_ui::unlock(
+                self,
+                &ctx.vault,
+                Some(&reason),
+                Some("Kasasız bağlan"),
+                glib::clone!(
+                    #[weak(rename_to = win)]
+                    self,
+                    move |outcome| {
+                        if outcome != vault_ui::Outcome::Cancelled {
+                            win.prepare_session(spec.clone());
+                        }
+                    }
+                ),
+            );
+            return;
+        }
+        self.prepare_session(spec);
+    }
+
+    /// Kasadaki kimlik bilgilerini oturuma hazırlar (ADR 0008), sonra başlatır.
+    fn prepare_session(&self, spec: SessionSpec) {
+        let ctx = self.ctx();
+        let found = spec.host().and_then(|key| {
+            let data = ctx.vault.data()?;
+            let credential = data.credential(key)?.clone();
+            Some((data, credential))
+        });
+        let Some((data, credential)) = found else {
+            return self.start_session(spec, SessionSecrets::default());
+        };
+        glib::spawn_future_local(glib::clone!(
+            #[weak(rename_to = win)]
+            self,
+            async move {
+                let (spec, secrets) = win.session_secrets(spec, &data, &credential).await;
+                win.start_session(spec, secrets);
+            }
+        ));
+    }
+
+    async fn session_secrets(
+        &self,
+        mut spec: SessionSpec,
+        data: &VaultData,
+        credential: &Credential,
+    ) -> (SessionSpec, SessionSecrets) {
+        let ctx = self.ctx();
+        let mut secrets = SessionSecrets::default();
+        let mut plan = AskpassPlan::default();
+
+        // Anahtar: çalışma dizinine (bellekte, 0700) geçici dosya olarak
+        // yazılır; sekme kapanınca silinir.
+        if let Some(key) = credential.key.as_ref().and_then(|id| data.key(id))
+            && let Some(dir) = store::runtime::process_dir()
+        {
+            let path = dir.join(format!("key-{}", glib::uuid_string_random()));
+            let mut text = zeroize::Zeroizing::new(key.private_key.expose().to_string());
+            if !text.ends_with('\n') {
+                text.push('\n');
+            }
+            let written = store::secure_fs::create_private_new(&path, text.as_bytes())
+                .map_err(|e| tracing::warn!("geçici anahtar yazılamadı: {e}"))
+                .is_ok();
+            match path.to_str().map(IdentityFile::new) {
+                Some(Ok(file)) if written => {
+                    if let Some(pass) = &key.passphrase {
+                        plan = plan.with_passphrase(file.as_str(), pass.clone());
+                    }
+                    spec = spec.with_identity(file);
+                    secrets.key_file = Some(path);
+                }
+                _ => {
+                    let _ = store::secure_fs::remove_private(&path);
+                }
+            }
+        }
+
+        if let Some(password) = &credential.password {
+            let target = match spec.resolve_command(&ctx.programs) {
+                Some(cmd) => askpass::resolve_target(&cmd).await,
+                None => None,
+            };
+            match target {
+                Some(t) => plan = plan.with_password(&t.user, &t.host, password.clone()),
+                None => tracing::debug!("parola hedefi çözülemedi; terminalde sorulacak"),
+            }
+        }
+
+        if !plan.is_empty()
+            && let Some(server) = &ctx.askpass
+        {
+            let (env, token) = server.register(plan);
+            secrets.env = env;
+            secrets.token = Some(token);
+        }
+        (spec, secrets)
+    }
+
+    /// Oturumu başlatır; `secrets` kasadan gelen ortam ve temizlikler.
+    fn start_session(&self, spec: SessionSpec, secrets: SessionSecrets) {
         let ctx = self.ctx();
         // Bağlantı paylaşımı yalnızca algılama gerekecekse açılır.
         let control = self
@@ -303,6 +431,27 @@ impl Window {
             .and_then(|_| os_probe::new_control_socket());
         let command = spec.command(&ctx.programs, control.as_ref());
         let page = TerminalPage::new(spec, command, &ctx.settings.get().terminal);
+        page.set_env(secrets.env);
+        if let Some(token) = secrets.token {
+            let ctx = Rc::clone(self.imp().context.get().expect("new() bağlamı kurar"));
+            let rearm_ctx = Rc::clone(&ctx);
+            let rearm_token = token.clone();
+            page.add_restart_hook(move || {
+                if let Some(server) = &rearm_ctx.askpass {
+                    server.rearm(&rearm_token);
+                }
+            });
+            page.add_cleanup(move || {
+                if let Some(server) = &ctx.askpass {
+                    server.unregister(&token);
+                }
+            });
+        }
+        if let Some(path) = secrets.key_file {
+            page.add_cleanup(move || {
+                let _ = store::secure_fs::remove_private(&path);
+            });
+        }
         let tab_view = &self.imp().tab_view;
         let tab = tab_view.append(&page);
         tab.set_title(&page.title());
@@ -347,7 +496,7 @@ impl Window {
     /// Oturum açılınca sunucunun işletim sistemini algılar (ADR 0006).
     /// Paylaşım soketi varsa kullanıcı giriş yapana (soket oluşana) kadar
     /// bekler; yoksa birkaç saniye sonra ayrı, etkileşimsiz bağlantıyla dener.
-    fn schedule_os_probe(&self, page: &TerminalPage, control: Option<domain::ControlSocket>) {
+    fn schedule_os_probe(&self, page: &TerminalPage, control: Option<domain::RuntimePath>) {
         const TICK: Duration = Duration::from_secs(1);
         const SETTLE_TICKS: u32 = 4;
         /// Parolanın yazılması için tanınan süre.
@@ -513,6 +662,12 @@ impl Window {
                 .activate(|w: &Self, _, _| {
                     w.show_home();
                     w.home().edit_host(None);
+                })
+                .build(),
+            gio::ActionEntry::builder(win::KEYCHAIN)
+                .activate(|w: &Self, _, _| {
+                    w.show_home();
+                    w.home().show_keychain();
                 })
                 .build(),
             gio::ActionEntry::builder(win::EDIT_HOST)

@@ -56,7 +56,7 @@
                   </object>
                 </child>
                 <child>
-                  <object class="AdwClamp">
+                  <object class="AdwClamp" id="search_clamp">
                     <property name="maximum-size">640</property>
                     <property name="hexpand">true</property>
                     <property name="child">
@@ -71,7 +71,7 @@
                 </child>
                 <child>
                   <!-- Termius gibi: ana düğme yeni host, açılır menüde yeni grup. -->
-                  <object class="AdwSplitButton">
+                  <object class="AdwSplitButton" id="new_host_button">
                     <property name="action-name">win.new-host</property>
                     <property name="tooltip-text">Yeni host (Ctrl+Shift+N)</property>
                     <property name="dropdown-tooltip">Diğer ekleme seçenekleri</property>

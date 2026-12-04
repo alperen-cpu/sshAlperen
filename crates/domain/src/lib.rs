@@ -9,13 +9,16 @@
 
 #![forbid(unsafe_code)]
 
+pub mod askpass;
 pub mod browse;
 pub mod host;
+pub mod keygen;
 pub mod library;
 pub mod os;
 pub mod session;
 pub mod settings;
 pub mod validate;
+pub mod vault;
 
 pub use browse::{GroupSummary, HostFilter, Listing, arrange};
 pub use host::HostEntry;
@@ -25,8 +28,9 @@ pub use library::{
 };
 pub use os::OsKind;
 pub use session::{
-    CommandLine, ControlSocket, Destination, ExitStatus, InvalidTransition, JumpHosts, Programs,
-    SessionEvent, SessionSpec, SessionState,
+    CommandLine, Destination, ExitStatus, InvalidTransition, JumpHosts, Programs, ResolvedTarget,
+    RuntimePath, SessionEvent, SessionSpec, SessionState,
 };
 pub use settings::Settings;
 pub use validate::{HostAlias, Hostname, IdentityFile, Port, Username, ValidationError};
+pub use vault::{Credential, KeyId, Secret, VaultData, VaultKey};

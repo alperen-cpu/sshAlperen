@@ -1,0 +1,347 @@
+//! Kasanın içeriği (ADR 0007): host parolaları ve SSH anahtarları.
+//!
+//! Bu modül yalnızca veri modelidir; şifreleme ve dosya `store::vault`
+//! içindedir. Gizli değerler [`Secret`] tipindedir: bellekten silinerek
+//! bırakılır, `Debug` çıktısında görünmez, günlüğe yazılamaz.
+
+use std::fmt;
+
+use serde::{Deserialize, Serialize};
+use zeroize::{Zeroize, ZeroizeOnDrop};
+
+use crate::library::{HostKey, HostLabel};
+use crate::validate::ValidationError;
+
+/// Parola, anahtar parolası ya da özel anahtar metni.
+#[derive(Clone, PartialEq, Eq, Zeroize, ZeroizeOnDrop, Serialize, Deserialize)]
+#[serde(transparent)]
+pub struct Secret(String);
+
+impl Secret {
+    pub fn new(s: impl Into<String>) -> Self {
+        Self(s.into())
+    }
+
+    /// Gizli değerin kendisi. Yalnızca kullanılacağı yerde (ssh'ye
+    /// verilirken, şifrelenirken) okunmalı.
+    pub fn expose(&self) -> &str {
+        &self.0
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+}
+
+impl fmt::Debug for Secret {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Secret(***)")
+    }
+}
+
+/// Kasadaki bir anahtarın kimliği (uygulama rastgele üretir).
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct KeyId(String);
+
+impl KeyId {
+    pub fn new(s: &str) -> Result<Self, ValidationError> {
+        if s.is_empty() {
+            return Err(ValidationError::Empty);
+        }
+        if s.len() > 64 {
+            return Err(ValidationError::TooLong { max: 64 });
+        }
+        if let Some(c) = s.chars().find(|c| !(c.is_ascii_hexdigit() || *c == '-')) {
+            return Err(ValidationError::InvalidChar(c));
+        }
+        Ok(Self(s.to_ascii_lowercase()))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl TryFrom<String> for KeyId {
+    type Error = ValidationError;
+    fn try_from(s: String) -> Result<Self, Self::Error> {
+        KeyId::new(&s)
+    }
+}
+
+impl From<KeyId> for String {
+    fn from(k: KeyId) -> String {
+        k.0
+    }
+}
+
+/// Kasadaki bir SSH anahtarı. Özel anahtar OpenSSH biçiminde saklanır;
+/// genel anahtar ve parmak izi gösterim içindir (içe aktarırken hesaplanır).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VaultKey {
+    pub id: KeyId,
+    label: String,
+    /// `ssh-ed25519`, `ssh-rsa`…
+    pub algorithm: String,
+    /// `SHA256:…`
+    pub fingerprint: String,
+    /// `authorized_keys` satırı.
+    pub public_key: String,
+    pub private_key: Secret,
+    /// Özel anahtar parolayla şifreliyse ve kullanıcı kaydetmek istediyse.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub passphrase: Option<Secret>,
+}
+
+impl VaultKey {
+    pub fn new(
+        id: KeyId,
+        label: HostLabel,
+        algorithm: String,
+        fingerprint: String,
+        public_key: String,
+        private_key: Secret,
+        passphrase: Option<Secret>,
+    ) -> Self {
+        Self {
+            id,
+            label: label.to_string(),
+            algorithm,
+            fingerprint,
+            public_key,
+            private_key,
+            passphrase,
+        }
+    }
+
+    pub fn label(&self) -> HostLabel {
+        HostLabel::new(&self.label)
+            .or_else(|_| HostLabel::new(&self.fingerprint))
+            .unwrap_or_else(|_| HostLabel::new("Anahtar").expect("sabit ad geçerli"))
+    }
+}
+
+/// Bir hostun kasadaki kimlik bilgileri.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Credential {
+    /// `HostKey::token` (`s:3`, `c:alias`).
+    host: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub password: Option<Secret>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<KeyId>,
+}
+
+impl Credential {
+    pub fn host(&self) -> Option<HostKey> {
+        HostKey::from_token(&self.host)
+    }
+
+    fn is_empty(&self) -> bool {
+        self.password.as_ref().is_none_or(Secret::is_empty) && self.key.is_none()
+    }
+}
+
+/// Kasanın tüm içeriği (şifrelenmeden önceki hâli; yalnızca bellekte).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VaultData {
+    #[serde(default)]
+    pub schema_version: u32,
+    #[serde(default)]
+    keys: Vec<VaultKey>,
+    #[serde(default)]
+    credentials: Vec<Credential>,
+}
+
+impl VaultData {
+    pub const CURRENT_VERSION: u32 = 1;
+
+    /// Ada göre sıralı anahtarlar.
+    pub fn keys(&self) -> Vec<&VaultKey> {
+        let mut keys: Vec<&VaultKey> = self.keys.iter().collect();
+        keys.sort_by_key(|k| k.label());
+        keys
+    }
+
+    pub fn key(&self, id: &KeyId) -> Option<&VaultKey> {
+        self.keys.iter().find(|k| &k.id == id)
+    }
+
+    pub fn add_key(&mut self, key: VaultKey) {
+        self.keys.retain(|k| k.id != key.id);
+        self.keys.push(key);
+    }
+
+    pub fn rename_key(&mut self, id: &KeyId, label: &HostLabel) {
+        if let Some(k) = self.keys.iter_mut().find(|k| &k.id == id) {
+            k.label = label.to_string();
+        }
+    }
+
+    /// Anahtarı siler; onu kullanan hostlardan da kaldırır.
+    pub fn remove_key(&mut self, id: &KeyId) {
+        self.keys.retain(|k| &k.id != id);
+        for c in &mut self.credentials {
+            if c.key.as_ref() == Some(id) {
+                c.key = None;
+            }
+        }
+        self.credentials.retain(|c| !c.is_empty());
+    }
+
+    /// Bu anahtarı kullanan host sayısı (silme onayında gösterilir).
+    pub fn key_usage(&self, id: &KeyId) -> usize {
+        self.credentials
+            .iter()
+            .filter(|c| c.key.as_ref() == Some(id))
+            .count()
+    }
+
+    pub fn credential(&self, host: &HostKey) -> Option<&Credential> {
+        let token = host.token();
+        self.credentials.iter().find(|c| c.host == token)
+    }
+
+    /// Hostun kimlik bilgilerini yazar; ikisi de boşsa kaydı siler. Kasada
+    /// olmayan bir anahtar seçilemez.
+    pub fn set_credential(&mut self, host: &HostKey, password: Option<Secret>, key: Option<KeyId>) {
+        let token = host.token();
+        let key = key.filter(|id| self.key(id).is_some());
+        self.credentials.retain(|c| c.host != token);
+        let credential = Credential {
+            host: token,
+            password: password.filter(|p| !p.is_empty()),
+            key,
+        };
+        if !credential.is_empty() {
+            self.credentials.push(credential);
+        }
+    }
+
+    pub fn remove_credential(&mut self, host: &HostKey) {
+        let token = host.token();
+        self.credentials.retain(|c| c.host != token);
+    }
+
+    /// Host yeni bir kimliğe taşındı (config hostu uygulamaya aktarıldı).
+    pub fn move_credential(&mut self, from: &HostKey, to: &HostKey) {
+        let (from, to) = (from.token(), to.token());
+        self.credentials.retain(|c| c.host != to);
+        for c in &mut self.credentials {
+            if c.host == from {
+                c.host = to.clone();
+            }
+        }
+    }
+
+    /// Dosyadan okunan içeriği tutarlı hâle getirir: tanınmayan host
+    /// kimlikleri, olmayan anahtara bağlantılar ve boş kayıtlar atılır.
+    pub fn sanitized(mut self) -> Self {
+        let mut seen = std::collections::HashSet::new();
+        self.keys.retain(|k| seen.insert(k.id.clone()));
+        let ids: Vec<KeyId> = self.keys.iter().map(|k| k.id.clone()).collect();
+        for c in &mut self.credentials {
+            if c.key.as_ref().is_some_and(|id| !ids.contains(id)) {
+                c.key = None;
+            }
+        }
+        let mut hosts = std::collections::HashSet::new();
+        self.credentials
+            .retain(|c| c.host().is_some() && !c.is_empty() && hosts.insert(c.host.clone()));
+        self.schema_version = Self::CURRENT_VERSION;
+        self
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn key(id: &str, label: &str) -> VaultKey {
+        VaultKey::new(
+            KeyId::new(id).unwrap(),
+            HostLabel::new(label).unwrap(),
+            "ssh-ed25519".into(),
+            "SHA256:x".into(),
+            "ssh-ed25519 AAAA".into(),
+            Secret::new("-----BEGIN OPENSSH PRIVATE KEY-----"),
+            None,
+        )
+    }
+
+    #[test]
+    fn secret_is_not_printed() {
+        let s = Secret::new("hunter2");
+        assert_eq!(format!("{s:?}"), "Secret(***)");
+        let c = Credential {
+            host: "s:1".into(),
+            password: Some(s),
+            key: None,
+        };
+        assert!(!format!("{c:?}").contains("hunter2"));
+    }
+
+    #[test]
+    fn key_id_validation() {
+        assert!(KeyId::new("0a1b-2C").is_ok());
+        assert!(KeyId::new("../x").is_err());
+        assert!(KeyId::new("").is_err());
+    }
+
+    #[test]
+    fn credentials_follow_keys_and_hosts() {
+        let mut v = VaultData::default();
+        v.add_key(key("aa", "İş"));
+        v.add_key(key("bb", "ev"));
+        assert_eq!(
+            v.keys().iter().map(|k| k.id.as_str()).collect::<Vec<_>>(),
+            ["bb", "aa"]
+        );
+        let host = HostKey::Saved(1);
+        v.set_credential(&host, Some(Secret::new("p")), KeyId::new("aa").ok());
+        assert_eq!(v.key_usage(&KeyId::new("aa").unwrap()), 1);
+        // Olmayan anahtar seçilemez.
+        let other = HostKey::Saved(2);
+        v.set_credential(&other, None, KeyId::new("cc").ok());
+        assert!(v.credential(&other).is_none());
+        // Anahtar silinince parola kalır.
+        v.remove_key(&KeyId::new("aa").unwrap());
+        let c = v.credential(&host).unwrap();
+        assert!(c.key.is_none());
+        assert_eq!(c.password.as_ref().unwrap().expose(), "p");
+        // Boş parola kaydı siler.
+        v.set_credential(&host, Some(Secret::new("")), None);
+        assert!(v.credential(&host).is_none());
+    }
+
+    #[test]
+    fn move_credential_on_import() {
+        let mut v = VaultData::default();
+        let from = HostKey::from_token("c:web").unwrap();
+        let to = HostKey::Saved(7);
+        v.set_credential(&from, Some(Secret::new("p")), None);
+        v.move_credential(&from, &to);
+        assert!(v.credential(&from).is_none());
+        assert!(v.credential(&to).is_some());
+    }
+
+    #[test]
+    fn sanitize_drops_broken_entries() {
+        let text = r#"
+            schema_version = 1
+            [[credentials]]
+            host = "x:bogus"
+            password = "p"
+            [[credentials]]
+            host = "s:1"
+            key = "ff"
+            [[credentials]]
+            host = "s:2"
+            password = "q"
+        "#;
+        let v: VaultData = toml::from_str::<VaultData>(text).unwrap().sanitized();
+        assert!(v.credential(&HostKey::Saved(1)).is_none());
+        assert!(v.credential(&HostKey::Saved(2)).is_some());
+    }
+}

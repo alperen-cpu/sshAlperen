@@ -111,14 +111,16 @@ impl JumpHosts {
     }
 }
 
-/// Oturumun OpenSSH bağlantı paylaşım soketi (`ControlPath`), ADR 0006.
+/// Uygulamanın çalışma dizinindeki (bellekte, `0700`) bir yol: ssh bağlantı
+/// paylaşım soketi (`ControlPath`, ADR 0006) ya da `ssh-keygen`in geçici
+/// anahtar dosyası (ADR 0007).
 ///
-/// Uygulama kendi çalışma dizininde rastgele adla üretir. `ssh` yoldaki `%`
-/// ve `~` dizilerini açtığı için yalnızca güvenli karakterlere izin verilir.
+/// Uygulama rastgele adla üretir. `ssh` yoldaki `%` ve `~` dizilerini açtığı
+/// için yalnızca güvenli karakterlere izin verilir.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ControlSocket(String);
+pub struct RuntimePath(String);
 
-impl ControlSocket {
+impl RuntimePath {
     /// Unix soket yolu sınırı (108) ve ssh'nin geçici ek adı (~17) için pay.
     pub const MAX_LEN: usize = 90;
 
@@ -169,16 +171,22 @@ pub enum SessionSpec {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Programs {
     pub ssh: String,
+    pub ssh_keygen: String,
     pub shell: String,
 }
 
-/// Çalıştırılacak bir komut. Yalnızca [`SessionSpec::command`] üretebilir.
+/// Çalıştırılacak bir komut. Yalnızca bu crate üretebilir: oturumlar
+/// [`SessionSpec::command`], anahtar işleri [`crate::keygen`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CommandLine {
     argv: Vec<String>,
 }
 
 impl CommandLine {
+    pub(crate) fn new(argv: Vec<String>) -> Self {
+        Self { argv }
+    }
+
     /// İlk eleman program yoludur; kabuk yorumlaması yapılmadan doğrudan çalıştırılmalıdır.
     pub fn argv(&self) -> &[String] {
         &self.argv
@@ -205,6 +213,15 @@ impl SessionSpec {
         }
     }
 
+    /// Aynı oturum, başka bir anahtar dosyasıyla (kasadan çıkarılan geçici
+    /// anahtar). Yerel kabukta değişmez.
+    pub fn with_identity(mut self, file: IdentityFile) -> Self {
+        if let SessionSpec::Ssh { identity, .. } = &mut self {
+            *identity = Some(file);
+        }
+        self
+    }
+
     pub fn title(&self) -> String {
         match self {
             SessionSpec::Ssh { title: Some(t), .. } => t.clone(),
@@ -221,7 +238,7 @@ impl SessionSpec {
     /// `control` verilirse bağlantı paylaşıma açılır (yalnızca bu oturum
     /// sürerken; `ControlPersist=no`), böylece algılama parola sormadan aynı
     /// bağlantıyı kullanır.
-    pub fn command(&self, programs: &Programs, control: Option<&ControlSocket>) -> CommandLine {
+    pub fn command(&self, programs: &Programs, control: Option<&RuntimePath>) -> CommandLine {
         match self {
             SessionSpec::Ssh { .. } => {
                 let extra: Vec<String> = control
@@ -254,7 +271,7 @@ impl SessionSpec {
     pub fn probe_command(
         &self,
         programs: &Programs,
-        control: Option<&ControlSocket>,
+        control: Option<&RuntimePath>,
     ) -> Option<CommandLine> {
         match self {
             SessionSpec::Ssh { .. } => {
@@ -272,6 +289,16 @@ impl SessionSpec {
                 );
                 Some(self.ssh_argv(programs, &extra, Some(OS_PROBE)))
             }
+            SessionSpec::LocalShell => None,
+        }
+    }
+
+    /// `ssh -G`: bağlanmadan, `~/.ssh/config` uygulanmış son ayarları
+    /// yazdırır. Parola sorusundaki kullanıcı ve host adını bilmek için
+    /// (ADR 0008); çıktı [`ResolvedTarget::parse`] ile okunur.
+    pub fn resolve_command(&self, programs: &Programs) -> Option<CommandLine> {
+        match self {
+            SessionSpec::Ssh { .. } => Some(self.ssh_argv(programs, &["-G".to_string()], None)),
             SessionSpec::LocalShell => None,
         }
     }
@@ -317,6 +344,31 @@ impl SessionSpec {
             argv.push(remote.to_string());
         }
         CommandLine { argv }
+    }
+}
+
+/// `ssh -G` çıktısından parola sorusunun hedefi.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ResolvedTarget {
+    pub user: String,
+    /// `ssh`nin soruda kullandığı ad: `HostKeyAlias` varsa o, yoksa `HostName`.
+    pub host: String,
+}
+
+impl ResolvedTarget {
+    pub fn parse(output: &str) -> Option<Self> {
+        let field = |name: &str| {
+            output.lines().find_map(|line| {
+                let (k, v) = line.split_once(' ')?;
+                (k == name).then(|| v.trim().to_string())
+            })
+        };
+        let user = field("user").filter(|u| !u.is_empty())?;
+        let host = field("hostkeyalias")
+            .filter(|h| !h.is_empty() && h != "none")
+            .or_else(|| field("hostname"))
+            .filter(|h| !h.is_empty())?;
+        Some(Self { user, host })
     }
 }
 
@@ -430,6 +482,7 @@ mod tests {
     fn programs() -> Programs {
         Programs {
             ssh: "/usr/bin/ssh".into(),
+            ssh_keygen: "/usr/bin/ssh-keygen".into(),
             shell: "/bin/bash".into(),
         }
     }
@@ -524,7 +577,7 @@ mod tests {
     #[test]
     fn shared_connection_for_probe() {
         let spec = SessionSpec::ssh(Destination::Alias(HostAlias::new("web").unwrap()));
-        let sock = ControlSocket::new("/run/user/1000/sshalperen/ab-12").unwrap();
+        let sock = RuntimePath::new("/run/user/1000/sshalperen/ab-12").unwrap();
         assert_eq!(
             spec.command(&programs(), Some(&sock)).argv(),
             [
@@ -555,12 +608,32 @@ mod tests {
 
     #[test]
     fn control_socket_validation() {
-        assert!(ControlSocket::new("/run/user/1/s/x.sock").is_ok());
-        assert!(ControlSocket::new("rel/x").is_err());
-        assert!(ControlSocket::new("/tmp/%h").is_err());
-        assert!(ControlSocket::new("/tmp/a b").is_err());
-        assert!(ControlSocket::new("/tmp/../etc/x").is_err());
-        assert!(ControlSocket::new(&format!("/{}", "a".repeat(100))).is_err());
+        assert!(RuntimePath::new("/run/user/1/s/x.sock").is_ok());
+        assert!(RuntimePath::new("rel/x").is_err());
+        assert!(RuntimePath::new("/tmp/%h").is_err());
+        assert!(RuntimePath::new("/tmp/a b").is_err());
+        assert!(RuntimePath::new("/tmp/../etc/x").is_err());
+        assert!(RuntimePath::new(&format!("/{}", "a".repeat(100))).is_err());
+    }
+
+    #[test]
+    fn resolved_target_from_ssh_g() {
+        let out = "user deploy\nhostname 10.0.0.5\nport 22\nhostkeyalias none\n";
+        assert_eq!(
+            ResolvedTarget::parse(out),
+            Some(ResolvedTarget {
+                user: "deploy".into(),
+                host: "10.0.0.5".into()
+            })
+        );
+        let aliased = "hostname 10.0.0.5\nuser root\nhostkeyalias web\n";
+        assert_eq!(ResolvedTarget::parse(aliased).unwrap().host, "web");
+        assert!(ResolvedTarget::parse("port 22").is_none());
+        let spec = SessionSpec::ssh(Destination::Alias(HostAlias::new("web").unwrap()));
+        assert_eq!(
+            spec.resolve_command(&programs()).unwrap().argv(),
+            ["/usr/bin/ssh", "-G", "--", "web"]
+        );
     }
 
     #[test]

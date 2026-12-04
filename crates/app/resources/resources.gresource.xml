@@ -8,7 +8,11 @@
     <file compressed="true" preprocess="xml-stripblanks">ui/host-card.ui</file>
     <file compressed="true" preprocess="xml-stripblanks">ui/group-card.ui</file>
     <file compressed="true" preprocess="xml-stripblanks">ui/host-editor.ui</file>
+    <file compressed="true" preprocess="xml-stripblanks">ui/key-card.ui</file>
+    <file compressed="true" preprocess="xml-stripblanks">ui/keychain-page.ui</file>
     <file compressed="true">style.css</file>
+    <!-- Anahtar simgesi: projeye ait. -->
+    <file preprocess="xml-stripblanks">icons/scalable/actions/sshalperen-key-symbolic.svg</file>
     <!-- İşletim sistemi simgeleri: Font Awesome Free 6.7.2 (CC BY 4.0), bkz. THIRD_PARTY_NOTICES.md.
          libadwaita "<önek>/icons" dizinini simge temasına ekler. -->
     <file preprocess="xml-stripblanks">icons/scalable/actions/sshalperen-os-ubuntu-symbolic.svg</file>
