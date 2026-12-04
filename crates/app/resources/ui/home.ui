@@ -92,11 +92,12 @@
                         <property name="hscrollbar-policy">never</property>
                         <property name="vexpand">true</property>
                         <property name="child">
-                          <object class="GtkGridView" id="host_grid">
-                            <property name="single-click-activate">true</property>
-                            <property name="max-columns">6</property>
+                          <!-- Bölümler (Favoriler, gruplar, Diğer) koddan doldurulur. -->
+                          <object class="GtkBox" id="sections_box">
+                            <property name="orientation">vertical</property>
+                            <property name="spacing">18</property>
                             <style>
-                              <class name="host-grid"/>
+                              <class name="host-sections"/>
                             </style>
                           </object>
                         </property>

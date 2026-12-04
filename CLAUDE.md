@@ -14,4 +14,5 @@ bağlayıcıdır. Özetle:
 - Mimari karar → `docs/adr/` altına ADR; yapılan/ertelenen işler → `ROADMAP.md`.
 
 Geliştirme akışı: `docs/DEVELOPMENT.md`. CI yok; kalite kapısı yerel `make check`.
-Bir işi bitirmeden önce `make fmt && make check` geçmeli. Commit'ler yedek amaçlıdır.
+Bir işi bitirmeden önce `make fmt && make check` geçmeli (duman testi dahil: GTK uyarısı = hata).
+Commit'ler yedek amaçlıdır.

@@ -1,19 +1,19 @@
-//! Uygulama açılışında bir kez hazırlanan bağlam. Değişebilen tek parça
-//! ayarlardır ve onların sahibi [`SettingsService`]'tir.
+//! Uygulama açılışında bir kez hazırlanan bağlam. Değişebilen durumun
+//! sahipleri `model` servisleridir (ayarlar, host listesi, host bilgileri).
 
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 
+use domain::Programs;
 use domain::session::choose_shell;
-use domain::{Programs, Settings};
-use store::SettingsStore;
 
-use crate::model::{HostsService, SettingsService};
+use crate::model::{HostsService, LibraryService, SettingsService};
 
 #[derive(Debug)]
 pub struct AppContext {
     pub settings: SettingsService,
     pub hosts: HostsService,
+    pub library: LibraryService,
     pub programs: Programs,
     /// Açılışta kullanıcıya gösterilecek uyarılar (ör. bozuk ayar dosyası).
     pub startup_warnings: Vec<String>,
@@ -23,26 +23,12 @@ impl AppContext {
     pub fn load() -> Self {
         let mut warnings = Vec::new();
 
-        // Dosya okunamadıysa servis kalıcı olmayan kipte çalışır: kullanıcının
-        // bozuk/yeni sürüm dosyası, düzeltene kadar asla ezilmez.
-        let (initial, store) = match SettingsStore::open_default() {
-            Err(e) => {
-                tracing::warn!("ayar konumu belirlenemedi: {e}");
-                warnings.push(format!("Ayarlar kaydedilemeyecek: {e}"));
-                (Settings::default(), None)
-            }
-            Ok(store) => match store.load() {
-                Ok(settings) => (settings, Some(store)),
-                Err(e) => {
-                    tracing::warn!("ayarlar yüklenemedi: {e}");
-                    warnings.push(format!(
-                        "Ayar dosyası okunamadı; varsayılanlar kullanılıyor ve değişiklikler kaydedilmeyecek: {e}"
-                    ));
-                    (Settings::default(), None)
-                }
-            },
-        };
-        let settings = SettingsService::new(initial, store);
+        // Okunamayan dosya varsayılanla ve kalıcı olmayan kipte açılır;
+        // kullanıcının dosyası düzeltilene kadar asla ezilmez (bkz. Persisted).
+        let (settings, warning) = SettingsService::load();
+        warnings.extend(warning);
+        let (library, warning) = LibraryService::load();
+        warnings.extend(warning);
 
         let ssh = find_program("ssh").unwrap_or_else(|| {
             warnings.push(
@@ -57,6 +43,7 @@ impl AppContext {
         Self {
             settings,
             hosts: HostsService::default(),
+            library,
             programs: Programs { ssh, shell },
             startup_warnings: warnings,
         }

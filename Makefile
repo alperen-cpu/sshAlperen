@@ -1,14 +1,14 @@
 # Geliştirme komutları. `make` tek başına hepsini listeler.
 #
 # Günlük döngü:  make watch   (kaydettikçe clippy; t: test, r: çalıştır)
-# İş bitince:    make check   (biçim + lint + test + güvenlik denetimi)
+# İş bitince:    make check   (biçim + lint + test + duman testi + güvenlik denetimi)
 
 .DEFAULT_GOAL := help
 CARGO ?= cargo
 DEV_CONFIG := $(CURDIR)/target/dev-config
 LOG ?= debug
 
-.PHONY: help run run-clean inspect watch release fmt lint test check audit deny tools clean
+.PHONY: help run run-clean inspect watch release fmt lint test smoke check audit deny tools clean
 
 help: ## Komutları listele
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) \
@@ -44,9 +44,12 @@ lint: ## clippy (uyarılar hata sayılır)
 test: ## Tüm testler
 	$(CARGO) test --workspace --locked
 
-check: ## Bir işi bitirmeden önce: biçim + lint + test + audit + deny
+smoke: ## Arayüz duman testi: şablonlar, CSS, açılış (GTK uyarısı = hata)
+	scripts/smoke.sh
+
+check: ## Bir işi bitirmeden önce: biçim + lint + test + smoke + audit + deny
 	$(CARGO) fmt --all --check
-	@$(MAKE) --no-print-directory lint test audit deny
+	@$(MAKE) --no-print-directory lint test smoke audit deny
 
 audit: ## Bağımlılıklarda bilinen güvenlik açığı (RustSec)
 	@command -v cargo-audit >/dev/null || { echo "cargo-audit yok: make tools"; exit 1; }

@@ -54,7 +54,10 @@ src/
   actions.rs           TÜM eylem adları ve kısayollar (tek kayıt)
   context.rs           açılışta bir kez hazırlanan bağlam
   model/               birden fazla ekranın paylaştığı durum (widget yok)
-    settings_service.rs  ayarların tek sahibi: get/update, `changed`, gecikmeli kayıt
+    persisted.rs         kalıcı belge çekirdeği: güncel değer, gecikmeli kayıt, kalıcı olmayan kip
+    signals.rs           belge servislerinin ortak sinyalleri/yöntemleri (makro)
+    settings_service.rs  ayarların tek sahibi (settings.toml)
+    library_service.rs   favori/grup bilgilerinin tek sahibi (hosts.toml)
     hosts_service.rs     host listesinin tek sahibi: ListStore + reload
     host_object.rs       HostEntry'yi liste modelinde taşıyan GObject
     session_request.rs   SessionSpec'i sinyallerle taşıyan sarmalayıcı
@@ -103,7 +106,7 @@ resources/
 |---|---|
 | Yeni bir girdi türü (port yönlendirme kuralı, jump host…) | `domain` içinde doğrulanmış tip ve testleri |
 | Yeni bir süreç/komut biçimi | `SessionSpec` varyantı ve `command()`; argv testi zorunlu |
-| Kalıcı veri (favoriler, gruplar, snippet'ler) | Model: `domain`. Kalıcılık: `store` (yeni dosya ya da `Settings`e alan). `schema_version` kurallarına uy |
+| Kalıcı veri (snippet'ler, port kuralları…) | Model: `domain`. `store`da `Versioned` uygulaması (dosya adı, sürüm). `app/src/model/` içinde `document_service_methods!` ile servis. Örnek: `HostLibrary` → `LibraryStore` → `LibraryService` |
 | Yeni ekran/bileşen | `app/src/ui/<ad>.rs` ve `resources/ui/<ad>.ui` |
 | Birden fazla ekranın paylaştığı durum | `app/src/model/` içinde servis/GObject |
 | Yeni ana bölüm | Yukarıdaki "Ekran düzeni" notu |
@@ -126,6 +129,7 @@ resources/
 | `~/.ssh/config` (+ `Include`) | Hostlar | Salt okunur |
 | `~/.config/sshalperen/` (`0700`) | Uygulama verileri | `store::secure_fs` |
 | `~/.config/sshalperen/settings.toml` (`0600`) | Ayarlar | `SettingsStore` |
+| `~/.config/sshalperen/hosts.toml` (`0600`) | Favori ve gruplar (host adına bağlı) | `LibraryStore` |
 
 ## Test stratejisi
 

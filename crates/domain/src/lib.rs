@@ -10,11 +10,13 @@
 #![forbid(unsafe_code)]
 
 pub mod host;
+pub mod library;
 pub mod session;
 pub mod settings;
 pub mod validate;
 
 pub use host::HostEntry;
+pub use library::{GroupName, HostLibrary, HostMeta, Section};
 pub use session::{
     CommandLine, Destination, ExitStatus, InvalidTransition, Programs, SessionEvent, SessionSpec,
     SessionState,

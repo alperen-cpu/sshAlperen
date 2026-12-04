@@ -3,10 +3,14 @@
 
 mod host_object;
 mod hosts_service;
+mod library_service;
+mod persisted;
 mod session_request;
 mod settings_service;
+mod signals;
 
 pub use host_object::HostObject;
 pub use hosts_service::HostsService;
+pub use library_service::LibraryService;
 pub use session_request::SessionRequest;
 pub use settings_service::SettingsService;

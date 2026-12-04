@@ -8,21 +8,28 @@ vte-terminal {
 
 /* --- Host ızgarası --- */
 
-gridview.host-grid {
-  padding: 6px 12px 12px;
-  background: none;
+.host-sections {
+  padding: 6px 18px 18px;
 }
 
-gridview.host-grid > child {
-  padding: 6px;
+.host-section-title {
+  margin-left: 2px;
+}
+
+flowbox.host-grid > flowboxchild {
+  padding: 0;
   border-radius: 12px;
 }
 
 .host-card {
-  padding: 12px 14px;
-  min-width: 200px;
+  padding: 10px 8px 10px 14px;
+  min-width: 220px;
 }
 
 .host-card-icon {
   color: var(--accent-color);
+}
+
+.favorite-button.is-favorite {
+  color: var(--yellow-3);
 }

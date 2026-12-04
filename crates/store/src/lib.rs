@@ -10,10 +10,10 @@
 
 #![forbid(unsafe_code)]
 
+mod document;
 mod error;
 pub mod paths;
 pub mod secure_fs;
-mod settings;
 
+pub use document::{LibraryStore, SettingsStore, TomlStore, Versioned};
 pub use error::StoreError;
-pub use settings::SettingsStore;

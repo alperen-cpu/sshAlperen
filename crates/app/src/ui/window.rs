@@ -115,7 +115,7 @@ impl Window {
     }
 
     fn setup_home(&self) {
-        let home = HomePage::new(&self.ctx().hosts);
+        let home = HomePage::new(&self.ctx().hosts, &self.ctx().library);
         home.connect_session_requested(glib::clone!(
             #[weak(rename_to = win)]
             self,
@@ -221,6 +221,11 @@ impl Window {
             #[weak(rename_to = win)]
             self,
             move |_, msg| win.toast(&format!("Ayarlar kaydedilemedi: {msg}"))
+        ));
+        self.ctx().library.connect_save_failed(glib::clone!(
+            #[weak(rename_to = win)]
+            self,
+            move |_, msg| win.toast(&format!("Host bilgileri kaydedilemedi: {msg}"))
         ));
     }
 

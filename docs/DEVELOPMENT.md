@@ -58,8 +58,14 @@ make run LOG=sshalperen=debug,warn
 1. `cargo fmt --check`
 2. `cargo clippy -D warnings` (workspace lint kuralları `Cargo.toml`de)
 3. `cargo test`
-4. `cargo audit`: bağımlılıklarda bilinen açık
-5. `cargo deny check`: lisans, kaynak ve açık politikası (`deny.toml`)
+4. `scripts/smoke.sh`: arayüz duman testi. Tüm `.ui` dosyalarının XML'ini
+   denetler, uygulamayı geçici bir ev dizini ve sahte hostlarla açar,
+   pencere eylemlerini D-Bus üzerinden tetikler. Günlükte **tek bir** GTK
+   uyarısı bile varsa başarısız olur (bozuk şablon, geçersiz CSS özelliği…).
+   Masaüstü oturumu yoksa atlanır. Yeni bir pencere eylemi eklenince
+   betikteki eylem listesine de ekle.
+5. `cargo audit`: bağımlılıklarda bilinen açık
+6. `cargo deny check`: lisans, kaynak ve açık politikası (`deny.toml`)
 
 Bağımlılık eklerken ya da güncellerken `make audit deny` ayrıca çalıştırılmalı.
 

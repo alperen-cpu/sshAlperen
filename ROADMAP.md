@@ -20,7 +20,9 @@ iş "ileride" diye koda yarım bırakılmaz; buraya yazılır.
 - [x] Ayarlar penceresi (yazı tipi, tema, kaydırma geçmişi; anında uygulanır)
 - [x] Yerleşim iskeleti: sabit "Hostlar" sekmesi, bölüm menüsü, host kartları
 - [ ] Kısayol yardım penceresi
-- [ ] Favoriler ve gruplar (store içinde, alias'a bağlı)
+- [x] Favoriler ve gruplar (hosts.toml, alias'a bağlı; kart menüsü ve sağ tık)
+- [x] Arayüz duman testi (`make smoke`, `make check` içinde)
+- [ ] Grup yeniden adlandırma ve silme
 - [ ] `~/.ssh/config` değişince listeyi kendiliğinden yenileme
 - [ ] Sekme kapatırken açık bağlantı için onay
 - [ ] Bölünmüş paneller
