@@ -17,7 +17,7 @@ iş "ileride" diye koda yarım bırakılmaz; buraya yazılır.
 
 ## Faz 2: Günlük kullanım
 
-- [ ] Ayarlar penceresi (yazı tipi, tema, kaydırma geçmişi)
+- [x] Ayarlar penceresi (yazı tipi, tema, kaydırma geçmişi; anında uygulanır)
 - [ ] Kısayol yardım penceresi
 - [ ] Favoriler ve gruplar (store içinde, alias'a bağlı)
 - [ ] `~/.ssh/config` değişince listeyi kendiliğinden yenileme

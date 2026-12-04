@@ -9,6 +9,7 @@ use domain::{Destination, HostEntry, SessionSpec};
 use gtk::{gio, glib};
 
 use super::host_object::HostObject;
+use super::preferences::PreferencesDialog;
 use super::terminal_page::TerminalPage;
 use crate::actions::win;
 use crate::context::AppContext;
@@ -75,6 +76,7 @@ impl Window {
         win.setup_tabs();
         win.setup_actions();
         win.reload_hosts();
+        win.follow_settings();
         for warning in &win.ctx().startup_warnings {
             win.toast(warning);
         }
@@ -234,7 +236,7 @@ impl Window {
     fn open_session(&self, spec: SessionSpec) {
         let ctx = self.ctx();
         let command = spec.command(&ctx.programs);
-        let page = TerminalPage::new(spec, command, &ctx.settings.terminal);
+        let page = TerminalPage::new(spec, command, &ctx.settings.get().terminal);
         let tab_view = &self.imp().tab_view;
         let tab = tab_view.append(&page);
         tab.set_title(&page.title());
@@ -268,8 +270,38 @@ impl Window {
 
     // --- Eylemler (adlar ve kısayollar: src/actions.rs) ---
 
+    // --- Ayarlar ---
+
+    /// Ayar değişince açık terminallere uygula; kayıt hatasını göster.
+    fn follow_settings(&self) {
+        let settings = &self.ctx().settings;
+        settings.connect_changed(glib::clone!(
+            #[weak(rename_to = win)]
+            self,
+            move |service| {
+                let terminal = service.get().terminal;
+                let tab_view = &win.imp().tab_view;
+                for i in 0..tab_view.n_pages() {
+                    if let Ok(page) = tab_view.nth_page(i).child().downcast::<TerminalPage>() {
+                        page.apply_settings(&terminal);
+                    }
+                }
+            }
+        ));
+        settings.connect_save_failed(glib::clone!(
+            #[weak(rename_to = win)]
+            self,
+            move |_, msg| win.toast(&format!("Ayarlar kaydedilemedi: {msg}"))
+        ));
+    }
+
     fn setup_actions(&self) {
         let entries = [
+            gio::ActionEntry::builder(win::PREFERENCES)
+                .activate(|w: &Self, _, _| {
+                    PreferencesDialog::new(&w.ctx().settings).present(Some(w));
+                })
+                .build(),
             gio::ActionEntry::builder(win::SEARCH)
                 .activate(|w: &Self, _, _| {
                     w.imp().split_view.set_show_sidebar(true);

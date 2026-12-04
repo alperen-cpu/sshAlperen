@@ -106,13 +106,20 @@ impl TerminalPage {
         let imp = page.imp();
         let _ = imp.spec.set(spec);
         let _ = imp.command.set(command);
-        imp.terminal
-            .set_scrollback_lines(settings.scrollback_lines.into());
-        if let Some(font) = &settings.font {
-            imp.terminal
-                .set_font(Some(&pango::FontDescription::from_string(font)));
-        }
+        page.apply_settings(settings);
         page
+    }
+
+    /// Terminal ayarlarını uygular; açık sekmelerde ayar değiştiğinde de çağrılır.
+    /// Yazı tipi yoksa sistemin eş aralıklı yazı tipine dönülür.
+    pub fn apply_settings(&self, settings: &TerminalSettings) {
+        let term = &self.imp().terminal;
+        term.set_scrollback_lines(settings.scrollback_lines.into());
+        let font = settings
+            .font
+            .as_deref()
+            .map(pango::FontDescription::from_string);
+        term.set_font(font.as_ref());
     }
 
     pub fn title(&self) -> String {

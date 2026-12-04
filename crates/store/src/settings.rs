@@ -42,11 +42,15 @@ impl SettingsStore {
         Ok(settings.sanitized())
     }
 
+    /// Ayarları atomik olarak yazar. Mevcut dosya okunamıyorsa (bozuk, güvensiz
+    /// izinli ya da daha yeni bir sürümün yazdığı) yazmayı **reddeder**:
+    /// kullanıcının dosyası hiçbir koşulda sessizce ezilmez.
     pub fn save(&self, settings: &Settings) -> Result<(), StoreError> {
-        // Daha yeni bir sürümün yazdığı dosyayı eski biçimle ezme.
-        if let Ok(Some(text)) = secure_fs::read_private(&self.path)
-            && let Ok(existing) = toml::from_str::<Settings>(&text)
-        {
+        if let Some(text) = secure_fs::read_private(&self.path)? {
+            let existing: Settings = toml::from_str(&text).map_err(|e| StoreError::Parse {
+                path: self.path.clone(),
+                message: e.to_string(),
+            })?;
             self.check_version(existing.schema_version)?;
         }
         let mut settings = settings.clone();
@@ -110,6 +114,10 @@ mod tests {
         let (_dir, store) = store();
         write_raw(&store, "this is = = not toml");
         assert!(matches!(store.load(), Err(StoreError::Parse { .. })));
+        assert!(matches!(
+            store.save(&Settings::default()),
+            Err(StoreError::Parse { .. })
+        ));
         assert_eq!(
             fs::read_to_string(store.path()).unwrap(),
             "this is = = not toml"
@@ -132,6 +140,17 @@ mod tests {
             fs::read_to_string(store.path()).unwrap(),
             "schema_version = 99\n"
         );
+    }
+
+    #[test]
+    fn insecure_existing_file_blocks_save() {
+        let (_dir, store) = store();
+        write_raw(&store, "schema_version = 1\n");
+        fs::set_permissions(store.path(), fs::Permissions::from_mode(0o666)).unwrap();
+        assert!(matches!(
+            store.save(&Settings::default()),
+            Err(StoreError::InsecurePermissions { .. })
+        ));
     }
 
     #[test]

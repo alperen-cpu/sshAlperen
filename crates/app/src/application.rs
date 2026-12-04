@@ -27,7 +27,11 @@ pub fn run() -> glib::ExitCode {
             return;
         }
         let ctx = Rc::new(AppContext::load());
-        apply_color_scheme(ctx.settings.appearance.color_scheme);
+        let settings = ctx.settings.clone();
+        apply_color_scheme(settings.get().appearance.color_scheme);
+        settings.connect_changed(|s| apply_color_scheme(s.get().appearance.color_scheme));
+        // Kapanırken bekleyen ayar kaydını kaybetme.
+        app.connect_shutdown(move |_| settings.flush());
         let window = Window::new(app, ctx);
         if DEVEL {
             // libadwaita'nın çizgili başlık çubuğu: geliştirme sürümü olduğu belli olsun.

@@ -25,13 +25,16 @@ Gereken en düşük sürümler: GTK 4.18, libadwaita 1.8, VTE 0.80 (Ubuntu 26.04
 | Ctrl+Shift+W | Sekmeyi kapat |
 | Ctrl+Shift+R | Yeniden bağlan (bağlantı koptuysa Enter da olur) |
 | Ctrl+Shift+C / V | Kopyala / yapıştır |
+| Ctrl+, | Tercihler |
 
 Arama kutusunda Enter: ilk eşleşen host'a, eşleşme yoksa yazılan
 `[user@]host[:port]` adresine bağlanır.
 
 ## Ayarlar
 
-`~/.config/sshalperen/settings.toml` (isteğe bağlı; yoksa varsayılanlar):
+Tercihler penceresinden (Ctrl+, ya da ☰ menüsü) değiştirilir; değişiklikler
+hemen uygulanır ve `~/.config/sshalperen/settings.toml` dosyasına kaydedilir.
+Dosya elle de düzenlenebilir:
 
 ```toml
 [appearance]

@@ -2,6 +2,7 @@
 
 mod host_object;
 mod palette;
+mod preferences;
 mod terminal_page;
 mod window;
 

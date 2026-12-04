@@ -1,4 +1,5 @@
-//! Uygulama açılışında bir kez hazırlanan, salt okunur bağlam.
+//! Uygulama açılışında bir kez hazırlanan bağlam. Değişebilen tek parça
+//! ayarlardır ve onların sahibi [`SettingsService`]'tir.
 
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
@@ -7,9 +8,11 @@ use domain::session::choose_shell;
 use domain::{Programs, Settings};
 use store::SettingsStore;
 
+use crate::settings_service::SettingsService;
+
 #[derive(Debug)]
 pub struct AppContext {
-    pub settings: Settings,
+    pub settings: SettingsService,
     pub programs: Programs,
     /// Açılışta kullanıcıya gösterilecek uyarılar (ör. bozuk ayar dosyası).
     pub startup_warnings: Vec<String>,
@@ -19,15 +22,26 @@ impl AppContext {
     pub fn load() -> Self {
         let mut warnings = Vec::new();
 
-        let settings = SettingsStore::open_default()
-            .and_then(|s| s.load())
-            .unwrap_or_else(|e| {
-                tracing::warn!("ayarlar yüklenemedi: {e}");
-                warnings.push(format!(
-                    "Ayarlar yüklenemedi, varsayılanlar kullanılıyor: {e}"
-                ));
-                Settings::default()
-            });
+        // Dosya okunamadıysa servis kalıcı olmayan kipte çalışır: kullanıcının
+        // bozuk/yeni sürüm dosyası, düzeltene kadar asla ezilmez.
+        let (initial, store) = match SettingsStore::open_default() {
+            Err(e) => {
+                tracing::warn!("ayar konumu belirlenemedi: {e}");
+                warnings.push(format!("Ayarlar kaydedilemeyecek: {e}"));
+                (Settings::default(), None)
+            }
+            Ok(store) => match store.load() {
+                Ok(settings) => (settings, Some(store)),
+                Err(e) => {
+                    tracing::warn!("ayarlar yüklenemedi: {e}");
+                    warnings.push(format!(
+                        "Ayar dosyası okunamadı; varsayılanlar kullanılıyor ve değişiklikler kaydedilmeyecek: {e}"
+                    ));
+                    (Settings::default(), None)
+                }
+            },
+        };
+        let settings = SettingsService::new(initial, store);
 
         let ssh = find_program("ssh").unwrap_or_else(|| {
             warnings.push(

@@ -72,6 +72,14 @@
                       </object>
                     </child>
                     <child type="end">
+                      <object class="GtkMenuButton">
+                        <property name="icon-name">open-menu-symbolic</property>
+                        <property name="tooltip-text">Ana menü</property>
+                        <property name="primary">true</property>
+                        <property name="menu-model">main_menu</property>
+                      </object>
+                    </child>
+                    <child type="end">
                       <object class="GtkButton">
                         <property name="icon-name">tab-new-symbolic</property>
                         <property name="tooltip-text">Yerel terminal (Ctrl+Shift+T)</property>
@@ -117,4 +125,13 @@ Ctrl+Shift+K: ara · Ctrl+Shift+T: yerel terminal</property>
       </object>
     </property>
   </template>
+
+  <menu id="main_menu">
+    <section>
+      <item>
+        <attribute name="label">Tercihler</attribute>
+        <attribute name="action">win.preferences</attribute>
+      </item>
+    </section>
+  </menu>
 </interface>

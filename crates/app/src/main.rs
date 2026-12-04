@@ -7,6 +7,7 @@
 mod actions;
 mod application;
 mod context;
+mod settings_service;
 mod ui;
 
 use std::io::IsTerminal;

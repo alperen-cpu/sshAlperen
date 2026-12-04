@@ -13,6 +13,7 @@ pub mod win {
     pub const COPY: &str = "copy";
     pub const PASTE: &str = "paste";
     pub const RELOAD_HOSTS: &str = "reload-hosts";
+    pub const PREFERENCES: &str = "preferences";
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -45,6 +46,11 @@ pub const SHORTCUTS: &[Shortcut] = &[
     Shortcut {
         action: win::PASTE,
         accels: &["<Ctrl><Shift>v"],
+    },
+    // GNOME standardı. Ctrl+, terminal programları için anlamlı bir tuş üretmez.
+    Shortcut {
+        action: win::PREFERENCES,
+        accels: &["<Ctrl>comma"],
     },
 ];
 

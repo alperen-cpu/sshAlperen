@@ -52,14 +52,17 @@ src/
   main.rs            giriş, günlük, resource kaydı
   application.rs     adw::Application, kısayolların kaydı
   actions.rs         TÜM eylem adları ve kısayollar (tek kayıt)
-  context.rs         açılışta bir kez hazırlanan salt okunur bağlam
+  context.rs         açılışta bir kez hazırlanan bağlam
+  settings_service.rs ayarların tek sahibi: get/update, `changed` sinyali, gecikmeli kayıt
   ui/
     window.rs        ana pencere davranışı
+    preferences.rs   tercihler penceresi
     terminal_page.rs sekme içeriği: VTE + oturum durumu
     host_object.rs   HostEntry'yi liste modelinde taşıyan GObject
     palette.rs       terminal renkleri
 resources/
   ui/window.ui       pencere DÜZENİ (GtkBuilder şablonu)
+  ui/preferences.ui  tercihler penceresi düzeni
   style.css          görsel ayarlar (libadwaita otomatik yükler)
 ```
 
@@ -69,6 +72,10 @@ resources/
   gruplama ileride modele eklenir, widget kodu değişmez.
 - Bileşenler arası iletişim GObject sinyalleriyle yapılır
   (ör. `TerminalPage::connect_state_changed`).
+- Ayarlar yalnızca `SettingsService` üzerinden okunur/değiştirilir. Ayar
+  değiştiren bileşen (ör. tercihler) yalnızca `update()` çağırır; etkisini
+  uygulamak, `changed` sinyalini dinleyen bileşenlerin işidir. Açılışta ayar
+  dosyası okunamadıysa servis kalıcı olmayan kipte çalışır (dosya ezilmez).
 
 ## Yeni bir şey eklerken
 
