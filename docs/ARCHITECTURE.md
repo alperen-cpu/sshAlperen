@@ -61,6 +61,8 @@ src/
     hosts_service.rs     host listesinin tek sahibi: ListStore + reload
     host_object.rs       HostEntry'yi liste modelinde taşıyan GObject
     session_request.rs   SessionSpec'i sinyallerle taşıyan sarmalayıcı
+    os_probe.rs          sunucu işletim sistemini algılayan etkileşimsiz ssh (ADR 0006)
+  devtools.rs          yalnızca geliştirme sürümü: ekran görüntüsü (make screenshot)
   ui/                  widget'lar; her biri GObject alt sınıfı
     window.rs            sekmeler, oturumlar, eylemler, bildirimler
     home.rs              sabit "Hostlar" sekmesi: görünümler (tümü/favoriler/etiketler), gruplar, hostlar, arama
@@ -74,6 +76,8 @@ src/
 resources/
   ui/<ad>.ui           her widget'ın DÜZENİ (GtkBuilder şablonu)
   style.css            görsel ayarlar (libadwaita otomatik yükler)
+  icons/               işletim sistemi simgeleri (Font Awesome, THIRD_PARTY_NOTICES.md)
+data/                  (depo kökünde) .desktop dosyası ve uygulama simgesi: make install / make deb
 ```
 
 ### Ekran düzeni

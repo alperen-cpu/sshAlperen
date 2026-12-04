@@ -4,8 +4,8 @@
 //! görüntüsünü PNG olarak kaydeder ve uygulamayı kapatır. Arayüz
 //! değişikliklerini ekran başında olmadan görmek için (`make screenshot`).
 //! Pencere içeriğini GTK'nın kendi çiziminden alır; ekranın geri kalanını
-//! görmez. `SSHALPEREN_SCREENSHOT_ACTIONS=local-tab,search`: görüntüden önce
-//! bu pencere eylemlerini sırayla çalıştırır.
+//! görmez. `SSHALPEREN_SCREENSHOT_ACTIONS=local-tab,edit-host=s:1`: görüntüden
+//! önce bu pencere eylemlerini sırayla çalıştırır (`=` sonrası metin parametre).
 
 use std::time::Duration;
 
@@ -24,13 +24,17 @@ pub fn schedule_screenshot(window: &impl IsA<gtk::Window>) {
     };
     let window = window.as_ref().clone();
     let actions = std::env::var("SSHALPEREN_SCREENSHOT_ACTIONS").unwrap_or_default();
-    for action in actions.split(',').map(str::trim).filter(|a| !a.is_empty()) {
-        if let Err(e) = window.activate_action(&format!("win.{action}"), None) {
-            tracing::warn!("eylem çalıştırılamadı: {action}: {e}");
-        }
-    }
-    // Yerleşim ve ilk çizim bitsin.
-    glib::timeout_add_local_once(Duration::from_millis(1500), move || {
+    // Eylemler pencere çizildikten sonra çalışsın (diyaloglar ancak o zaman açılır).
+    glib::timeout_add_local_once(
+        Duration::from_millis(600),
+        glib::clone!(
+            #[weak]
+            window,
+            move || run_actions(&window, &actions)
+        ),
+    );
+    // Yerleşim, açılış animasyonları ve ilk çizim bitsin.
+    glib::timeout_add_local_once(Duration::from_millis(2000), move || {
         match render(&window) {
             Some(texture) => match texture.save_to_png(&path) {
                 Ok(()) => tracing::info!("ekran görüntüsü kaydedildi: {}", path.display()),
@@ -42,6 +46,19 @@ pub fn schedule_screenshot(window: &impl IsA<gtk::Window>) {
             app.quit();
         }
     });
+}
+
+fn run_actions(window: &gtk::Window, actions: &str) {
+    for action in actions.split(',').map(str::trim).filter(|a| !a.is_empty()) {
+        // `ad=değer`: metin parametreli eylem (ör. `edit-host=s:1`).
+        let (action, param) = match action.split_once('=') {
+            Some((a, p)) => (a, Some(p.to_variant())),
+            None => (action, None),
+        };
+        if let Err(e) = window.activate_action(&format!("win.{action}"), param.as_ref()) {
+            tracing::warn!("eylem çalıştırılamadı: {action}: {e}");
+        }
+    }
 }
 
 fn render(window: &gtk::Window) -> Option<gtk::gdk::Texture> {

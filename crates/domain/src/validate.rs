@@ -29,6 +29,8 @@ pub enum ValidationError {
     InvalidPort(String),
     #[error("kapanmamış IPv6 köşeli parantezi")]
     UnclosedBracket,
+    #[error("tam yol olmalı (/ ya da ~/ ile başlamalı)")]
+    NotAbsolutePath,
 }
 
 fn check_common(s: &str, max: usize) -> Result<(), ValidationError> {
@@ -127,6 +129,43 @@ fn validate_hostname(s: &str) -> Result<(), ValidationError> {
     }
 }
 
+/// SSH kimlik (özel anahtar) dosyasının **yolu**; dosyanın içeriği okunmaz,
+/// saklanmaz (ADR 0003). `ssh -i` ile ayrı bir argüman olarak verilir; `~/`
+/// ile başlayan yolu OpenSSH genişletir. Boşluk içerebilir (kabuk yok).
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct IdentityFile(String);
+
+impl IdentityFile {
+    pub const MAX_LEN: usize = 4096;
+
+    pub fn new(s: &str) -> Result<Self, ValidationError> {
+        let s = s.trim();
+        if s.is_empty() {
+            return Err(ValidationError::Empty);
+        }
+        if s.len() > Self::MAX_LEN {
+            return Err(ValidationError::TooLong { max: Self::MAX_LEN });
+        }
+        if let Some(c) = s.chars().find(|c| c.is_control()) {
+            return Err(ValidationError::InvalidChar(c));
+        }
+        if !(s.starts_with('/') || s.starts_with("~/")) {
+            return Err(ValidationError::NotAbsolutePath);
+        }
+        Ok(Self(s.to_string()))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Display for IdentityFile {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
 /// 1–65535 arası TCP portu.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Port(NonZeroU16);
@@ -193,6 +232,27 @@ mod tests {
         assert_eq!(
             Hostname::new("a".repeat(254)),
             Err(ValidationError::TooLong { max: 253 })
+        );
+    }
+
+    #[test]
+    fn identity_file_paths() {
+        assert!(IdentityFile::new("~/.ssh/id_ed25519").is_ok());
+        assert_eq!(
+            IdentityFile::new(" /home/a/my keys/id ").unwrap().as_str(),
+            "/home/a/my keys/id"
+        );
+        assert_eq!(
+            IdentityFile::new("-oProxyCommand=x"),
+            Err(ValidationError::NotAbsolutePath)
+        );
+        assert_eq!(
+            IdentityFile::new("id_rsa"),
+            Err(ValidationError::NotAbsolutePath)
+        );
+        assert_eq!(
+            IdentityFile::new("/a\nb"),
+            Err(ValidationError::InvalidChar('\n'))
         );
     }
 

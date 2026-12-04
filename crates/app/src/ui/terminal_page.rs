@@ -3,6 +3,7 @@
 //! Oturumun ne olduğu (`SessionSpec`), nasıl başlatılacağı (`CommandLine`) ve
 //! hangi durumda olduğu (`SessionState`) `domain`de tanımlıdır; bu bileşen
 //! yalnızca VTE olaylarını durum makinesine iletir ve sonucu gösterir.
+//! Bağlantı bitince üstte bir şerit (`AdwBanner`) "Yeniden bağlan" sunar.
 
 use std::cell::{OnceCell, RefCell};
 use std::sync::OnceLock;
@@ -23,6 +24,7 @@ mod imp {
     #[derive(Debug, Default)]
     pub struct TerminalPage {
         pub terminal: vte4::Terminal,
+        pub banner: adw::Banner,
         pub spec: OnceCell<SessionSpec>,
         pub command: OnceCell<CommandLine>,
         pub state: RefCell<SessionState>,
@@ -50,7 +52,20 @@ mod imp {
             term.set_scroll_on_keystroke(true);
             term.set_property("pointer-autohide", true);
             palette::follow_style(term);
-            obj.set_child(Some(term));
+
+            self.banner.set_button_label(Some("Yeniden bağlan"));
+            self.banner.connect_button_clicked(glib::clone!(
+                #[weak]
+                obj,
+                move |_| {
+                    obj.restart();
+                    obj.grab_focus();
+                }
+            ));
+            let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
+            content.append(&self.banner);
+            content.append(term);
+            obj.set_child(Some(&content));
 
             term.connect_child_exited(glib::clone!(
                 #[weak]
@@ -120,6 +135,15 @@ impl TerminalPage {
             .as_deref()
             .map(pango::FontDescription::from_string);
         term.set_font(font.as_ref());
+    }
+
+    pub fn spec(&self) -> Option<&SessionSpec> {
+        self.imp().spec.get()
+    }
+
+    /// Süreç çalışıyor mu (kapatmadan önce onay için)?
+    pub fn is_live(&self) -> bool {
+        matches!(self.state(), SessionState::Starting | SessionState::Running)
     }
 
     pub fn title(&self) -> String {
@@ -200,22 +224,22 @@ impl TerminalPage {
                 return;
             }
         };
+        let banner = &self.imp().banner;
         match &state {
-            SessionState::Exited(status) if !status.success() => self.notice(&format!(
-                "Bağlantı sona erdi ({status}). Yeniden bağlanmak için Enter, kapatmak için Ctrl+Shift+W."
-            )),
-            SessionState::Failed(msg) => {
-                self.notice(&format!("Başlatılamadı: {msg}. Tekrar denemek için Enter."));
+            SessionState::Exited(status) if !status.success() => {
+                banner.set_title(&format!(
+                    "Bağlantı sona erdi ({status}). Enter ile de yeniden bağlanabilirsin."
+                ));
+                banner.set_revealed(true);
             }
-            _ => {}
+            SessionState::Failed(msg) => {
+                // Banner başlığı Pango işaretlemesi yorumlar; hata metni kaçırılır.
+                banner.set_title(&format!("Başlatılamadı: {}", glib::markup_escape_text(msg)));
+                banner.set_revealed(true);
+            }
+            _ => banner.set_revealed(false),
         }
         self.imp().state.replace(state);
         self.emit_by_name::<()>("state-changed", &[]);
-    }
-
-    fn notice(&self, msg: &str) {
-        self.imp()
-            .terminal
-            .feed(format!("\r\n\x1b[1;33m[{msg}]\x1b[0m\r\n").as_bytes());
     }
 }

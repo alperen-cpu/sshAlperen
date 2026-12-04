@@ -13,6 +13,7 @@ pub struct Settings {
     pub schema_version: u32,
     pub appearance: Appearance,
     pub terminal: TerminalSettings,
+    pub sessions: SessionSettings,
 }
 
 impl Settings {
@@ -39,6 +40,7 @@ impl Default for Settings {
             schema_version: Self::CURRENT_VERSION,
             appearance: Appearance::default(),
             terminal: TerminalSettings::default(),
+            sessions: SessionSettings::default(),
         }
     }
 }
@@ -56,6 +58,19 @@ pub enum ColorScheme {
     System,
     Light,
     Dark,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SessionSettings {
+    /// Bağlandıktan sonra sunucunun işletim sistemini algıla (ADR 0006).
+    pub detect_os: bool,
+}
+
+impl Default for SessionSettings {
+    fn default() -> Self {
+        Self { detect_os: true }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -90,6 +105,7 @@ mod tests {
         assert_eq!(s.terminal.scrollback_lines, 500);
         assert_eq!(s.schema_version, Settings::CURRENT_VERSION);
         assert_eq!(s.appearance.color_scheme, ColorScheme::System);
+        assert!(s.sessions.detect_os);
     }
 
     #[test]

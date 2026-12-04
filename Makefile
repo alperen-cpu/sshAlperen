@@ -8,7 +8,7 @@ CARGO ?= cargo
 DEV_CONFIG := $(CURDIR)/target/dev-config
 LOG ?= debug
 
-.PHONY: help run run-clean inspect watch release fmt lint test smoke screenshot check audit deny tools clean
+.PHONY: help run run-clean inspect watch release fmt lint test smoke screenshot check audit install uninstall deb deny tools clean
 
 help: ## Komutları listele
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) \
@@ -32,6 +32,29 @@ watch: ## Kaydettikçe arka planda kontrol (bacon; make tools ile kurulur)
 
 release: ## Optimize derleme: target/release/sshalperen
 	$(CARGO) build --release --locked
+
+# --- Kurulum ---
+# Kullanıcıya kurulum (sudo gerekmez): ~/.local altına. Uygulama menüsünde görünür.
+PREFIX ?= $(HOME)/.local
+APP_ID := io.github.alperen_cpu.SshAlperen
+
+install: release ## Kullanıcıya kur: ~/.local (uygulama menüsünde görünür)
+	install -Dm755 target/release/sshalperen $(PREFIX)/bin/sshalperen
+	sed "s|@BINDIR@|$(PREFIX)/bin|" data/$(APP_ID).desktop.in \
+		| install -Dm644 /dev/stdin $(PREFIX)/share/applications/$(APP_ID).desktop
+	install -Dm644 data/icons/$(APP_ID).svg $(PREFIX)/share/icons/hicolor/scalable/apps/$(APP_ID).svg
+	-update-desktop-database -q $(PREFIX)/share/applications
+	-gtk-update-icon-cache -q -t -f $(PREFIX)/share/icons/hicolor
+	@echo "Kuruldu: $(PREFIX)/bin/sshalperen"
+
+uninstall: ## Kullanıcı kurulumunu kaldır (ayarlar ve hosts.toml kalır)
+	rm -f $(PREFIX)/bin/sshalperen \
+		$(PREFIX)/share/applications/$(APP_ID).desktop \
+		$(PREFIX)/share/icons/hicolor/scalable/apps/$(APP_ID).svg
+	-update-desktop-database -q $(PREFIX)/share/applications
+
+deb: ## .deb paketi: target/sshalperen_<sürüm>_<mimari>.deb
+	scripts/build-deb.sh
 
 # --- Kalite ---
 

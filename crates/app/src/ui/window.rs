@@ -4,19 +4,22 @@
 //! oturumlar) yönetmek, eylemleri bağlamak ve bildirimleri göstermek.
 //! Host listesi ve arama `HomePage`in, ayarlar `SettingsService`in işidir.
 
-use std::cell::OnceCell;
+use std::cell::{Cell, OnceCell};
 use std::rc::Rc;
+use std::time::Duration;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
-use domain::{HostKey, SessionSpec};
+use domain::{HostKey, SessionSpec, SessionState};
 use gtk::{gio, glib};
 
 use super::home::HomePage;
+use super::host_card::os_icon_name;
 use super::preferences::PreferencesDialog;
 use super::terminal_page::TerminalPage;
 use crate::actions::win;
 use crate::context::AppContext;
+use crate::model::os_probe;
 
 mod imp {
     use super::*;
@@ -31,6 +34,8 @@ mod imp {
 
         pub context: OnceCell<Rc<AppContext>>,
         pub home: OnceCell<HomePage>,
+        /// Açık bağlantılar için onay verildi; pencere artık sormadan kapanır.
+        pub allow_close: Cell<bool>,
     }
 
     #[glib::object_subclass]
@@ -70,6 +75,7 @@ impl Window {
         win.setup_home();
         win.setup_actions();
         win.follow_settings();
+        win.confirm_close_with_live_sessions();
         win.reload_hosts();
         for warning in &win.ctx().startup_warnings {
             win.toast(warning);
@@ -98,15 +104,29 @@ impl Window {
 
     fn setup_tabs(&self) {
         let tab_view = &self.imp().tab_view;
-        // Sabit sekme (Hostlar) kapatılamaz; Ctrl+Shift+W dahil.
-        tab_view.connect_close_page(|tv, page| {
-            if page.is_pinned() {
-                tv.close_page_finish(page, false);
+        // Sabit sekme (Hostlar) kapatılamaz; Ctrl+Shift+W dahil. Bağlantısı
+        // açık bir sekme kapatılmadan önce onay istenir.
+        tab_view.connect_close_page(glib::clone!(
+            #[weak(rename_to = win)]
+            self,
+            #[upgrade_or]
+            glib::Propagation::Proceed,
+            move |tv, page| {
+                if page.is_pinned() {
+                    tv.close_page_finish(page, false);
+                    return glib::Propagation::Stop;
+                }
+                let live = page
+                    .child()
+                    .downcast::<TerminalPage>()
+                    .is_ok_and(|t| t.is_live());
+                if !live {
+                    return glib::Propagation::Proceed;
+                }
+                win.ask_close_tab(page);
                 glib::Propagation::Stop
-            } else {
-                glib::Propagation::Proceed
             }
-        });
+        ));
         tab_view.connect_selected_page_notify(|tv| {
             if let Some(page) = tv.selected_page() {
                 page.child().grab_focus();
@@ -133,6 +153,74 @@ impl Window {
         tab.set_icon(Some(&gio::ThemedIcon::new("network-server-symbolic")));
         tab_view.set_selected_page(&tab);
         let _ = self.imp().home.set(home);
+    }
+
+    fn ask_close_tab(&self, page: &adw::TabPage) {
+        let dialog = adw::AlertDialog::builder()
+            .heading("Bağlantı kapatılsın mı?")
+            .body(format!("“{}” sekmesindeki bağlantı açık.", page.title()))
+            .default_response("close")
+            .close_response("cancel")
+            .build();
+        dialog.add_responses(&[("cancel", "Vazgeç"), ("close", "Kapat")]);
+        dialog.set_response_appearance("close", adw::ResponseAppearance::Destructive);
+        dialog.connect_response(
+            None,
+            glib::clone!(
+                #[weak(rename_to = win)]
+                self,
+                #[weak]
+                page,
+                move |_, response| {
+                    win.imp()
+                        .tab_view
+                        .close_page_finish(&page, response == "close");
+                }
+            ),
+        );
+        dialog.present(Some(self));
+    }
+
+    /// Açık bağlantı varken pencere kapatılmadan önce onay ister.
+    fn confirm_close_with_live_sessions(&self) {
+        self.connect_close_request(|win| {
+            let live = win.live_session_count();
+            if live == 0 || win.imp().allow_close.get() {
+                return glib::Propagation::Proceed;
+            }
+            let dialog = adw::AlertDialog::builder()
+                .heading("Çıkılsın mı?")
+                .body(format!("{live} bağlantı açık; hepsi kapanacak."))
+                .default_response("quit")
+                .close_response("cancel")
+                .build();
+            dialog.add_responses(&[("cancel", "Vazgeç"), ("quit", "Çık")]);
+            dialog.set_response_appearance("quit", adw::ResponseAppearance::Destructive);
+            dialog.connect_response(
+                Some("quit"),
+                glib::clone!(
+                    #[weak]
+                    win,
+                    move |_, _| {
+                        win.imp().allow_close.set(true);
+                        win.close();
+                    }
+                ),
+            );
+            dialog.present(Some(win));
+            glib::Propagation::Stop
+        });
+    }
+
+    fn sessions(&self) -> Vec<TerminalPage> {
+        let tab_view = &self.imp().tab_view;
+        (0..tab_view.n_pages())
+            .filter_map(|i| tab_view.nth_page(i).child().downcast::<TerminalPage>().ok())
+            .collect()
+    }
+
+    fn live_session_count(&self) -> usize {
+        self.sessions().iter().filter(|p| p.is_live()).count()
     }
 
     fn show_home(&self) {
@@ -170,6 +258,7 @@ impl Window {
         let tab_view = &self.imp().tab_view;
         let tab = tab_view.append(&page);
         tab.set_title(&page.title());
+        self.update_tab_icon(&page);
         page.connect_state_changed(glib::clone!(
             #[weak(rename_to = win)]
             self,
@@ -178,6 +267,76 @@ impl Window {
         tab_view.set_selected_page(&tab);
         page.start();
         page.grab_focus();
+        self.schedule_os_probe(&page);
+    }
+
+    /// Sekme simgesi: hostun işletim sistemi biliniyorsa onun simgesi.
+    fn update_tab_icon(&self, page: &TerminalPage) {
+        let tab = self.imp().tab_view.page(page);
+        let os = page
+            .spec()
+            .and_then(SessionSpec::host)
+            .and_then(|key| self.ctx().library.get().meta(key).os());
+        let icon = match (os, page.spec()) {
+            (Some(os), _) => os_icon_name(os),
+            (None, Some(SessionSpec::LocalShell)) => "utilities-terminal-symbolic".into(),
+            (None, _) => "network-server-symbolic".into(),
+        };
+        tab.set_icon(Some(&gio::ThemedIcon::new(&icon)));
+    }
+
+    /// Bağlantı birkaç saniye ayakta kalırsa sunucunun işletim sistemini
+    /// algılar (ADR 0006). Ayar kapalıysa, host bilinmiyorsa (hızlı bağlanma)
+    /// ya da işletim sistemi zaten kayıtlıysa (algılanmış ya da elle seçilmiş)
+    /// hiçbir şey yapmaz.
+    fn schedule_os_probe(&self, page: &TerminalPage) {
+        const SETTLE: Duration = Duration::from_secs(4);
+        let ctx = self.ctx();
+        if !ctx.settings.get().sessions.detect_os {
+            return;
+        }
+        let Some(spec) = page.spec() else {
+            return;
+        };
+        let Some(key) = spec.host().cloned() else {
+            return;
+        };
+        if ctx.library.get().meta(&key).os().is_some() {
+            return;
+        }
+        let Some(command) = spec.probe_command(&ctx.programs) else {
+            return;
+        };
+        let library = ctx.library.clone();
+        glib::timeout_add_local_once(
+            SETTLE,
+            glib::clone!(
+                #[weak]
+                page,
+                move || {
+                    if page.state() != SessionState::Running {
+                        return;
+                    }
+                    glib::spawn_future_local(async move {
+                        let Some(os) = os_probe::detect(&command).await else {
+                            tracing::debug!(host = key.token(), "işletim sistemi algılanamadı");
+                            return;
+                        };
+                        tracing::debug!(
+                            host = key.token(),
+                            os = os.id(),
+                            "işletim sistemi algılandı"
+                        );
+                        library.update(|lib| {
+                            // Bu arada elle seçildiyse dokunma.
+                            if lib.meta(&key).os().is_none() {
+                                lib.set_os(&key, Some(os));
+                            }
+                        });
+                    });
+                }
+            ),
+        );
     }
 
     fn on_session_state_changed(&self, page: &TerminalPage) {
@@ -221,6 +380,16 @@ impl Window {
             #[weak(rename_to = win)]
             self,
             move |_, msg| win.toast(&format!("Ayarlar kaydedilemedi: {msg}"))
+        ));
+        // İşletim sistemi bilgisi değişince sekme simgeleri güncellensin.
+        self.ctx().library.connect_changed(glib::clone!(
+            #[weak(rename_to = win)]
+            self,
+            move |_| {
+                for page in win.sessions() {
+                    win.update_tab_icon(&page);
+                }
+            }
         ));
         self.ctx().library.connect_save_failed(glib::clone!(
             #[weak(rename_to = win)]

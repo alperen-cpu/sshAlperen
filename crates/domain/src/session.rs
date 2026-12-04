@@ -5,7 +5,9 @@ use std::path::Path;
 
 use thiserror::Error;
 
-use crate::validate::{HostAlias, Hostname, Port, Username, ValidationError};
+use crate::library::HostKey;
+use crate::os::OS_PROBE;
+use crate::validate::{HostAlias, Hostname, IdentityFile, Port, Username, ValidationError};
 
 /// Bağlanılacak hedef.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -71,14 +73,56 @@ impl Destination {
     }
 }
 
+/// `ssh -J` atlama sunucuları: virgülle ayrılmış `[user@]host[:port]` listesi.
+/// Her parça hızlı bağlan adresi gibi doğrulanır ve yeniden yazılır; bu yüzden
+/// seçenek (`-…`), boşluk ya da kabuk karakteri içeremez.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct JumpHosts(String);
+
+impl JumpHosts {
+    /// En fazla atlama sayısı.
+    pub const MAX_HOPS: usize = 8;
+
+    pub fn new(input: &str) -> Result<Self, ValidationError> {
+        let mut hops = Vec::new();
+        for part in input.split(',').map(str::trim) {
+            let Destination::Address { user, host, port } = Destination::parse_address(part)?
+            else {
+                return Err(ValidationError::Empty);
+            };
+            let mut s = user.map(|u| format!("{u}@")).unwrap_or_default();
+            match port {
+                Some(p) if host.as_str().contains(':') => s.push_str(&format!("[{host}]:{p}")),
+                Some(p) => s.push_str(&format!("{host}:{p}")),
+                None => s.push_str(host.as_str()),
+            }
+            hops.push(s);
+        }
+        if hops.len() > Self::MAX_HOPS {
+            return Err(ValidationError::TooLong {
+                max: Self::MAX_HOPS,
+            });
+        }
+        Ok(Self(hops.join(",")))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
 /// Bir sekmede ne çalışacağının tanımı. Yeniden bağlanma aynı tanımla yapılır.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SessionSpec {
-    /// `title`: sekmede gösterilecek ad (kayıtlı hostun adı); yoksa hedef gösterilir.
-    /// Komut satırına girmez.
     Ssh {
         destination: Destination,
+        /// Sekmede gösterilecek ad (kayıtlı hostun adı); yoksa hedef gösterilir.
+        /// Komut satırına girmez.
         title: Option<String>,
+        /// Hangi kayıtlı/config hostu (işletim sistemi bilgisini yazmak için).
+        host: Option<HostKey>,
+        identity: Option<IdentityFile>,
+        jump: Option<JumpHosts>,
     },
     LocalShell,
 }
@@ -109,6 +153,17 @@ impl SessionSpec {
         SessionSpec::Ssh {
             destination,
             title: None,
+            host: None,
+            identity: None,
+            jump: None,
+        }
+    }
+
+    /// Oturumun bağlı olduğu host (hızlı bağlanma ve yerel kabukta yok).
+    pub fn host(&self) -> Option<&HostKey> {
+        match self {
+            SessionSpec::Ssh { host, .. } => host.as_ref(),
+            SessionSpec::LocalShell => None,
         }
     }
 
@@ -125,25 +180,67 @@ impl SessionSpec {
     /// Güvenlik: hedef her zaman `--` ayracından sonra gelir, kullanıcı adı ve
     /// port ayrı argümanlardır; hiçbir değer kabuktan geçmez.
     pub fn command(&self, programs: &Programs) -> CommandLine {
-        let mut argv = Vec::new();
         match self {
-            SessionSpec::Ssh { destination, .. } => {
-                argv.push(programs.ssh.clone());
-                let host = match destination {
-                    Destination::Alias(alias) => alias.as_str(),
-                    Destination::Address { user, host, port } => {
-                        if let Some(user) = user {
-                            argv.extend(["-l".to_string(), user.to_string()]);
-                        }
-                        if let Some(port) = port {
-                            argv.extend(["-p".to_string(), port.to_string()]);
-                        }
-                        host.as_str()
-                    }
-                };
-                argv.extend(["--".to_string(), host.to_string()]);
+            SessionSpec::Ssh { .. } => self.ssh_argv(programs, &[], None),
+            SessionSpec::LocalShell => CommandLine {
+                argv: vec![programs.shell.clone()],
+            },
+        }
+    }
+
+    /// İşletim sistemi algılama komutu (ADR 0006): aynı hedefe, etkileşimsiz
+    /// (`BatchMode`: parola sorulmaz, bilinmeyen host anahtarı kabul edilmez),
+    /// terminalsiz ve sabit [`OS_PROBE`] komutuyla. Yerel kabukta `None`.
+    pub fn probe_command(&self, programs: &Programs) -> Option<CommandLine> {
+        match self {
+            SessionSpec::Ssh { .. } => Some(self.ssh_argv(
+                programs,
+                &["-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10"],
+                Some(OS_PROBE),
+            )),
+            SessionSpec::LocalShell => None,
+        }
+    }
+
+    fn ssh_argv(&self, programs: &Programs, extra: &[&str], remote: Option<&str>) -> CommandLine {
+        let SessionSpec::Ssh {
+            destination,
+            identity,
+            jump,
+            ..
+        } = self
+        else {
+            return CommandLine { argv: Vec::new() };
+        };
+        let mut argv = vec![programs.ssh.clone()];
+        argv.extend(extra.iter().map(|s| s.to_string()));
+        if let Some(identity) = identity {
+            // Yalnızca seçilen anahtar denensin (agent'taki diğerleri değil).
+            argv.extend([
+                "-i".to_string(),
+                identity.to_string(),
+                "-o".to_string(),
+                "IdentitiesOnly=yes".to_string(),
+            ]);
+        }
+        if let Some(jump) = jump {
+            argv.extend(["-J".to_string(), jump.as_str().to_string()]);
+        }
+        let host = match destination {
+            Destination::Alias(alias) => alias.as_str(),
+            Destination::Address { user, host, port } => {
+                if let Some(user) = user {
+                    argv.extend(["-l".to_string(), user.to_string()]);
+                }
+                if let Some(port) = port {
+                    argv.extend(["-p".to_string(), port.to_string()]);
+                }
+                host.as_str()
             }
-            SessionSpec::LocalShell => argv.push(programs.shell.clone()),
+        };
+        argv.extend(["--".to_string(), host.to_string()]);
+        if let Some(remote) = remote {
+            argv.push(remote.to_string());
         }
         CommandLine { argv }
     }
@@ -278,11 +375,72 @@ mod tests {
         let spec = SessionSpec::Ssh {
             destination: Destination::parse_address("root@10.0.0.1:2222").unwrap(),
             title: Some("-oProxyCommand=x".into()),
+            host: None,
+            identity: None,
+            jump: None,
         };
         assert_eq!(
             argv(&spec),
             ["/usr/bin/ssh", "-l", "root", "-p", "2222", "--", "10.0.0.1"]
         );
+    }
+
+    #[test]
+    fn identity_and_jump_are_separate_args_before_separator() {
+        let spec = SessionSpec::Ssh {
+            destination: Destination::parse_address("root@srv").unwrap(),
+            title: None,
+            host: None,
+            identity: Some(IdentityFile::new("~/.ssh/my key").unwrap()),
+            jump: Some(JumpHosts::new("ops@bastion:2222, [fe80::1]:22").unwrap()),
+        };
+        assert_eq!(
+            argv(&spec),
+            [
+                "/usr/bin/ssh",
+                "-i",
+                "~/.ssh/my key",
+                "-o",
+                "IdentitiesOnly=yes",
+                "-J",
+                "ops@bastion:2222,[fe80::1]:22",
+                "-l",
+                "root",
+                "--",
+                "srv"
+            ]
+        );
+    }
+
+    #[test]
+    fn jump_hosts_validation() {
+        assert_eq!(JumpHosts::new("bastion").unwrap().as_str(), "bastion");
+        assert!(JumpHosts::new("-oProxyCommand=x").is_err());
+        assert!(JumpHosts::new("a,,b").is_err());
+        assert!(JumpHosts::new("a b").is_err());
+        assert!(JumpHosts::new("a;b").is_err());
+        assert!(JumpHosts::new("").is_err());
+        assert!(JumpHosts::new(&["h"; 9].join(",")).is_err());
+    }
+
+    #[test]
+    fn probe_is_non_interactive_and_constant() {
+        let spec = SessionSpec::ssh(Destination::Alias(HostAlias::new("web").unwrap()));
+        assert_eq!(
+            spec.probe_command(&programs()).unwrap().argv(),
+            [
+                "/usr/bin/ssh",
+                "-T",
+                "-o",
+                "BatchMode=yes",
+                "-o",
+                "ConnectTimeout=10",
+                "--",
+                "web",
+                OS_PROBE
+            ]
+        );
+        assert!(SessionSpec::LocalShell.probe_command(&programs()).is_none());
     }
 
     #[test]

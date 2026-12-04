@@ -12,6 +12,7 @@
 pub mod browse;
 pub mod host;
 pub mod library;
+pub mod os;
 pub mod session;
 pub mod settings;
 pub mod validate;
@@ -22,9 +23,10 @@ pub use library::{
     Connection, DraftField, GroupName, HostDraft, HostItem, HostKey, HostLabel, HostLibrary,
     HostMeta, SavedHost, SavedId, TagName, format_tags, parse_tags,
 };
+pub use os::OsKind;
 pub use session::{
-    CommandLine, Destination, ExitStatus, InvalidTransition, Programs, SessionEvent, SessionSpec,
-    SessionState,
+    CommandLine, Destination, ExitStatus, InvalidTransition, JumpHosts, Programs, SessionEvent,
+    SessionSpec, SessionState,
 };
 pub use settings::Settings;
-pub use validate::{HostAlias, Hostname, Port, Username, ValidationError};
+pub use validate::{HostAlias, Hostname, IdentityFile, Port, Username, ValidationError};

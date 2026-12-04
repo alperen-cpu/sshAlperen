@@ -49,6 +49,15 @@ gerçek dosyana dokunmamak için `make run-clean` kullan: ayarlar
 - `.ui` ve `.css` dosyaları derlemeye gömülür; değiştirdikten sonra yeniden
   çalıştırmak yeterli (`build.rs` değişikliği algılar).
 
+## Kurulum ve paket
+
+- `make install`: optimize derler ve kullanıcıya kurar (`~/.local`, sudo
+  gerekmez). Uygulama menüsünde "sshAlperen" olarak görünür. `make uninstall`
+  kaldırır; ayarlar ve `hosts.toml` kalır.
+- `make deb`: `target/sshalperen_<sürüm>_<mimari>.deb`. Kurmak için
+  `sudo apt install ./target/sshalperen_*.deb`.
+- Kurulu sürüm ile `make run` yan yana çalışır (ayrı uygulama kimliği).
+
 ## Günlükler
 
 `SSHALPEREN_LOG` düzeyi seçer (`make run` varsayılanı `debug`):

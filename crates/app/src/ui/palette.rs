@@ -24,10 +24,11 @@ fn set_colors(term: &vte4::Terminal, dark: bool) {
     let rgba = |s: &str| gdk::RGBA::parse(s).unwrap_or(gdk::RGBA::BLACK);
     let palette: Vec<gdk::RGBA> = PALETTE.iter().map(|c| rgba(c)).collect();
     let palette_refs: Vec<&gdk::RGBA> = palette.iter().collect();
+    // Ön/arka plan uygulama paletinden (style.css: --ls-fg, --ls-surface).
     let (fg, bg) = if dark {
-        ("#ffffff", "#1e1e1e")
+        ("#e8eaed", "#171a21")
     } else {
-        ("#000000", "#ffffff")
+        ("#15181e", "#ffffff")
     };
     term.set_colors(Some(&rgba(fg)), Some(&rgba(bg)), &palette_refs);
 }

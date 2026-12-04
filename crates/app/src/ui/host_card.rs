@@ -8,7 +8,7 @@
 use std::cell::{OnceCell, RefCell};
 
 use adw::subclass::prelude::*;
-use domain::{GroupName, HostItem, HostKey};
+use domain::{GroupName, HostItem, HostKey, OsKind};
 use gtk::prelude::*;
 use gtk::{gdk, gio, glib};
 
@@ -56,6 +56,8 @@ mod imp {
         pub context_menu: OnceCell<gtk::PopoverMenu>,
         /// Sürüklenirken taşınan host kimliği.
         pub token: RefCell<String>,
+        /// Simgeye eklenen işletim sistemi renk sınıfı (yeniden bağlarken kaldırılır).
+        pub os_class: RefCell<Option<String>>,
     }
 
     #[glib::object_subclass]
@@ -117,14 +119,30 @@ impl HostCard {
             HostKey::Config(_) => "~/.ssh/config",
             HostKey::Saved(_) => "Uygulamada kayıtlı",
         };
+        let os_line = item
+            .meta
+            .os()
+            .map(|os| format!("\n{os}"))
+            .unwrap_or_default();
         self.set_tooltip_text(Some(&format!(
-            "{}\n{}\n{source}",
+            "{}\n{}{os_line}\n{source}",
             item.label, item.subtitle
         )));
-        imp.avatar_icon.set_icon_name(Some(match item.key {
-            HostKey::Config(_) => "network-server-symbolic",
-            HostKey::Saved(_) => "computer-symbolic",
-        }));
+        let os = item.meta.os();
+        let icon = match (os, &item.key) {
+            (Some(os), _) => os_icon_name(os),
+            (None, HostKey::Config(_)) => "network-server-symbolic".to_string(),
+            (None, HostKey::Saved(_)) => "computer-symbolic".to_string(),
+        };
+        imp.avatar_icon.set_icon_name(Some(&icon));
+        if let Some(old) = imp.os_class.take() {
+            imp.avatar_icon.remove_css_class(&old);
+        }
+        if let Some(os) = os {
+            let class = os_css_class(os);
+            imp.avatar_icon.add_css_class(&class);
+            imp.os_class.replace(Some(class));
+        }
 
         while let Some(child) = imp.tags_box.first_child() {
             imp.tags_box.remove(&child);
@@ -200,6 +218,16 @@ fn attach_drag_source(card: &HostCard) {
         move |_, _, _| card.remove_css_class("dragging")
     ));
     card.add_controller(drag);
+}
+
+/// İşletim sisteminin simge adı (`resources/icons`).
+pub fn os_icon_name(os: OsKind) -> String {
+    format!("sshalperen-os-{}-symbolic", os.icon_slug())
+}
+
+/// Simgenin rengi için CSS sınıfı (`style.css`: `.os-ubuntu` …).
+fn os_css_class(os: OsKind) -> String {
+    format!("os-{}", os.icon_slug())
 }
 
 fn chip(text: &str) -> gtk::Label {

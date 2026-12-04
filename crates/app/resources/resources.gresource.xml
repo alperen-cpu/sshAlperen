@@ -9,5 +9,18 @@
     <file compressed="true" preprocess="xml-stripblanks">ui/group-card.ui</file>
     <file compressed="true" preprocess="xml-stripblanks">ui/host-editor.ui</file>
     <file compressed="true">style.css</file>
+    <!-- İşletim sistemi simgeleri: Font Awesome Free 6.7.2 (CC BY 4.0), bkz. THIRD_PARTY_NOTICES.md.
+         libadwaita "<önek>/icons" dizinini simge temasına ekler. -->
+    <file preprocess="xml-stripblanks">icons/scalable/actions/sshalperen-os-ubuntu-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/actions/sshalperen-os-debian-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/actions/sshalperen-os-centos-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/actions/sshalperen-os-redhat-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/actions/sshalperen-os-fedora-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/actions/sshalperen-os-suse-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/actions/sshalperen-os-linux-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/actions/sshalperen-os-freebsd-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/actions/sshalperen-os-raspberry-pi-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/actions/sshalperen-os-apple-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/actions/sshalperen-os-windows-symbolic.svg</file>
   </gresource>
 </gresources>

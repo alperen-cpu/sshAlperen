@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=sshAlperen
+GenericName=SSH İstemcisi
+Comment=Hostlarına güvenle bağlan: OpenSSH üzerinde hızlı bir istemci
+Exec=@BINDIR@/sshalperen
+Icon=io.github.alperen_cpu.SshAlperen
+Terminal=false
+Categories=Network;RemoteAccess;GTK;
+Keywords=ssh;terminal;sunucu;server;remote;
+StartupNotify=true
+SingleMainWindow=true

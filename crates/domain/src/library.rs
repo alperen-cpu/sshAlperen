@@ -19,8 +19,9 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 
 use crate::host::HostEntry;
-use crate::session::{Destination, SessionSpec};
-use crate::validate::{HostAlias, Hostname, Port, Username, ValidationError};
+use crate::os::OsKind;
+use crate::session::{Destination, JumpHosts, SessionSpec};
+use crate::validate::{HostAlias, Hostname, IdentityFile, Port, Username, ValidationError};
 
 // --- Görünen adlar ---
 
@@ -171,12 +172,25 @@ pub struct HostMeta {
     group: Option<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     tags: Vec<String>,
+    /// İşletim sistemi (`OsKind::id`): algılanan ya da elle seçilen.
+    /// Bilinmeyen değer (ör. daha yeni bir sürümden) yok sayılır.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    os: Option<String>,
 }
 
 impl HostMeta {
+    pub fn os(&self) -> Option<OsKind> {
+        self.os.as_deref().and_then(OsKind::from_id)
+    }
+
+    pub fn set_os(&mut self, os: Option<OsKind>) {
+        self.os = os.map(|o| o.id().to_string());
+    }
+
     pub fn new(favorite: bool, group: Option<GroupName>, tags: Vec<TagName>) -> Self {
         let mut meta = Self {
             favorite,
+            os: None,
             group: group.map(|g| g.0),
             tags: tags.into_iter().map(|t| t.0).collect(),
         };
@@ -211,6 +225,7 @@ impl HostMeta {
     /// Geçersiz grup/etiketleri atar; etiketleri tekrarsız ve sıralı yapar.
     fn sanitize(&mut self) {
         self.group = self.group().map(|g| g.0);
+        self.set_os(self.os());
         let mut tags: Vec<TagName> = Vec::new();
         for tag in self.tags() {
             if !tags.iter().any(|t| t.same_as(&tag)) {
@@ -235,6 +250,8 @@ pub struct Connection {
     pub hostname: Hostname,
     pub user: Option<Username>,
     pub port: Option<Port>,
+    pub identity: Option<IdentityFile>,
+    pub jump: Option<JumpHosts>,
 }
 
 /// Düzenleme formundaki ham metinler.
@@ -244,6 +261,8 @@ pub struct HostDraft {
     pub hostname: String,
     pub user: String,
     pub port: String,
+    pub identity: String,
+    pub jump: String,
 }
 
 /// Formdaki alanlar; hata hangi alanın yanında gösterilecek.
@@ -253,6 +272,8 @@ pub enum DraftField {
     Hostname,
     User,
     Port,
+    Identity,
+    Jump,
 }
 
 impl HostDraft {
@@ -269,6 +290,12 @@ impl HostDraft {
         let port = optional(&self.port, |s| s.parse::<Port>())
             .map_err(|e| errors.push((DraftField::Port, e)))
             .ok();
+        let identity = optional(&self.identity, IdentityFile::new)
+            .map_err(|e| errors.push((DraftField::Identity, e)))
+            .ok();
+        let jump = optional(&self.jump, JumpHosts::new)
+            .map_err(|e| errors.push((DraftField::Jump, e)))
+            .ok();
         let label = match self.label.trim() {
             "" => hostname.as_ref().and_then(|h| {
                 HostLabel::new(h.as_str())
@@ -279,13 +306,17 @@ impl HostDraft {
                 .map_err(|e| errors.push((DraftField::Label, e)))
                 .ok(),
         };
-        match (label, hostname, user, port) {
-            (Some(label), Some(hostname), Some(user), Some(port)) if errors.is_empty() => {
+        match (label, hostname, user, port, identity, jump) {
+            (Some(label), Some(hostname), Some(user), Some(port), Some(identity), Some(jump))
+                if errors.is_empty() =>
+            {
                 Ok(Connection {
                     label,
                     hostname,
                     user,
                     port,
+                    identity,
+                    jump,
                 })
             }
             _ => Err(errors),
@@ -313,6 +344,11 @@ pub struct SavedHost {
     user: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     port: Option<u16>,
+    /// Anahtar dosyasının yolu (içeriği değil; ADR 0003).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    identity_file: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    jump: Option<String>,
     #[serde(flatten)]
     meta: HostMeta,
 }
@@ -325,6 +361,8 @@ impl SavedHost {
             hostname: String::new(),
             user: None,
             port: None,
+            identity_file: None,
+            jump: None,
             meta,
         };
         host.set_connection(conn);
@@ -336,6 +374,8 @@ impl SavedHost {
         self.hostname = conn.hostname.as_str().to_string();
         self.user = conn.user.map(|u| u.as_str().to_string());
         self.port = conn.port.map(Port::get);
+        self.identity_file = conn.identity.map(|i| i.as_str().to_string());
+        self.jump = conn.jump.map(|j| j.as_str().to_string());
     }
 
     /// Doğrulanmış bağlantı bilgileri; dosyadaki değer geçersizse `None`
@@ -352,6 +392,14 @@ impl SavedHost {
                 Some(p) => Some(p.to_string().parse().ok()?),
                 None => None,
             },
+            identity: match &self.identity_file {
+                Some(i) => Some(IdentityFile::new(i).ok()?),
+                None => None,
+            },
+            jump: match &self.jump {
+                Some(j) => Some(JumpHosts::new(j).ok()?),
+                None => None,
+            },
         })
     }
 
@@ -362,6 +410,8 @@ impl SavedHost {
             hostname: self.hostname.clone(),
             user: self.user.clone().unwrap_or_default(),
             port: self.port.map(|p| p.to_string()).unwrap_or_default(),
+            identity: self.identity_file.clone().unwrap_or_default(),
+            jump: self.jump.clone().unwrap_or_default(),
         }
     }
 }
@@ -376,6 +426,8 @@ pub struct HostItem {
     /// `user@adres:port` gibi alt satır.
     pub subtitle: String,
     pub destination: Destination,
+    pub identity: Option<IdentityFile>,
+    pub jump: Option<JumpHosts>,
     pub meta: HostMeta,
 }
 
@@ -386,6 +438,8 @@ impl HostItem {
             label: entry.alias.to_string(),
             subtitle: entry.subtitle(),
             destination: Destination::Alias(entry.alias.clone()),
+            identity: None,
+            jump: None,
             meta,
         }
     }
@@ -410,6 +464,8 @@ impl HostItem {
                 host: conn.hostname,
                 port: conn.port,
             },
+            identity: conn.identity,
+            jump: conn.jump,
             meta: host.meta.clone(),
         })
     }
@@ -419,6 +475,9 @@ impl HostItem {
         SessionSpec::Ssh {
             destination: self.destination.clone(),
             title: Some(self.label.clone()),
+            host: Some(self.key.clone()),
+            identity: self.identity.clone(),
+            jump: self.jump.clone(),
         }
     }
 
@@ -494,6 +553,10 @@ impl HostLibrary {
 
     pub fn set_tags(&mut self, key: &HostKey, tags: Vec<TagName>) {
         self.edit_meta(key, |m| m.set_tags(tags));
+    }
+
+    pub fn set_os(&mut self, key: &HostKey, os: Option<OsKind>) {
+        self.edit_meta(key, |m| m.set_os(os));
     }
 
     /// Tüm bilgiyi birden değiştirir (düzenleme formu).
@@ -874,6 +937,7 @@ mod tests {
             hostname: " 10.0.0.5 ".into(),
             user: "root".into(),
             port: "2222".into(),
+            ..Default::default()
         }
         .validate()
         .unwrap();
@@ -885,6 +949,8 @@ mod tests {
             hostname: "-oProxyCommand=x".into(),
             user: "a b".into(),
             port: "0".into(),
+            identity: "id_rsa".into(),
+            jump: "-x".into(),
         }
         .validate()
         .unwrap_err();
@@ -895,6 +961,8 @@ mod tests {
                 DraftField::Hostname,
                 DraftField::User,
                 DraftField::Port,
+                DraftField::Identity,
+                DraftField::Jump,
                 DraftField::Label
             ]
         );
@@ -923,6 +991,8 @@ mod tests {
                 hostname: "10.0.0.1".into(),
                 user: "root".into(),
                 port: "2222".into(),
+                identity: "~/.ssh/id_ed25519".into(),
+                jump: "bastion".into(),
             }
             .validate()
             .unwrap(),
@@ -983,6 +1053,51 @@ mod tests {
         assert_eq!(lib.saved.len(), 1);
         assert_eq!(lib.saved(1).unwrap().draft().label, "ok");
         assert_eq!(lib.groups(), [group("Prod")]);
+    }
+
+    #[test]
+    fn os_is_kept_per_host_and_unknown_ids_dropped() {
+        let mut lib: HostLibrary = toml::from_str(
+            r#"
+            [hosts.a]
+            os = "ubuntu"
+            [hosts.b]
+            os = "plan9"
+            favorite = true
+            "#,
+        )
+        .unwrap();
+        lib = lib.sanitized();
+        assert_eq!(lib.meta(&key("a")).os(), Some(OsKind::Ubuntu));
+        assert_eq!(lib.meta(&key("b")).os(), None);
+        lib.set_os(&key("c"), Some(OsKind::Debian));
+        assert_eq!(lib.meta(&key("c")).os(), Some(OsKind::Debian));
+    }
+
+    #[test]
+    fn saved_host_keeps_identity_and_jump() {
+        let mut lib = HostLibrary::default();
+        let conn = HostDraft {
+            hostname: "srv".into(),
+            identity: "~/.ssh/work".into(),
+            jump: "ops@bastion:2222".into(),
+            ..Default::default()
+        }
+        .validate()
+        .unwrap();
+        let id = lib.add_saved(conn, HostMeta::default());
+        let text = toml::to_string_pretty(&lib).unwrap();
+        let back: HostLibrary = toml::from_str(&text).unwrap();
+        let back = back.sanitized();
+        let draft = back.saved(id).unwrap().draft();
+        assert_eq!(draft.identity, "~/.ssh/work");
+        assert_eq!(draft.jump, "ops@bastion:2222");
+        // Dosyada elle bozulmuş yol: kayıt atılır.
+        let bad: HostLibrary = toml::from_str(
+            "[[saved]]\nid = 1\nlabel = \"x\"\nhostname = \"srv\"\nidentity_file = \"-oProxyCommand=x\"\n",
+        )
+        .unwrap();
+        assert!(bad.sanitized().saved(1).is_none());
     }
 
     #[test]

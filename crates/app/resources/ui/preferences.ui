@@ -78,6 +78,18 @@
             </child>
           </object>
         </child>
+
+        <child>
+          <object class="AdwPreferencesGroup">
+            <property name="title">Bağlantılar</property>
+            <child>
+              <object class="AdwSwitchRow" id="detect_os_row">
+                <property name="title">Sunucunun işletim sistemini algıla</property>
+                <property name="subtitle">Bağlandıktan sonra aynı hosta etkileşimsiz ikinci bir SSH bağlantısıyla /etc/os-release okunur ve simge gösterilir. Yalnızca anahtar ya da ssh-agent ile girilen hostlarda çalışır; parola sorulmaz.</property>
+              </object>
+            </child>
+          </object>
+        </child>
       </object>
     </child>
   </template>

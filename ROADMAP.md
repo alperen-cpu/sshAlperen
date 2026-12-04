@@ -29,12 +29,13 @@ iş "ileride" diye koda yarım bırakılmaz; buraya yazılır.
 - [x] Termius düzeni: gruplar "Tüm hostlar"da kutucuk, gruba girip çıkma; "Yeni host ▾" menüsünde yeni grup
 - [x] Sürükle-bırak: host kartı → grup (taşı), Tüm hostlar/geri düğmesi (gruptan çıkar), Favoriler, etiket
 - [x] Sekmeler Termius gibi sabit genişlikte, soldan
-- [ ] Kayıtlı hostlar için kimlik dosyası ve jump host alanları (doğrulanmış tiplerle)
+- [x] Kayıtlı hostlar için kimlik dosyası (-i) ve atlama sunucusu (-J)
+- [x] Sunucu işletim sistemi simgesi: otomatik algılama (ADR 0006) ya da elle seçim
+- [x] Oturum: bağlantı kopunca "Yeniden bağlan" şeridi; açık bağlantıyı kapatırken onay; sekmede OS simgesi
 - [ ] Kayıtlı hostu "terminalde de kullan" için config satırı olarak kopyalama
 - [ ] `~/.ssh/config` değişince listeyi kendiliğinden yenileme
-- [ ] Sekme kapatırken açık bağlantı için onay
 - [ ] Bölünmüş paneller
-- [ ] Masaüstü dosyası ve simge; `.deb` paketi
+- [x] Masaüstü dosyası ve simge; `make install`, `.deb` paketi
 
 ## Faz 3: Dosya ve ağ araçları
 
@@ -47,9 +48,9 @@ iş "ileride" diye koda yarım bırakılmaz; buraya yazılır.
 
 Özellikler oturduktan sonra yapılır; öncesinde cila boşa gider.
 
-- [ ] Renk paleti ve tipografi (Termius'tan esinlenen ama kendine ait)
-- [ ] Host kartlarında işletim sistemi/etiket simgeleri, renk etiketleri
-- [ ] Uygulama simgesi
+- [x] Renk paleti (LockAlperen dili)
+- [x] Host kartlarında işletim sistemi simgeleri ve etiketler
+- [x] Uygulama simgesi (ilk sürüm)
 
 ## Faz 4: Gelişmiş
 

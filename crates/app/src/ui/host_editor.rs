@@ -12,10 +12,10 @@ use std::cell::{OnceCell, RefCell};
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use domain::{
-    Connection, DraftField, GroupName, HostDraft, HostEntry, HostKey, HostMeta, SavedId, TagName,
-    format_tags, parse_tags,
+    Connection, DraftField, GroupName, HostDraft, HostEntry, HostKey, HostMeta, OsKind, SavedId,
+    TagName, format_tags, parse_tags,
 };
-use gtk::glib;
+use gtk::{gio, glib};
 
 use super::dialogs;
 use crate::model::LibraryService;
@@ -66,6 +66,16 @@ mod imp {
         pub user_row: TemplateChild<adw::EntryRow>,
         #[template_child]
         pub port_row: TemplateChild<adw::EntryRow>,
+        #[template_child]
+        pub auth_group: TemplateChild<adw::PreferencesGroup>,
+        #[template_child]
+        pub identity_row: TemplateChild<adw::EntryRow>,
+        #[template_child]
+        pub identity_button: TemplateChild<gtk::Button>,
+        #[template_child]
+        pub jump_row: TemplateChild<adw::EntryRow>,
+        #[template_child]
+        pub os_row: TemplateChild<adw::ComboRow>,
         #[template_child]
         pub group_row: TemplateChild<adw::ComboRow>,
         #[template_child]
@@ -151,6 +161,8 @@ impl HostEditor {
                     imp.hostname_row.set_text(&draft.hostname);
                     imp.user_row.set_text(&draft.user);
                     imp.port_row.set_text(&draft.port);
+                    imp.identity_row.set_text(&draft.identity);
+                    imp.jump_row.set_text(&draft.jump);
                 }
                 imp.danger_group.set_visible(true);
             }
@@ -169,6 +181,7 @@ impl HostEditor {
                 for row in self.connection_rows() {
                     row.set_editable(false);
                 }
+                imp.auth_group.set_visible(false);
             }
         }
 
@@ -188,6 +201,18 @@ impl HostEditor {
             .set_selected(u32::try_from(selected).unwrap_or(0));
         imp.groups.replace(groups);
 
+        // İşletim sistemi: "Otomatik" + bilinen sistemler.
+        let mut os_labels = vec!["Otomatik"];
+        os_labels.extend(OsKind::ALL.iter().map(|k| k.label()));
+        imp.os_row
+            .set_model(Some(&gtk::StringList::new(&os_labels)));
+        let os_index = meta
+            .os()
+            .and_then(|os| OsKind::ALL.iter().position(|k| *k == os))
+            .map_or(0, |i| i + 1);
+        imp.os_row
+            .set_selected(u32::try_from(os_index).unwrap_or(0));
+
         imp.tags_row.set_text(&format_tags(&meta.tags()));
         imp.favorite_row.set_active(meta.favorite);
     }
@@ -202,12 +227,53 @@ impl HostEditor {
         ]
     }
 
+    /// Anahtar dosyası seçici; `~/.ssh` içinden açılır. Yalnızca yol yazılır.
+    fn choose_identity(&self) {
+        let dialog = gtk::FileDialog::builder()
+            .title("Anahtar dosyası seç")
+            .modal(true)
+            .build();
+        if let Some(home) = glib::home_dir().to_str() {
+            let ssh = gio::File::for_path(format!("{home}/.ssh"));
+            dialog.set_initial_folder(Some(&ssh));
+        }
+        let root = self.root().and_downcast::<gtk::Window>();
+        dialog.open(
+            root.as_ref(),
+            None::<&gio::Cancellable>,
+            glib::clone!(
+                #[weak(rename_to = editor)]
+                self,
+                move |result| {
+                    let Some(path) = result.ok().and_then(|f| f.path()) else {
+                        return;
+                    };
+                    // Ev dizinindeki yol ~/ ile yazılır (başka makinede de anlamlı).
+                    let path = path.to_string_lossy().to_string();
+                    let home = glib::home_dir().to_string_lossy().to_string();
+                    let shown = match path.strip_prefix(&format!("{home}/")) {
+                        Some(rest) => format!("~/{rest}"),
+                        None => path,
+                    };
+                    editor.imp().identity_row.set_text(&shown);
+                }
+            ),
+        );
+    }
+
     fn connect_signals(&self) {
         let imp = self.imp();
-        let rows = self
-            .connection_rows()
-            .into_iter()
-            .chain([imp.new_group_row.get(), imp.tags_row.get()]);
+        let rows = self.connection_rows().into_iter().chain([
+            imp.identity_row.get(),
+            imp.jump_row.get(),
+            imp.new_group_row.get(),
+            imp.tags_row.get(),
+        ]);
+        imp.identity_button.connect_clicked(glib::clone!(
+            #[weak(rename_to = editor)]
+            self,
+            move |_| editor.choose_identity()
+        ));
         for row in rows {
             row.connect_changed(glib::clone!(
                 #[weak(rename_to = editor)]
@@ -271,6 +337,8 @@ impl HostEditor {
                 hostname: imp.hostname_row.text().into(),
                 user: imp.user_row.text().into(),
                 port: imp.port_row.text().into(),
+                identity: imp.identity_row.text().into(),
+                jump: imp.jump_row.text().into(),
             };
             let result = draft.validate();
             let errors: Vec<DraftField> = match &result {
@@ -284,6 +352,8 @@ impl HostEditor {
                 (&imp.hostname_row, DraftField::Hostname),
                 (&imp.user_row, DraftField::User),
                 (&imp.port_row, DraftField::Port),
+                (&imp.identity_row, DraftField::Identity),
+                (&imp.jump_row, DraftField::Jump),
             ] {
                 let bad = errors.contains(&field)
                     && !(field == DraftField::Hostname && pristine_hostname);
@@ -331,9 +401,14 @@ impl HostEditor {
             }
         };
 
-        ok.then(|| Valid {
-            connection,
-            meta: HostMeta::new(imp.favorite_row.is_active(), group, tags),
+        let os = usize::try_from(imp.os_row.selected())
+            .ok()
+            .and_then(|i| i.checked_sub(1))
+            .and_then(|i| OsKind::ALL.get(i).copied());
+        ok.then(|| {
+            let mut meta = HostMeta::new(imp.favorite_row.is_active(), group, tags);
+            meta.set_os(os);
+            Valid { connection, meta }
         })
     }
 

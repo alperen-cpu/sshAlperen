@@ -241,6 +241,53 @@ button:drop(active) {
   font-weight: 600;
 }
 
+/* İşletim sistemi simgeleri: marka rengi, açık zemin üstünde. Linux ve
+   Apple simgeleri vurgu rengini kullanır. */
+.host-avatar.os-ubuntu {
+  color: #e95420;
+  background-color: alpha(#e95420, 0.12);
+}
+
+.host-avatar.os-debian {
+  color: #d70a53;
+  background-color: alpha(#d70a53, 0.12);
+}
+
+.host-avatar.os-centos {
+  color: #9c2f8f;
+  background-color: alpha(#9c2f8f, 0.12);
+}
+
+.host-avatar.os-redhat {
+  color: #ee0000;
+  background-color: alpha(#ee0000, 0.12);
+}
+
+.host-avatar.os-fedora {
+  color: #3c6eb4;
+  background-color: alpha(#3c6eb4, 0.12);
+}
+
+.host-avatar.os-suse {
+  color: #30ba78;
+  background-color: alpha(#30ba78, 0.12);
+}
+
+.host-avatar.os-freebsd {
+  color: #ab2b28;
+  background-color: alpha(#ab2b28, 0.12);
+}
+
+.host-avatar.os-raspberry-pi {
+  color: #c51a4a;
+  background-color: alpha(#c51a4a, 0.12);
+}
+
+.host-avatar.os-windows {
+  color: #0078d4;
+  background-color: alpha(#0078d4, 0.12);
+}
+
 /* --- Renkler (koyu) --- */
 
 @media (prefers-color-scheme: dark) {

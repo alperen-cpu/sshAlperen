@@ -18,17 +18,24 @@ groups = ["Boş grup", "Üretim"]
 [hosts.db]
 favorite = true
 tags = ["pg"]
+os = "debian"
 [hosts.web-1]
 group = "Üretim"
 tags = ["http", "prod"]
+os = "ubuntu"
+[hosts.bastion_eu]
+os = "centos"
 [[saved]]
 id = 1
 label = "Ev sunucusu"
 hostname = "192.168.1.10"
 user = "root"
 port = 2222
+identity_file = "~/.ssh/id_ed25519"
+jump = "ops@bastion_eu"
 group = "Üretim"
 tags = ["nas"]
+os = "raspbian"
 TOML
 chmod 600 "$1/.config/sshalperen/hosts.toml"
 }
