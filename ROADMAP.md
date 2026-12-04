@@ -18,6 +18,7 @@ iş "ileride" diye koda yarım bırakılmaz; buraya yazılır.
 ## Faz 2: Günlük kullanım
 
 - [x] Ayarlar penceresi (yazı tipi, tema, kaydırma geçmişi; anında uygulanır)
+- [x] Yerleşim iskeleti: sabit "Hostlar" sekmesi, bölüm menüsü, host kartları
 - [ ] Kısayol yardım penceresi
 - [ ] Favoriler ve gruplar (store içinde, alias'a bağlı)
 - [ ] `~/.ssh/config` değişince listeyi kendiliğinden yenileme
@@ -31,6 +32,14 @@ iş "ileride" diye koda yarım bırakılmaz; buraya yazılır.
 - [ ] Çift panelli SFTP tarayıcısı
 - [ ] Kayıtlı port yönlendirme kuralları (L/R/D)
 - [ ] Snippet'ler
+
+## Görsel kimlik (Faz 3 sonrası)
+
+Özellikler oturduktan sonra yapılır; öncesinde cila boşa gider.
+
+- [ ] Renk paleti ve tipografi (Termius'tan esinlenen ama kendine ait)
+- [ ] Host kartlarında işletim sistemi/etiket simgeleri, renk etiketleri
+- [ ] Uygulama simgesi
 
 ## Faz 4: Gelişmiş
 

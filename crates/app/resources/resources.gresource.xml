@@ -1,9 +1,11 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <gresources>
-  <!-- Önek, uygulama kimliğinden türer; libadwaita style.css'i buradan otomatik yükler. -->
+  <!-- Önek src/main.rs içindeki RESOURCE_BASE ile aynı; libadwaita style.css dosyasını buradan otomatik yükler. -->
   <gresource prefix="/io/github/alperen_cpu/SshAlperen">
     <file compressed="true" preprocess="xml-stripblanks">ui/window.ui</file>
     <file compressed="true" preprocess="xml-stripblanks">ui/preferences.ui</file>
+    <file compressed="true" preprocess="xml-stripblanks">ui/home.ui</file>
+    <file compressed="true" preprocess="xml-stripblanks">ui/host-card.ui</file>
     <file compressed="true">style.css</file>
   </gresource>
 </gresources>

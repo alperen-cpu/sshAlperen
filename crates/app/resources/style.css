@@ -1,6 +1,28 @@
 /* Uygulama genelindeki görsel ayarlar. Renk/boşluk gibi tasarım kararları
-   koda değil buraya yazılır. libadwaita bu dosyayı otomatik yükler. */
+   koda değil buraya yazılır. libadwaita bu dosyayı otomatik yükler.
+   Görsel kimlik (renk paleti, özel tasarım) Faz 3 sonrasına planlı: ROADMAP.md */
 
 vte-terminal {
   padding: 4px 8px;
+}
+
+/* --- Host ızgarası --- */
+
+gridview.host-grid {
+  padding: 6px 12px 12px;
+  background: none;
+}
+
+gridview.host-grid > child {
+  padding: 6px;
+  border-radius: 12px;
+}
+
+.host-card {
+  padding: 12px 14px;
+  min-width: 200px;
+}
+
+.host-card-icon {
+  color: var(--accent-color);
 }

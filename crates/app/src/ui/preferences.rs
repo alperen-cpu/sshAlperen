@@ -10,7 +10,7 @@ use adw::subclass::prelude::*;
 use domain::settings::{ColorScheme, TerminalSettings};
 use gtk::{glib, pango};
 
-use crate::settings_service::SettingsService;
+use crate::model::SettingsService;
 
 /// Renk şeması satırındaki seçeneklerin sırası (`preferences.ui` ile aynı).
 const COLOR_SCHEMES: [ColorScheme; 3] =

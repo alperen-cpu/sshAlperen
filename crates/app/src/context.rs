@@ -8,11 +8,12 @@ use domain::session::choose_shell;
 use domain::{Programs, Settings};
 use store::SettingsStore;
 
-use crate::settings_service::SettingsService;
+use crate::model::{HostsService, SettingsService};
 
 #[derive(Debug)]
 pub struct AppContext {
     pub settings: SettingsService,
+    pub hosts: HostsService,
     pub programs: Programs,
     /// Açılışta kullanıcıya gösterilecek uyarılar (ör. bozuk ayar dosyası).
     pub startup_warnings: Vec<String>,
@@ -55,6 +56,7 @@ impl AppContext {
         tracing::debug!(ssh, shell, "programlar seçildi");
         Self {
             settings,
+            hosts: HostsService::default(),
             programs: Programs { ssh, shell },
             startup_warnings: warnings,
         }

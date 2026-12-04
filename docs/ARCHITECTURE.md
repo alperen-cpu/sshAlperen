@@ -49,29 +49,49 @@ ya da dosya sistemine bağlı değildir. Hiçbir crate `app`e bağlı değildir.
 
 ```
 src/
-  main.rs            giriş, günlük, resource kaydı
-  application.rs     adw::Application, kısayolların kaydı
-  actions.rs         TÜM eylem adları ve kısayollar (tek kayıt)
-  context.rs         açılışta bir kez hazırlanan bağlam
-  settings_service.rs ayarların tek sahibi: get/update, `changed` sinyali, gecikmeli kayıt
-  ui/
-    window.rs        ana pencere davranışı
-    preferences.rs   tercihler penceresi
-    terminal_page.rs sekme içeriği: VTE + oturum durumu
-    host_object.rs   HostEntry'yi liste modelinde taşıyan GObject
-    palette.rs       terminal renkleri
+  main.rs              giriş, günlük, resource kaydı, uygulama kimliği
+  application.rs       adw::Application, kısayolların kaydı
+  actions.rs           TÜM eylem adları ve kısayollar (tek kayıt)
+  context.rs           açılışta bir kez hazırlanan bağlam
+  model/               birden fazla ekranın paylaştığı durum (widget yok)
+    settings_service.rs  ayarların tek sahibi: get/update, `changed`, gecikmeli kayıt
+    hosts_service.rs     host listesinin tek sahibi: ListStore + reload
+    host_object.rs       HostEntry'yi liste modelinde taşıyan GObject
+    session_request.rs   SessionSpec'i sinyallerle taşıyan sarmalayıcı
+  ui/                  widget'lar; her biri GObject alt sınıfı
+    window.rs            sekmeler, oturumlar, eylemler, bildirimler
+    home.rs              sabit "Hostlar" sekmesi: bölümler, arama, host ızgarası
+    host_card.rs         ızgaradaki host kartı
+    terminal_page.rs     oturum sekmesi: VTE + oturum durumu
+    preferences.rs       tercihler penceresi
+    palette.rs           terminal renkleri
 resources/
-  ui/window.ui       pencere DÜZENİ (GtkBuilder şablonu)
-  ui/preferences.ui  tercihler penceresi düzeni
-  style.css          görsel ayarlar (libadwaita otomatik yükler)
+  ui/<ad>.ui           her widget'ın DÜZENİ (GtkBuilder şablonu)
+  style.css            görsel ayarlar (libadwaita otomatik yükler)
 ```
 
-- Her bileşen bir GObject alt sınıfıdır ve kendi dosyasındadır. Düzen `.ui`
-  şablonunda, davranış `.rs` dosyasındadır.
-- Listeler `gio::ListStore` + `gtk::FilterListModel` ile çalışır; sıralama ve
-  gruplama ileride modele eklenir, widget kodu değişmez.
+### Ekran düzeni
+
+```
+┌ başlık çubuğu ──────────────────────────────── [+] [☰] ┐
+│ [🖥 Hostlar] [web-1 ×] [db ×]           ← AdwTabView   │
+├──────────┬─────────────────────────────────────────────┤
+│ Bölümler │ 🔍 arama                                    │ ← HomePage
+│ ▸ Hostlar│ [kart] [kart] [kart]                        │   (sabit sekme)
+└──────────┴─────────────────────────────────────────────┘
+```
+
+- İlk sekme sabittir (pinned) ve kapatılamaz; oturumlar yanında açılır.
+- **Yeni bölüm** (port yönlendirme, snippet'ler…): `home.ui`de
+  `section_list`e satır, `content_stack`e sayfa; sayfa kendi `ui/<ad>.rs`
+  dosyasında. Boş yer tutucu bölüm eklenmez; bölüm, özelliğiyle birlikte gelir.
+- Bağımlılık yönü: `ui` → `model` → (`domain`, `store`, `ssh-config`).
+  `model` widget bilmez.
+- Listeler `gio::ListStore` + `gtk::FilterListModel` ile çalışır; ızgara
+  kartları yeniden kullanır (binlerce host için uygun).
 - Bileşenler arası iletişim GObject sinyalleriyle yapılır
-  (ör. `TerminalPage::connect_state_changed`).
+  (ör. `HomePage::connect_session_requested`, `TerminalPage::connect_state_changed`).
+  Bir sayfa oturum açmaz; isteği pencereye bildirir.
 - Ayarlar yalnızca `SettingsService` üzerinden okunur/değiştirilir. Ayar
   değiştiren bileşen (ör. tercihler) yalnızca `update()` çağırır; etkisini
   uygulamak, `changed` sinyalini dinleyen bileşenlerin işidir. Açılışta ayar
@@ -85,6 +105,8 @@ resources/
 | Yeni bir süreç/komut biçimi | `SessionSpec` varyantı ve `command()`; argv testi zorunlu |
 | Kalıcı veri (favoriler, gruplar, snippet'ler) | Model: `domain`. Kalıcılık: `store` (yeni dosya ya da `Settings`e alan). `schema_version` kurallarına uy |
 | Yeni ekran/bileşen | `app/src/ui/<ad>.rs` ve `resources/ui/<ad>.ui` |
+| Birden fazla ekranın paylaştığı durum | `app/src/model/` içinde servis/GObject |
+| Yeni ana bölüm | Yukarıdaki "Ekran düzeni" notu |
 | Yeni kısayol/eylem | `actions.rs` ve `Window::setup_actions` |
 | Renk, boşluk, yazı tipi | `resources/style.css` |
 | Mimari bir karar | `docs/adr/` altına yeni ADR |

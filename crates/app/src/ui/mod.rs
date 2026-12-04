@@ -1,6 +1,8 @@
-//! Arayüz bileşenleri. Her bileşen kendi dosyasında, GObject alt sınıfı olarak.
+//! Arayüz bileşenleri. Her bileşen kendi dosyasında, GObject alt sınıfı olarak;
+//! düzeni `resources/ui/<ad>.ui` şablonunda.
 
-mod host_object;
+mod home;
+mod host_card;
 mod palette;
 mod preferences;
 mod terminal_page;

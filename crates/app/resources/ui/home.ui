@@ -1,0 +1,124 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Sabit "Hostlar" sekmesinin içeriği: solda bölümler, sağda seçili bölüm.
+     Şimdilik tek bölüm var (Hostlar). Yeni bölüm (port yönlendirme, snippet'ler)
+     eklenirken: section_list'e satır, content_stack'e sayfa.
+     Davranış: src/ui/home.rs -->
+<interface>
+  <requires lib="gtk" version="4.0"/>
+  <requires lib="Adw" version="1.0"/>
+  <template class="SshAlperenHomePage" parent="AdwBin">
+    <property name="child">
+      <object class="AdwOverlaySplitView" id="split_view">
+        <property name="min-sidebar-width">180</property>
+        <property name="max-sidebar-width">240</property>
+
+        <property name="sidebar">
+          <object class="GtkScrolledWindow">
+            <property name="hscrollbar-policy">never</property>
+            <property name="child">
+              <object class="GtkListBox" id="section_list">
+                <style>
+                  <class name="navigation-sidebar"/>
+                </style>
+                <child>
+                  <object class="GtkListBoxRow">
+                    <property name="child">
+                      <object class="GtkBox">
+                        <property name="spacing">12</property>
+                        <child>
+                          <object class="GtkImage">
+                            <property name="icon-name">network-server-symbolic</property>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkLabel">
+                            <property name="label">Hostlar</property>
+                            <property name="xalign">0</property>
+                          </object>
+                        </child>
+                      </object>
+                    </property>
+                  </object>
+                </child>
+              </object>
+            </property>
+          </object>
+        </property>
+
+        <property name="content">
+          <object class="AdwToolbarView">
+            <child type="top">
+              <object class="GtkBox">
+                <property name="spacing">6</property>
+                <property name="margin-top">12</property>
+                <property name="margin-bottom">6</property>
+                <property name="margin-start">12</property>
+                <property name="margin-end">12</property>
+                <child>
+                  <object class="GtkToggleButton">
+                    <property name="icon-name">sidebar-show-symbolic</property>
+                    <property name="tooltip-text">Bölümleri göster/gizle</property>
+                    <property name="active" bind-source="split_view" bind-property="show-sidebar" bind-flags="sync-create|bidirectional"/>
+                    <style>
+                      <class name="flat"/>
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkSearchEntry" id="search_entry">
+                    <property name="placeholder-text">Host ara ya da user@host yaz (Ctrl+Shift+K)</property>
+                    <property name="hexpand">true</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton">
+                    <property name="icon-name">view-refresh-symbolic</property>
+                    <property name="tooltip-text">~/.ssh/config'i yeniden oku</property>
+                    <property name="action-name">win.reload-hosts</property>
+                    <style>
+                      <class name="flat"/>
+                    </style>
+                  </object>
+                </child>
+              </object>
+            </child>
+            <property name="content">
+              <object class="GtkStack" id="content_stack">
+                <child>
+                  <object class="GtkStackPage">
+                    <property name="name">hosts</property>
+                    <property name="child">
+                      <object class="GtkScrolledWindow">
+                        <property name="hscrollbar-policy">never</property>
+                        <property name="vexpand">true</property>
+                        <property name="child">
+                          <object class="GtkGridView" id="host_grid">
+                            <property name="single-click-activate">true</property>
+                            <property name="max-columns">6</property>
+                            <style>
+                              <class name="host-grid"/>
+                            </style>
+                          </object>
+                        </property>
+                      </object>
+                    </property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkStackPage">
+                    <property name="name">empty</property>
+                    <property name="child">
+                      <object class="AdwStatusPage" id="empty_page">
+                        <property name="icon-name">network-server-symbolic</property>
+                      </object>
+                    </property>
+                  </object>
+                </child>
+              </object>
+            </property>
+          </object>
+        </property>
+      </object>
+    </property>
+  </template>
+</interface>
