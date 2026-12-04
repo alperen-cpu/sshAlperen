@@ -108,7 +108,7 @@
                 </child>
                 <child>
                   <object class="AdwEntryRow" id="jump_row">
-                    <property name="title">Atlama sunucusu (isteğe bağlı, ör. user@bastion:2222)</property>
+                    <property name="title">Ara sunucu / ProxyJump (gerekmiyorsa boş bırak)</property>
                   </object>
                 </child>
               </object>

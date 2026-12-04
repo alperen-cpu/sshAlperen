@@ -179,6 +179,20 @@ impl VaultData {
         }
     }
 
+    /// Şifreli anahtarın parolasını kaydeder (`None`: her bağlantıda sorulur).
+    pub fn set_key_passphrase(&mut self, id: &KeyId, passphrase: Option<Secret>) {
+        if let Some(k) = self.keys.iter_mut().find(|k| &k.id == id) {
+            k.passphrase = passphrase.filter(|p| !p.is_empty());
+        }
+    }
+
+    /// Genel anahtarı günceller (parolalı anahtarda parola girilince öğrenilir).
+    pub fn set_key_public(&mut self, id: &KeyId, public_key: String) {
+        if let Some(k) = self.keys.iter_mut().find(|k| &k.id == id) {
+            k.public_key = public_key;
+        }
+    }
+
     /// Anahtarı siler; onu kullanan hostlardan da kaldırır.
     pub fn remove_key(&mut self, id: &KeyId) {
         self.keys.retain(|k| &k.id != id);
@@ -268,6 +282,22 @@ mod tests {
             Secret::new("-----BEGIN OPENSSH PRIVATE KEY-----"),
             None,
         )
+    }
+
+    #[test]
+    fn key_passphrase_set_and_cleared() {
+        let mut v = VaultData::default();
+        v.add_key(key("a", "a"));
+        let id = KeyId::new("a").unwrap();
+        v.set_key_passphrase(&id, Some(Secret::new("pw")));
+        assert_eq!(
+            v.key(&id).unwrap().passphrase.as_ref().unwrap().expose(),
+            "pw"
+        );
+        v.set_key_passphrase(&id, Some(Secret::new("")));
+        assert!(v.key(&id).unwrap().passphrase.is_none());
+        v.set_key_public(&id, "ssh-ed25519 BBBB".into());
+        assert_eq!(v.key(&id).unwrap().public_key, "ssh-ed25519 BBBB");
     }
 
     #[test]

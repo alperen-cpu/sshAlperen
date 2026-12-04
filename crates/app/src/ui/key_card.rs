@@ -14,6 +14,7 @@ use super::host_card::{action_item, attach_context_menu};
 pub mod actions {
     pub const COPY_PUBLIC: &str = "keychain.copy-public";
     pub const RENAME: &str = "keychain.rename";
+    pub const PASSPHRASE: &str = "keychain.passphrase";
     pub const DELETE: &str = "keychain.delete";
 }
 
@@ -127,6 +128,11 @@ impl KeyCard {
             &target,
         ));
         main.append_item(&action_item("Yeniden adlandır…", actions::RENAME, &target));
+        main.append_item(&action_item(
+            "Anahtar parolası…",
+            actions::PASSPHRASE,
+            &target,
+        ));
         menu.append_section(None, &main);
         let danger = gio::Menu::new();
         danger.append_item(&action_item("Sil…", actions::DELETE, &target));

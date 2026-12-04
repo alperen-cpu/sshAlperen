@@ -125,6 +125,15 @@ fn install_actions(klass: &mut <imp::KeychainPage as ObjectSubclass>::Class) {
         },
     );
     klass.install_action(
+        super::key_card::actions::PASSPHRASE,
+        Some(glib::VariantTy::STRING),
+        |page, _, v| {
+            if let Some(id) = key_param(v) {
+                page.ask_passphrase(id);
+            }
+        },
+    );
+    klass.install_action(
         super::key_card::actions::DELETE,
         Some(glib::VariantTy::STRING),
         |page, _, v| {
@@ -465,6 +474,85 @@ impl KeychainPage {
                 }
             },
         );
+    }
+
+    /// Şifreli anahtarın parolasını kaydeder ya da siler. Girilen parola
+    /// `ssh-keygen` ile doğrulanır; parolasız anahtarda kaydedilmez.
+    fn ask_passphrase(&self, id: KeyId) {
+        let Some(key) = self.vault().data().and_then(|d| d.key(&id).cloned()) else {
+            return;
+        };
+        let entry = adw::PasswordEntryRow::builder()
+            .title("Anahtar parolası")
+            .activates_default(true)
+            .build();
+        let list = gtk::ListBox::builder()
+            .selection_mode(gtk::SelectionMode::None)
+            .css_classes(["boxed-list"])
+            .build();
+        list.append(&entry);
+        let saved = key.passphrase.is_some();
+        let dialog = adw::AlertDialog::builder()
+            .heading("Anahtar parolası")
+            .body(if saved {
+                "Bu anahtarın parolası kasada kayıtlı ve bağlanırken otomatik verilir. \
+                 Değiştirmek için yenisini gir ya da kaydı kaldır."
+            } else {
+                "Anahtar oluşturulurken (ssh-keygen) belirlenen parolayı gir. Kasaya \
+                 kaydedilir ve bağlanırken otomatik verilir; boş kalırsa her \
+                 bağlantıda terminalde sorulur."
+            })
+            .extra_child(&list)
+            .default_response("ok")
+            .close_response("cancel")
+            .build();
+        dialog.add_response("cancel", "Vazgeç");
+        if saved {
+            dialog.add_response("clear", "Kaydı kaldır");
+            dialog.set_response_appearance("clear", adw::ResponseAppearance::Destructive);
+        }
+        dialog.add_response("ok", "Kaydet");
+        dialog.set_response_appearance("ok", adw::ResponseAppearance::Suggested);
+        dialog.set_response_enabled("ok", false);
+        entry.connect_changed(glib::clone!(
+            #[weak]
+            dialog,
+            move |row| dialog.set_response_enabled("ok", !row.text().is_empty())
+        ));
+        let page = self.clone();
+        let focus = entry.clone();
+        dialog.connect_response(None, move |_, response| match response {
+            "ok" => {
+                let pass = Secret::new(entry.text().as_str());
+                entry.set_text("");
+                let (page, id, private) = (page.clone(), id.clone(), key.private_key.clone());
+                glib::spawn_future_local(async move {
+                    match page.tools().inspect(&private, Some(&pass)).await {
+                        Ok(info) if !info.encrypted => {
+                            page.toast("Bu anahtarın parolası yok; kaydedilmedi");
+                        }
+                        Ok(info) => {
+                            let public = info.public_key;
+                            page.update(|v| {
+                                v.set_key_passphrase(&id, Some(pass));
+                                if let Some(public) = public {
+                                    v.set_key_public(&id, public);
+                                }
+                            });
+                            page.toast("Anahtar parolası kaydedildi");
+                        }
+                        Err(e) => page.toast(&e),
+                    }
+                });
+            }
+            "clear" => {
+                page.update(|v| v.set_key_passphrase(&id, None));
+                page.toast("Anahtar parolası kasadan kaldırıldı");
+            }
+            _ => entry.set_text(""),
+        });
+        dialog.present(Some(self));
+        focus.grab_focus();
     }
 
     fn ask_delete(&self, id: KeyId) {
