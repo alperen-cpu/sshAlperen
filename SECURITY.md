@@ -19,7 +19,7 @@ erişim, kullanıcının config dosyaları.
 | Yarım yazılmış/bozuk ayar dosyası | Atomik yazma (geçici dosya + `fsync` + `rename`); hatalı dosya üzerine yazılmaz |
 | Kötü niyetli/bozuk config ile kaynak tüketme | Okuma boyut sınırı, `Include` derinlik sınırı |
 | Uzak sunucudan gelen kötü niyetli terminal kaçış dizileri | Terminal motoru VTE (GNOME Terminal ile aynı, sürekli bakımı yapılan kod) |
-| Tedarik zinciri | Sabitlenmiş `Cargo.lock`, `cargo-deny` (açıklar, lisanslar, yalnızca crates.io), Dependabot |
+| Tedarik zinciri | Sabitlenmiş `Cargo.lock`, `cargo-deny` (açıklar, lisanslar, yalnızca crates.io), `cargo-audit`; ikisi de `make check` içinde |
 | Bellek güvenliği | Rust; çekirdek crate'lerde `#![forbid(unsafe_code)]` |
 
 **Kapsam dışı:** kullanıcı hesabının ya da root'un ele geçirilmesi, OpenSSH'ın

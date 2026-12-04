@@ -13,4 +13,5 @@ bağlayıcıdır. Özetle:
 - Kod yorumları ve kullanıcıya görünen metinler Türkçe.
 - Mimari karar → `docs/adr/` altına ADR; yapılan/ertelenen işler → `ROADMAP.md`.
 
-Bitirmeden önce: `cargo fmt --all && cargo clippy --workspace --all-targets -- -D warnings && cargo test --workspace`.
+Geliştirme akışı: `docs/DEVELOPMENT.md`. CI yok; kalite kapısı yerel `make check`.
+Bir işi bitirmeden önce `make fmt && make check` geçmeli. Commit'ler yedek amaçlıdır.

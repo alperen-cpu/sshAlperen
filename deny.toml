@@ -1,4 +1,4 @@
-# Tedarik zinciri politikası: `cargo deny check` (CI'da her push'ta çalışır).
+# Tedarik zinciri politikası: `make deny` (ve `make check`) ile çalışır.
 
 [graph]
 targets = ["x86_64-unknown-linux-gnu", "aarch64-unknown-linux-gnu"]

@@ -1,0 +1,23 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "sshAlperen (hata ayıklama)",
+      "type": "lldb",
+      "request": "launch",
+      "cargo": {
+        "args": ["build", "-p", "sshalperen"],
+        "filter": { "name": "sshalperen", "kind": "bin" }
+      },
+      "env": { "SSHALPEREN_LOG": "debug" }
+    },
+    {
+      "name": "Testler (seçili crate)",
+      "type": "lldb",
+      "request": "launch",
+      "cargo": {
+        "args": ["test", "--no-run", "--workspace"]
+      }
+    }
+  ]
+}

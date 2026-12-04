@@ -14,8 +14,22 @@ use std::io::IsTerminal;
 use gtk::{gio, glib};
 use tracing_subscriber::EnvFilter;
 
-/// Uygulama kimliği. Resource öneki ve ayar yolları bundan türer.
-pub const APP_ID: &str = "io.github.alperen_cpu.SshAlperen";
+/// Debug derlemesi mi? Geliştirme sürümü, günlük kullanılan sürümle yan yana
+/// çalışabilsin diye ayrı bir uygulama kimliği ve görünüm alır.
+pub const DEVEL: bool = cfg!(debug_assertions);
+
+/// Uygulama kimliği. Uygulama tek örnek çalıştığı için geliştirme sürümünün
+/// kimliği farklıdır; aksi halde `make run` yeni sürümü açmak yerine açık olan
+/// günlük sürümü öne getirirdi.
+pub const APP_ID: &str = if DEVEL {
+    "io.github.alperen_cpu.SshAlperen.Devel"
+} else {
+    "io.github.alperen_cpu.SshAlperen"
+};
+
+/// GResource öneki (`resources/resources.gresource.xml` ile aynı). Kimlikten
+/// bağımsız sabittir; libadwaita `style.css`i buradan yükler.
+pub const RESOURCE_BASE: &str = "/io/github/alperen_cpu/SshAlperen";
 
 fn main() -> glib::ExitCode {
     init_logging();

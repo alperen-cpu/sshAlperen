@@ -8,10 +8,13 @@ use gtk::glib;
 
 use crate::context::AppContext;
 use crate::ui::Window;
-use crate::{APP_ID, actions};
+use crate::{APP_ID, DEVEL, RESOURCE_BASE, actions};
 
 pub fn run() -> glib::ExitCode {
-    let app = adw::Application::builder().application_id(APP_ID).build();
+    let app = adw::Application::builder()
+        .application_id(APP_ID)
+        .resource_base_path(RESOURCE_BASE)
+        .build();
 
     for shortcut in actions::SHORTCUTS {
         app.set_accels_for_action(&actions::detailed(shortcut.action), shortcut.accels);
@@ -25,7 +28,13 @@ pub fn run() -> glib::ExitCode {
         }
         let ctx = Rc::new(AppContext::load());
         apply_color_scheme(ctx.settings.appearance.color_scheme);
-        Window::new(app, ctx).present();
+        let window = Window::new(app, ctx);
+        if DEVEL {
+            // libadwaita'nın çizgili başlık çubuğu: geliştirme sürümü olduğu belli olsun.
+            window.add_css_class("devel");
+            window.set_title(Some("sshAlperen (geliştirme)"));
+        }
+        window.present();
     });
 
     app.run()

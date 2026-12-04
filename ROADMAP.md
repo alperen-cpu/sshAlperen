@@ -11,7 +11,8 @@ iş "ileride" diye koda yarım bırakılmaz; buraya yazılır.
 - [x] Güvenli dosya katmanı (0700/0600, atomik yazma, sahiplik denetimi)
 - [x] Sürümlü ayar dosyası (`settings.toml`)
 - [x] GTK şablonları, CSS, eylem kaydı, liste modeli
-- [x] Lint kuralları, CI, cargo-deny, Dependabot
+- [x] Lint kuralları, cargo-audit, cargo-deny
+- [x] Yerel geliştirme altyapısı: `make`, bacon, VS Code ayarları, ayrı geliştirme sürümü
 - [x] Mimari, güvenlik, ADR belgeleri
 
 ## Faz 2: Günlük kullanım

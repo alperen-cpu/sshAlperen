@@ -45,12 +45,13 @@ scrollback_lines = 10000
 ## Geliştirme
 
 ```bash
-cargo test --workspace
-cargo clippy --workspace --all-targets -- -D warnings
-SSHALPEREN_LOG=debug cargo run
+make tools   # bir kez: bacon, cargo-audit, cargo-deny
+make         # tüm komutlar
+make run     # geliştirme sürümünü çalıştır
+make check   # iş bitince: biçim + lint + test + güvenlik denetimi
 ```
 
-Kod yazmadan önce oku: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md),
+Ayrıntılar: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md). Kod yazmadan önce oku: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md),
 [SECURITY.md](SECURITY.md), [ROADMAP.md](ROADMAP.md), [docs/adr/](docs/adr/).
 
 ## Lisans

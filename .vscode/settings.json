@@ -1,0 +1,19 @@
+{
+  // Kaydedince clippy: hatalar editörde görünsün.
+  "rust-analyzer.check.command": "clippy",
+  "rust-analyzer.cargo.allTargets": true,
+  "[rust]": {
+    "editor.defaultFormatter": "rust-lang.rust-analyzer",
+    "editor.formatOnSave": true
+  },
+  "files.associations": {
+    "*.ui": "xml"
+  },
+  "files.watcherExclude": {
+    "**/target/**": true
+  },
+  "search.exclude": {
+    "**/target": true,
+    "Cargo.lock": true
+  }
+}

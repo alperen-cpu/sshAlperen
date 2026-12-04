@@ -1,0 +1,70 @@
+# Geliştirme
+
+Uzak CI yok: kontroller yerelde, `make` ile çalışır. Commit'ler yedek
+amaçlıdır; yarım iş de commit'lenebilir. Bir iş ancak `make check` geçince
+"bitti" sayılır ve `ROADMAP.md`de işaretlenir.
+
+## İlk kurulum
+
+```bash
+sudo apt install libgtk-4-dev libadwaita-1-dev libvte-2.91-gtk4-dev build-essential pkg-config
+make tools        # bacon, cargo-audit, cargo-deny (~/.cargo/bin)
+```
+
+VS Code repo'yu açınca önerilen eklentileri sorar (`.vscode/extensions.json`):
+rust-analyzer, Even Better TOML, CodeLLDB, XML. Kaydederken biçimlendirme ve
+clippy kendiliğinden çalışır.
+
+## Günlük döngü
+
+| Ne | Komut |
+|---|---|
+| Kaydettikçe arka planda kontrol | `make watch` (bacon: `c` clippy, `t` test, `r` çalıştır) |
+| Uygulamayı çalıştır | `make run` (ya da VS Code'da Ctrl+Shift+B) |
+| Hata ayıklayıcıyla | VS Code → Run and Debug → "sshAlperen (hata ayıklama)" |
+| Testler | `make test` |
+| İş bitince | `make fmt && make check` |
+
+## Geliştirme sürümü ile günlük sürüm
+
+Uygulama tek örnek çalışır. Debug derlemesi (`make run`) ayrı bir kimlikle
+(`io.github.alperen_cpu.SshAlperen.Devel`) açılır. Böylece günlük
+kullandığın sürüm açıkken de yeni sürümü deneyebilirsin. Geliştirme sürümünün
+başlık çubuğu çizgilidir ve başlığında "(geliştirme)" yazar.
+
+İkisi aynı ayar dosyasını kullanır. Ayarlarla ilgili bir şey denerken
+gerçek dosyana dokunmamak için `make run-clean` kullan: ayarlar
+`target/dev-config/` altında tutulur.
+
+## Arayüz üzerinde çalışma
+
+- Düzen: `crates/app/resources/ui/*.ui`, görünüm: `crates/app/resources/style.css`.
+- `make inspect` GTK Inspector'ı açar: widget ağacını gezebilir, CSS'i canlı
+  deneyebilirsin. Beğendiğin CSS'i `style.css`e taşı.
+- `.ui` ve `.css` dosyaları derlemeye gömülür; değiştirdikten sonra yeniden
+  çalıştırmak yeterli (`build.rs` değişikliği algılar).
+
+## Günlükler
+
+`SSHALPEREN_LOG` düzeyi seçer (`make run` varsayılanı `debug`):
+
+```bash
+make run LOG=trace
+make run LOG=sshalperen=debug,warn
+```
+
+## Kalite kapısı: `make check`
+
+1. `cargo fmt --check`
+2. `cargo clippy -D warnings` (workspace lint kuralları `Cargo.toml`de)
+3. `cargo test`
+4. `cargo audit`: bağımlılıklarda bilinen açık
+5. `cargo deny check`: lisans, kaynak ve açık politikası (`deny.toml`)
+
+Bağımlılık eklerken ya da güncellerken `make audit deny` ayrıca çalıştırılmalı.
+
+## Git
+
+- Depo SHA-256 nesne biçimini kullanıyor. GitHub bunu saklıyor ve
+  gösteriyor, ama GitHub Actions gibi bazı araçlar desteklemiyor.
+- `target/` dışında her şey izlenir; `.vscode/` ortak proje ayarıdır.

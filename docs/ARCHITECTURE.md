@@ -104,4 +104,5 @@ resources/
   (doğrulama, argv, izinler) bir testle korunur.
 - `app`: mantık içermediği için birim testi yoktur; davranış elle ve ileride
   arayüz testleriyle doğrulanır. Mantık gerekiyorsa `domain`e taşınır.
-- CI: `cargo fmt --check`, `cargo clippy -D warnings`, `cargo test`, `cargo deny`.
+- Kalite kapısı yereldir: `make check` (biçim, `clippy -D warnings`, testler,
+  `cargo audit`, `cargo deny`). Bkz. [DEVELOPMENT.md](DEVELOPMENT.md).

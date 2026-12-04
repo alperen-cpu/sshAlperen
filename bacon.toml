@@ -1,0 +1,25 @@
+# `make watch` (ya da `bacon`): dosya kaydedildikçe seçili iş yeniden çalışır.
+# Tuşlar: c = clippy, t = test, r = uygulamayı çalıştır, q = çık.
+
+default_job = "clippy"
+
+[jobs.clippy]
+command = ["cargo", "clippy", "--workspace", "--all-targets", "--color", "always", "--", "-D", "warnings"]
+need_stdout = false
+
+[jobs.test]
+command = ["cargo", "test", "--workspace", "--color", "always"]
+need_stdout = true
+
+[jobs.run]
+command = ["cargo", "run", "-p", "sshalperen", "--color", "always"]
+env.SSHALPEREN_LOG = "debug"
+need_stdout = true
+allow_warnings = true
+background = false
+on_change_strategy = "kill_then_restart"
+
+[keybindings]
+c = "job:clippy"
+t = "job:test"
+r = "job:run"
