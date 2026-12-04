@@ -23,7 +23,8 @@ use crate::model::LibraryService;
 /// Neyin düzenlendiği.
 #[derive(Debug, Clone)]
 pub enum EditTarget {
-    New,
+    /// Yeni host; grubun içinden açıldıysa o grup önceden seçilir.
+    New(Option<GroupName>),
     Saved(SavedId),
     Config(HostEntry),
 }
@@ -31,7 +32,7 @@ pub enum EditTarget {
 impl EditTarget {
     fn key(&self) -> Option<HostKey> {
         match self {
-            EditTarget::New => None,
+            EditTarget::New(_) => None,
             EditTarget::Saved(id) => Some(HostKey::Saved(*id)),
             EditTarget::Config(entry) => Some(HostKey::Config(entry.alias.clone())),
         }
@@ -134,10 +135,13 @@ impl HostEditor {
     fn fill(&self, target: &EditTarget) {
         let imp = self.imp();
         let lib = self.library().get();
-        let meta = target.key().map(|k| lib.meta(&k)).unwrap_or_default();
+        let meta = match target {
+            EditTarget::New(group) => HostMeta::new(false, group.clone(), Vec::new()),
+            other => other.key().map(|k| lib.meta(&k)).unwrap_or_default(),
+        };
 
         match target {
-            EditTarget::New => {
+            EditTarget::New(_) => {
                 self.set_title("Yeni host");
             }
             EditTarget::Saved(id) => {
@@ -347,7 +351,7 @@ impl HostEditor {
         let target = self.target().clone();
         self.library()
             .update(move |lib| match (target, valid.connection) {
-                (EditTarget::New, Some(conn)) => {
+                (EditTarget::New(_), Some(conn)) => {
                     lib.add_saved(conn, valid.meta);
                 }
                 (EditTarget::Saved(id), Some(conn)) => {
@@ -358,7 +362,7 @@ impl HostEditor {
                     lib.set_meta(&HostKey::Config(entry.alias), valid.meta);
                 }
                 // read_form kayıtlı/yeni hostlar için bağlantıyı her zaman döner.
-                (EditTarget::New | EditTarget::Saved(_), None) => {}
+                (EditTarget::New(_) | EditTarget::Saved(_), None) => {}
             });
         self.close();
     }

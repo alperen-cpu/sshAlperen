@@ -16,11 +16,11 @@ pub mod session;
 pub mod settings;
 pub mod validate;
 
-pub use browse::{HostFilter, Shelf, arrange};
+pub use browse::{GroupSummary, HostFilter, Listing, arrange};
 pub use host::HostEntry;
 pub use library::{
     Connection, DraftField, GroupName, HostDraft, HostItem, HostKey, HostLabel, HostLibrary,
-    HostMeta, SavedHost, SavedId, Section, TagName, format_tags, parse_tags,
+    HostMeta, SavedHost, SavedId, TagName, format_tags, parse_tags,
 };
 pub use session::{
     CommandLine, Destination, ExitStatus, InvalidTransition, Programs, SessionEvent, SessionSpec,

@@ -6,6 +6,7 @@
     <file compressed="true" preprocess="xml-stripblanks">ui/preferences.ui</file>
     <file compressed="true" preprocess="xml-stripblanks">ui/home.ui</file>
     <file compressed="true" preprocess="xml-stripblanks">ui/host-card.ui</file>
+    <file compressed="true" preprocess="xml-stripblanks">ui/group-card.ui</file>
     <file compressed="true" preprocess="xml-stripblanks">ui/host-editor.ui</file>
     <file compressed="true">style.css</file>
   </gresource>

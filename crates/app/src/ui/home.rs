@@ -2,29 +2,29 @@
 //!
 //! - Gösterilen hostlar: `~/.ssh/config` hostları (`HostsService`) ve
 //!   uygulamada kayıtlı hostlar (`LibraryService`); birleştirme
-//!   `HostLibrary::items`, süzme/raflara ayırma `domain::arrange` işidir.
-//! - Solda görünümler: tüm hostlar, favoriler, gruplar, grupsuz, etiketler.
-//!   Grup ve etiket satırlarının menüsü yeniden adlandırma/silme sunar.
+//!   `HostLibrary::items`, neyin görüneceği `domain::arrange` işidir.
+//! - Solda görünümler: tüm hostlar, favoriler, etiketler. Gruplar Termius
+//!   gibi "Tüm hostlar" ekranında kutucuktur; tıklanınca gruba girilir.
 //! - Herhangi bir veri değişince kenar çubuğu ve ızgara baştan kurulur.
 //!   Yüzlerce host için yeterince hızlıdır; binlerce host gerekirse tek bir
 //!   `GtkGridView` + bölüm başlıklarına geçilmelidir.
 //! - Sayfa oturum açmaz; isteği `session-requested` sinyaliyle pencereye
 //!   bildirir. Kullanıcı mesajları `toast` sinyaliyle gider.
 
-use std::cell::{Cell, OnceCell, RefCell};
-use std::rc::Rc;
+use std::cell::{OnceCell, RefCell};
 use std::sync::OnceLock;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use domain::{
-    Destination, GroupName, HostEntry, HostFilter, HostItem, HostKey, SessionSpec, Shelf, TagName,
-    arrange,
+    Destination, GroupName, GroupSummary, HostEntry, HostFilter, HostItem, HostKey, SessionSpec,
+    TagName, arrange,
 };
 use gtk::glib;
 use gtk::glib::subclass::Signal;
 
 use super::dialogs;
+use super::group_card::{GroupCard, group_menu};
 use super::host_card::{HostCard, action_item, actions};
 use super::host_editor::{EditTarget, HostEditor};
 use crate::model::{HostObject, HostsService, LibraryService, SessionRequest};
@@ -41,6 +41,10 @@ mod imp {
         pub search_entry: TemplateChild<gtk::SearchEntry>,
         #[template_child]
         pub content_stack: TemplateChild<gtk::Stack>,
+        #[template_child]
+        pub back_button: TemplateChild<gtk::Button>,
+        #[template_child]
+        pub group_menu_button: TemplateChild<gtk::MenuButton>,
         #[template_child]
         pub title_label: TemplateChild<gtk::Label>,
         #[template_child]
@@ -60,8 +64,6 @@ mod imp {
         pub filter: RefCell<HostFilter>,
         /// Kenar çubuğu satırlarının görünümleri (satır sırasıyla; başlık satırı `None`).
         pub nav_filters: RefCell<Vec<Option<HostFilter>>>,
-        /// Kenar çubuğu kurulurken seçim değişikliği yok sayılır.
-        pub building_nav: Cell<bool>,
     }
 
     #[glib::object_subclass]
@@ -211,10 +213,15 @@ impl HomePage {
             page,
             move |_| page.refresh()
         ));
-        imp.nav_list.connect_row_selected(glib::clone!(
+        imp.nav_list.connect_row_activated(glib::clone!(
             #[weak]
             page,
-            move |_, row| page.on_nav_selected(row)
+            move |_, row| page.on_nav_activated(row)
+        ));
+        imp.back_button.connect_clicked(glib::clone!(
+            #[weak]
+            page,
+            move |_| page.show(HostFilter::All)
         ));
         page.setup_search();
         page.refresh();
@@ -282,11 +289,13 @@ impl HomePage {
         let items = self.library().get().items(&self.config_entries());
         self.imp().items.replace(items);
         self.rebuild_nav();
-        self.rebuild_shelves();
+        self.rebuild_content();
     }
 
     // --- Kenar çubuğu ---
 
+    /// Kenar çubuğu: tüm hostlar, favoriler, etiketler. Gruplar burada değil,
+    /// "Tüm hostlar" ekranında kutucuk olarak durur (Termius gibi).
     fn rebuild_nav(&self) {
         let imp = self.imp();
         let library = self.library().get();
@@ -295,40 +304,12 @@ impl HomePage {
         let count = |f: &HostFilter| f.count(&items);
 
         for (icon, filter) in [
-            ("view-grid-symbolic", HostFilter::All),
+            ("network-server-symbolic", HostFilter::All),
             ("starred-symbolic", HostFilter::Favorites),
         ] {
             let row = nav_row(Icon::Name(icon), &filter.title(), count(&filter), None);
             rows.push((row, Some(filter)));
         }
-
-        rows.push((nav_heading("GRUPLAR"), None));
-        for group in library.groups() {
-            let target = group.as_str().to_variant();
-            let menu = gtk::gio::Menu::new();
-            menu.append_item(&action_item(
-                "Yeniden adlandır…",
-                actions::RENAME_GROUP,
-                &target,
-            ));
-            menu.append_item(&action_item("Sil…", actions::DELETE_GROUP, &target));
-            let filter = HostFilter::Group(group.clone());
-            let row = nav_row(
-                Icon::Name("folder-symbolic"),
-                group.as_str(),
-                count(&filter),
-                Some(menu),
-            );
-            rows.push((row, Some(filter)));
-        }
-        let ungrouped = HostFilter::Ungrouped;
-        let row = nav_row(
-            Icon::Name("folder-open-symbolic"),
-            &ungrouped.title(),
-            count(&ungrouped),
-            None,
-        );
-        rows.push((row, Some(ungrouped)));
 
         let tags = library.tags();
         if !tags.is_empty() {
@@ -353,17 +334,25 @@ impl HomePage {
         }
         drop(items);
 
-        // Seçili görünüm artık yoksa (grup silindi vb.) tüm hostlara dön.
+        // Seçili görünüm artık yoksa (grup ya da etiket silindi) tüm hostlara dön.
         let current = imp.filter.borrow().clone();
-        let selected = rows
-            .iter()
-            .position(|(_, f)| f.as_ref() == Some(&current))
-            .unwrap_or(0);
-        if selected == 0 {
+        let exists = match &current {
+            HostFilter::Group(g) => library.groups().iter().any(|x| x.same_as(g)),
+            other => rows.iter().any(|(_, f)| f.as_ref() == Some(other)),
+        };
+        if !exists {
             imp.filter.replace(HostFilter::All);
         }
+        // Grubun içindeyken kenar çubuğunda "Tüm hostlar" seçili görünür.
+        let shown = match &*imp.filter.borrow() {
+            HostFilter::Group(_) => HostFilter::All,
+            other => other.clone(),
+        };
+        let selected = rows
+            .iter()
+            .position(|(_, f)| f.as_ref() == Some(&shown))
+            .unwrap_or(0);
 
-        imp.building_nav.set(true);
         imp.nav_list.remove_all();
         let mut filters = Vec::with_capacity(rows.len());
         for (i, (row, filter)) in rows.into_iter().enumerate() {
@@ -374,40 +363,53 @@ impl HomePage {
             filters.push(filter);
         }
         imp.nav_filters.replace(filters);
-        imp.building_nav.set(false);
     }
 
-    fn on_nav_selected(&self, row: Option<&gtk::ListBoxRow>) {
+    fn on_nav_activated(&self, row: &gtk::ListBoxRow) {
         let imp = self.imp();
-        if imp.building_nav.get() {
-            return;
-        }
-        let filter = row
-            .and_then(|r| usize::try_from(r.index()).ok())
+        let filter = usize::try_from(row.index())
+            .ok()
             .and_then(|i| imp.nav_filters.borrow().get(i).cloned().flatten());
         if let Some(filter) = filter {
-            imp.filter.replace(filter);
-            self.rebuild_shelves();
+            self.show(filter);
         }
     }
 
-    // --- Izgara ---
+    /// Bir görünüme geçer (kenar çubuğu, grup kutucuğu, geri düğmesi).
+    fn show(&self, filter: HostFilter) {
+        self.imp().filter.replace(filter);
+        self.rebuild_nav();
+        self.rebuild_content();
+    }
 
-    fn rebuild_shelves(&self) {
+    // --- İçerik: gruplar ve hostlar ---
+
+    fn rebuild_content(&self) {
         let imp = self.imp();
         let filter = imp.filter.borrow().clone();
         let query = imp.search_entry.text();
         let groups = self.library().get().groups();
         let items = imp.items.borrow().clone();
-        let shelves = arrange(&items, &filter, &query);
+        let listing = arrange(&items, &groups, &filter, &query);
 
+        // Başlık: grubun içindeyken geri düğmesi ve grup menüsü.
+        let in_group = match &filter {
+            HostFilter::Group(g) => Some(g.clone()),
+            _ => None,
+        };
+        imp.back_button.set_visible(in_group.is_some());
+        imp.group_menu_button.set_visible(in_group.is_some());
+        if let Some(g) = &in_group {
+            imp.group_menu_button
+                .set_menu_model(Some(&group_menu(g.as_str())));
+        }
         imp.title_label.set_label(&filter.title());
         let mut summary = format!("{} host", filter.count(&items));
         if filter == HostFilter::All {
             summary.push_str(&format!(
-                " · {} favori · {} grup",
-                HostFilter::Favorites.count(&items),
-                groups.len()
+                " · {} grup · {} favori",
+                groups.len(),
+                HostFilter::Favorites.count(&items)
             ));
         }
         imp.count_label.set_label(&summary);
@@ -415,28 +417,25 @@ impl HomePage {
         while let Some(child) = imp.shelves_box.first_child() {
             imp.shelves_box.remove(&child);
         }
-        let mut visible = Vec::new();
-        for shelf in shelves {
-            visible.extend(shelf.items.iter().cloned());
-            imp.shelves_box.append(&self.shelf_view(shelf, &groups));
+        let show_headings = !listing.groups.is_empty();
+        if !listing.groups.is_empty() {
+            imp.shelves_box
+                .append(&self.groups_view(listing.groups.clone()));
         }
-        let nothing_visible = visible.is_empty();
-        imp.visible.replace(visible);
+        if !listing.hosts.is_empty() {
+            let title = show_headings.then_some("Hostlar");
+            imp.shelves_box
+                .append(&self.hosts_view(title, listing.hosts.clone(), &groups));
+        }
+        imp.visible.replace(listing.hosts.clone());
 
-        if !nothing_visible {
+        if !listing.is_empty() {
             imp.content_stack.set_visible_child_name("hosts");
             return;
         }
         // AdwStatusPage açıklaması Pango işaretlemesi yorumlar: kullanıcı metni kaçırılır.
         let query = query.trim();
-        let (title, description) = if items.is_empty() {
-            (
-                "Host yok".to_string(),
-                "“Yeni host” ile ekle ya da ~/.ssh/config dosyana Host yaz. \
-                 Yukarıya user@host yazıp Enter'a basarak da bağlanabilirsin."
-                    .to_string(),
-            )
-        } else if !query.is_empty() {
+        let (title, description) = if !query.is_empty() {
             (
                 "Eşleşen host yok".to_string(),
                 format!(
@@ -444,11 +443,23 @@ impl HomePage {
                     glib::markup_escape_text(query)
                 ),
             )
+        } else if items.is_empty() && groups.is_empty() {
+            (
+                "Host yok".to_string(),
+                "“Yeni host” ile ekle ya da ~/.ssh/config dosyana Host yaz. \
+                 Yukarıya user@host yazıp Enter'a basarak da bağlanabilirsin."
+                    .to_string(),
+            )
+        } else if in_group.is_some() {
+            (
+                "Bu grup boş".to_string(),
+                "Yeni host eklerken bu grubu seç ya da bir hostun menüsünden “Gruba taşı”."
+                    .to_string(),
+            )
         } else {
             (
                 format!("{}: boş", filter.title()),
-                "Kart menüsündeki “Gruba taşı” ya da “Düzenle…” ile hostları buraya ekleyebilirsin."
-                    .to_string(),
+                "Hostun menüsündeki “Düzenle…” ile buraya ekleyebilirsin.".to_string(),
             )
         };
         imp.empty_page.set_title(&title);
@@ -456,19 +467,23 @@ impl HomePage {
         imp.content_stack.set_visible_child_name("empty");
     }
 
-    fn shelf_view(&self, shelf: Shelf, groups: &[GroupName]) -> gtk::Box {
+    fn section(title: Option<&str>, flow: &gtk::FlowBox) -> gtk::Box {
         let container = gtk::Box::new(gtk::Orientation::Vertical, 10);
-        if let Some(title) = &shelf.title {
+        if let Some(title) = title {
             container.append(
                 &gtk::Label::builder()
                     .label(title)
                     .xalign(0.0)
-                    .ellipsize(gtk::pango::EllipsizeMode::End)
                     .css_classes(["shelf-title"])
                     .build(),
             );
         }
-        let flow = gtk::FlowBox::builder()
+        container.append(flow);
+        container
+    }
+
+    fn flow_box() -> gtk::FlowBox {
+        gtk::FlowBox::builder()
             .selection_mode(gtk::SelectionMode::None)
             .activate_on_single_click(true)
             .homogeneous(true)
@@ -477,13 +492,43 @@ impl HomePage {
             .column_spacing(14)
             .row_spacing(14)
             .css_classes(["host-grid"])
-            .build();
-        for item in &shelf.items {
+            .build()
+    }
+
+    fn groups_view(&self, groups: Vec<GroupSummary>) -> gtk::Box {
+        let flow = Self::flow_box();
+        for group in &groups {
+            let card = GroupCard::default();
+            card.bind(group);
+            flow.insert(&card, -1);
+        }
+        flow.connect_child_activated(glib::clone!(
+            #[weak(rename_to = page)]
+            self,
+            move |_, child| {
+                let group = usize::try_from(child.index())
+                    .ok()
+                    .and_then(|i| groups.get(i));
+                if let Some(group) = group {
+                    page.show(HostFilter::Group(group.name.clone()));
+                }
+            }
+        ));
+        Self::section(Some("Gruplar"), &flow)
+    }
+
+    fn hosts_view(
+        &self,
+        title: Option<&str>,
+        items: Vec<HostItem>,
+        groups: &[GroupName],
+    ) -> gtk::Box {
+        let flow = Self::flow_box();
+        for item in &items {
             let card = HostCard::default();
             card.bind(item, groups);
             flow.insert(&card, -1);
         }
-        let items = Rc::new(shelf.items);
         flow.connect_child_activated(glib::clone!(
             #[weak(rename_to = page)]
             self,
@@ -496,8 +541,7 @@ impl HomePage {
                 }
             }
         ));
-        container.append(&flow);
-        container
+        Self::section(title, &flow)
     }
 
     // --- Arama ve bağlanma ---
@@ -507,7 +551,7 @@ impl HomePage {
         imp.search_entry.connect_search_changed(glib::clone!(
             #[weak(rename_to = page)]
             self,
-            move |_| page.rebuild_shelves()
+            move |_| page.rebuild_content()
         ));
         imp.search_entry.connect_activate(glib::clone!(
             #[weak(rename_to = page)]
@@ -550,7 +594,10 @@ impl HomePage {
     /// Düzenleme penceresini açar; `None`: yeni host.
     pub fn edit_host(&self, key: Option<HostKey>) {
         let target = match key {
-            None => EditTarget::New,
+            None => EditTarget::New(match &*self.imp().filter.borrow() {
+                HostFilter::Group(g) => Some(g.clone()),
+                _ => None,
+            }),
             Some(HostKey::Saved(id)) if self.library().get().saved(id).is_some() => {
                 EditTarget::Saved(id)
             }

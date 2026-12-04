@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Sabit "Hostlar" sekmesi: solda görünümler (tümü, favoriler, gruplar,
-     etiketler), sağda arama ve host ızgarası. Kenar çubuğu satırları ve
-     raflar koddan doldurulur. Davranış: src/ui/home.rs -->
+<!-- Sabit "Hostlar" sekmesi: solda görünümler (tüm hostlar, favoriler,
+     etiketler), sağda arama, gruplar ve hostlar. Kenar çubuğu satırları ve
+     kutucuklar koddan doldurulur. Davranış: src/ui/home.rs -->
 <interface>
   <requires lib="gtk" version="4.0"/>
   <requires lib="Adw" version="1.0"/>
@@ -27,21 +27,6 @@
                     <style>
                       <class name="nav-list"/>
                     </style>
-                  </object>
-                </property>
-              </object>
-            </child>
-            <child>
-              <object class="GtkButton">
-                <property name="action-name">home.new-group</property>
-                <property name="tooltip-text">Boş bir grup oluştur</property>
-                <style>
-                  <class name="nav-new-group"/>
-                </style>
-                <property name="child">
-                  <object class="AdwButtonContent">
-                    <property name="icon-name">folder-new-symbolic</property>
-                    <property name="label">Yeni grup</property>
                   </object>
                 </property>
               </object>
@@ -85,14 +70,16 @@
                   </object>
                 </child>
                 <child>
-                  <object class="GtkButton">
+                  <!-- Termius gibi: ana düğme yeni host, açılır menüde yeni grup. -->
+                  <object class="AdwSplitButton">
                     <property name="action-name">win.new-host</property>
                     <property name="tooltip-text">Yeni host (Ctrl+Shift+N)</property>
+                    <property name="dropdown-tooltip">Diğer ekleme seçenekleri</property>
+                    <property name="menu-model">new_menu</property>
                     <property name="valign">center</property>
                     <style>
-                      <class name="pill"/>
                       <class name="suggested-action"/>
-                      <class name="compact-pill"/>
+                      <class name="new-split"/>
                     </style>
                     <property name="child">
                       <object class="AdwButtonContent">
@@ -135,8 +122,24 @@
                             </style>
                             <child>
                               <object class="GtkBox">
+                                <property name="spacing">10</property>
+                                <child>
+                                  <!-- Grubun içindeyken: Tüm hostlar'a dön. -->
+                                  <object class="GtkButton" id="back_button">
+                                    <property name="icon-name">go-previous-symbolic</property>
+                                    <property name="tooltip-text">Tüm hostlar</property>
+                                    <property name="valign">center</property>
+                                    <property name="visible">false</property>
+                                    <style>
+                                      <class name="circular"/>
+                                    </style>
+                                  </object>
+                                </child>
+                                <child>
+                              <object class="GtkBox">
                                 <property name="orientation">vertical</property>
                                 <property name="spacing">2</property>
+                                <property name="hexpand">true</property>
                                 <child>
                                   <object class="GtkLabel" id="title_label">
                                     <property name="xalign">0</property>
@@ -155,9 +158,23 @@
                                   </object>
                                 </child>
                               </object>
+                                </child>
+                                <child>
+                                  <object class="GtkMenuButton" id="group_menu_button">
+                                    <property name="icon-name">view-more-symbolic</property>
+                                    <property name="tooltip-text">Grup işlemleri</property>
+                                    <property name="valign">center</property>
+                                    <property name="visible">false</property>
+                                    <style>
+                                      <class name="flat"/>
+                                      <class name="circular"/>
+                                    </style>
+                                  </object>
+                                </child>
+                              </object>
                             </child>
                             <child>
-                              <!-- Raflar (bölüm başlığı + kutucuklar) koddan doldurulur. -->
+                              <!-- Gruplar ve hostlar koddan doldurulur. -->
                               <object class="GtkBox" id="shelves_box">
                                 <property name="orientation">vertical</property>
                                 <property name="spacing">22</property>
@@ -186,4 +203,13 @@
       </object>
     </property>
   </template>
+
+  <menu id="new_menu">
+    <section>
+      <item>
+        <attribute name="label">Yeni grup…</attribute>
+        <attribute name="action">home.new-group</attribute>
+      </item>
+    </section>
+  </menu>
 </interface>

@@ -162,25 +162,6 @@ impl HostKey {
 
 // --- Host bilgileri ---
 
-/// Bir hostun ızgarada göründüğü bölüm (tüm hostlar görünümünde). Sıralama
-/// ekrandaki sıradır: Favoriler, gruplar (alfabetik), Grupsuz.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Section {
-    Favorites,
-    Group(GroupName),
-    Ungrouped,
-}
-
-impl Section {
-    pub fn title(&self) -> String {
-        match self {
-            Section::Favorites => "Favoriler".into(),
-            Section::Group(g) => g.to_string(),
-            Section::Ungrouped => "Grupsuz".into(),
-        }
-    }
-}
-
 /// Bir hostun favori, grup ve etiket bilgisi (dosyadaki biçim).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -216,14 +197,6 @@ impl HostMeta {
 
     pub fn has_tag(&self, tag: &TagName) -> bool {
         self.tags().iter().any(|t| t.same_as(tag))
-    }
-
-    pub fn section(&self) -> Section {
-        if self.favorite {
-            Section::Favorites
-        } else {
-            self.group().map_or(Section::Ungrouped, Section::Group)
-        }
     }
 
     fn set_group(&mut self, group: Option<GroupName>) {
@@ -828,39 +801,6 @@ mod tests {
         assert_eq!(HostKey::from_token("c:-oProxyCommand=x"), None);
         assert_eq!(HostKey::from_token("s:abc"), None);
         assert_eq!(HostKey::from_token("web"), None);
-    }
-
-    #[test]
-    fn sections_follow_favorite_then_group() {
-        let mut lib = HostLibrary::default();
-        let web = key("web");
-        assert_eq!(lib.meta(&web).section(), Section::Ungrouped);
-        lib.set_group(&web, Some(group("Prod")));
-        assert_eq!(lib.meta(&web).section(), Section::Group(group("Prod")));
-        lib.set_favorite(&web, true);
-        assert_eq!(lib.meta(&web).section(), Section::Favorites);
-        lib.set_favorite(&web, false);
-        assert_eq!(lib.meta(&web).section(), Section::Group(group("Prod")));
-    }
-
-    #[test]
-    fn section_order_is_favorites_groups_ungrouped() {
-        let mut v = vec![
-            Section::Ungrouped,
-            Section::Group(group("zeta")),
-            Section::Favorites,
-            Section::Group(group("Alfa")),
-        ];
-        v.sort();
-        assert_eq!(
-            v,
-            [
-                Section::Favorites,
-                Section::Group(group("Alfa")),
-                Section::Group(group("zeta")),
-                Section::Ungrouped
-            ]
-        );
     }
 
     #[test]

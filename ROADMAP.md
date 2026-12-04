@@ -26,6 +26,8 @@ iş "ileride" diye koda yarım bırakılmaz; buraya yazılır.
 - [x] Etiketler (host başına birden çok; kenar çubuğunda süzgeç, yeniden adlandırma/kaldırma)
 - [x] Arayüzden host ekleme/düzenleme/silme (hosts.toml; ADR 0005). Config hostlarında yalnızca grup/etiket/favori
 - [x] LockAlperen tasarım dili: palet, kenar çubuğu, kutucuklar; açık/koyu sistem temasını izler
+- [x] Termius düzeni: gruplar "Tüm hostlar"da kutucuk, gruba girip çıkma; "Yeni host ▾" menüsünde yeni grup
+- [ ] Hostları sürükleyip gruba bırakma
 - [ ] Kayıtlı hostlar için kimlik dosyası ve jump host alanları (doğrulanmış tiplerle)
 - [ ] Kayıtlı hostu "terminalde de kullan" için config satırı olarak kopyalama
 - [ ] `~/.ssh/config` değişince listeyi kendiliğinden yenileme

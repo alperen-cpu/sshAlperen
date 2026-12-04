@@ -63,8 +63,9 @@ src/
     session_request.rs   SessionSpec'i sinyallerle taşıyan sarmalayıcı
   ui/                  widget'lar; her biri GObject alt sınıfı
     window.rs            sekmeler, oturumlar, eylemler, bildirimler
-    home.rs              sabit "Hostlar" sekmesi: görünümler (grup/etiket), arama, host ızgarası
+    home.rs              sabit "Hostlar" sekmesi: görünümler (tümü/favoriler/etiketler), gruplar, hostlar, arama
     host_card.rs         ızgaradaki host kutucuğu; kart ve kenar çubuğu eylem adları
+    group_card.rs        "Tüm hostlar"daki grup kutucuğu (tıklayınca gruba girilir)
     host_editor.rs       host ekleme/düzenleme penceresi
     dialogs.rs           ortak soru pencereleri (ad sor, onay al)
     terminal_page.rs     oturum sekmesi: VTE + oturum durumu
@@ -78,12 +79,13 @@ resources/
 ### Ekran düzeni
 
 ```
-┌ başlık çubuğu ──────────────────────────────── [+] [☰] ┐
-│ [🖥 Hostlar] [web-1 ×] [db ×]           ← AdwTabView   │
-├──────────┬─────────────────────────────────────────────┤
-│ Bölümler │ 🔍 arama                                    │ ← HomePage
-│ ▸ Hostlar│ [kart] [kart] [kart]                        │   (sabit sekme)
-└──────────┴─────────────────────────────────────────────┘
+┌ [🖥] [web-1 ×] [db ×]  ← sekmeler           [+] [☰] [_][□][×] ┐
+├─────────────┬─────────────────────────────────────────────────┤
+│ Tüm hostlar │ 🔍 arama                       [+ Yeni host ▾]  │ ← HomePage
+│ Favoriler   │ Gruplar:  [📁 Üretim] [📁 Ev]                   │   (sabit sekme)
+│ ETİKETLER   │ Hostlar:  [kart] [kart] [kart]  (grupsuzlar)    │
+│ # prod      │                                                 │
+└─────────────┴─────────────────────────────────────────────────┘
 ```
 
 - İlk sekme sabittir (pinned) ve kapatılamaz; oturumlar yanında açılır.

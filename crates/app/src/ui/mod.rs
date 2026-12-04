@@ -2,6 +2,7 @@
 //! düzeni `resources/ui/<ad>.ui` şablonunda.
 
 mod dialogs;
+mod group_card;
 mod home;
 mod host_card;
 mod host_editor;
