@@ -2,8 +2,10 @@
 //!
 //! Kutucuk yalnızca gösterir; düğme ve menü öğeleri `home.*` eylemlerini
 //! (bkz. `home.rs`) host kimliğini (`HostKey::token`) hedef vererek tetikler.
+//! Kutucuk sürüklenebilir: taşınan değer host kimliğidir (metin); bırakılan
+//! yer (`HomePage::accept_host_drops`) onu `HostKey::from_token` ile doğrular.
 
-use std::cell::OnceCell;
+use std::cell::{OnceCell, RefCell};
 
 use adw::subclass::prelude::*;
 use domain::{GroupName, HostItem, HostKey};
@@ -52,6 +54,8 @@ mod imp {
         pub menu_button: TemplateChild<gtk::MenuButton>,
         /// Sağ tık menüsü; ⋮ düğmesiyle aynı menü modelini gösterir.
         pub context_menu: OnceCell<gtk::PopoverMenu>,
+        /// Sürüklenirken taşınan host kimliği.
+        pub token: RefCell<String>,
     }
 
     #[glib::object_subclass]
@@ -73,6 +77,7 @@ mod imp {
         fn constructed(&self) {
             self.parent_constructed();
             let _ = self.context_menu.set(attach_context_menu(&*self.obj()));
+            attach_drag_source(&self.obj());
         }
 
         fn dispose(&self) {
@@ -103,6 +108,7 @@ impl HostCard {
     pub fn bind(&self, item: &HostItem, groups: &[GroupName]) {
         let imp = self.imp();
         let token = item.key.token();
+        imp.token.replace(token.clone());
 
         // Etiketler düz metin gösterir (markup kapalı); config'teki değerler yorumlanmaz.
         imp.title_label.set_label(&item.label);
@@ -155,6 +161,37 @@ impl HostCard {
             context_menu.set_menu_model(Some(&menu));
         }
     }
+}
+
+/// Kartı sürüklenebilir yapar; sürüklerken kartın görüntüsü imleçte durur.
+fn attach_drag_source(card: &HostCard) {
+    let drag = gtk::DragSource::builder()
+        .actions(gdk::DragAction::MOVE)
+        .build();
+    drag.connect_prepare(glib::clone!(
+        #[weak]
+        card,
+        #[upgrade_or]
+        None,
+        move |_, _, _| {
+            let token = card.imp().token.borrow().clone();
+            Some(gdk::ContentProvider::for_value(&token.to_value()))
+        }
+    ));
+    drag.connect_drag_begin(glib::clone!(
+        #[weak]
+        card,
+        move |source, _| {
+            card.add_css_class("dragging");
+            source.set_icon(Some(&gtk::WidgetPaintable::new(Some(&card))), 24, 24);
+        }
+    ));
+    drag.connect_drag_end(glib::clone!(
+        #[weak]
+        card,
+        move |_, _, _| card.remove_css_class("dragging")
+    ));
+    card.add_controller(drag);
 }
 
 fn chip(text: &str) -> gtk::Label {

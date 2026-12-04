@@ -17,8 +17,8 @@ use std::sync::OnceLock;
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use domain::{
-    Destination, GroupName, GroupSummary, HostEntry, HostFilter, HostItem, HostKey, SessionSpec,
-    TagName, arrange,
+    Destination, GroupName, GroupSummary, HostEntry, HostFilter, HostItem, HostKey, HostLibrary,
+    SessionSpec, TagName, arrange,
 };
 use gtk::glib;
 use gtk::glib::subclass::Signal;
@@ -223,6 +223,8 @@ impl HomePage {
             page,
             move |_| page.show(HostFilter::All)
         ));
+        // Geri düğmesine bırakılan host gruptan çıkar.
+        page.accept_host_drops(&*imp.back_button, |lib, key| lib.set_group(key, None));
         page.setup_search();
         page.refresh();
         page
@@ -362,7 +364,63 @@ impl HomePage {
             }
             filters.push(filter);
         }
+        // Kenar çubuğuna bırakılan host: Tüm hostlar → gruptan çıkar,
+        // Favoriler → favori yap, etiket → etiketi ekle.
+        for (i, filter) in filters.iter().enumerate() {
+            let Some(row) = i32::try_from(i)
+                .ok()
+                .and_then(|i| imp.nav_list.row_at_index(i))
+            else {
+                continue;
+            };
+            match filter.clone() {
+                Some(HostFilter::All) => self.accept_host_drops(&row, |lib, key| {
+                    lib.set_group(key, None);
+                }),
+                Some(HostFilter::Favorites) => self.accept_host_drops(&row, |lib, key| {
+                    lib.set_favorite(key, true);
+                }),
+                Some(HostFilter::Tag(tag)) => self.accept_host_drops(&row, move |lib, key| {
+                    let mut tags = lib.meta(key).tags();
+                    tags.push(tag.clone());
+                    lib.set_tags(key, tags);
+                }),
+                Some(HostFilter::Group(_)) | None => {}
+            }
+        }
         imp.nav_filters.replace(filters);
+    }
+
+    /// `widget` üzerine host kartı bırakılınca `apply` kütüphaneye uygulanır.
+    /// Bırakılan değer dışarıdan da gelebilir; yalnızca geçerli bir host
+    /// kimliğiyse ve o host varsa kabul edilir.
+    fn accept_host_drops(
+        &self,
+        widget: &impl IsA<gtk::Widget>,
+        apply: impl Fn(&mut HostLibrary, &HostKey) + 'static,
+    ) {
+        let target = gtk::DropTarget::new(String::static_type(), gtk::gdk::DragAction::MOVE);
+        target.connect_drop(glib::clone!(
+            #[weak(rename_to = page)]
+            self,
+            #[upgrade_or]
+            false,
+            move |_, value, _, _| {
+                let key = value
+                    .get::<String>()
+                    .ok()
+                    .and_then(|t| HostKey::from_token(&t))
+                    .filter(|k| page.item(k).is_some());
+                match key {
+                    Some(key) => {
+                        page.library().update(|lib| apply(lib, &key));
+                        true
+                    }
+                    None => false,
+                }
+            }
+        ));
+        widget.add_controller(target);
     }
 
     fn on_nav_activated(&self, row: &gtk::ListBoxRow) {
@@ -500,6 +558,10 @@ impl HomePage {
         for group in &groups {
             let card = GroupCard::default();
             card.bind(group);
+            let name = group.name.clone();
+            self.accept_host_drops(&card, move |lib, key| {
+                lib.set_group(key, Some(name.clone()));
+            });
             flow.insert(&card, -1);
         }
         flow.connect_child_activated(glib::clone!(

@@ -201,6 +201,18 @@ flowbox.host-grid > flowboxchild:hover .host-tile {
   box-shadow: 0 4px 14px var(--ls-shadow), 0 0 0 1px var(--ls-accent);
 }
 
+/* Sürükle-bırak: sürüklenen kart soluk, bırakılabilecek yer vurgulu. */
+.host-tile.dragging {
+  opacity: 0.4;
+}
+
+.host-tile:drop(active),
+.nav-list > row:drop(active),
+button:drop(active) {
+  box-shadow: 0 0 0 2px var(--ls-accent);
+  background-color: var(--ls-selected);
+}
+
 .host-avatar {
   min-width: 48px;
   min-height: 48px;
