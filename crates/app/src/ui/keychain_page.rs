@@ -8,6 +8,7 @@
 //! - Kullanıcı mesajları `toast` sinyaliyle gider.
 
 use std::cell::OnceCell;
+use std::rc::Rc;
 use std::sync::OnceLock;
 
 use adw::prelude::*;
@@ -345,17 +346,27 @@ impl KeychainPage {
         private: Secret,
         public: Option<String>,
     ) {
-        let info = match self.tools().inspect(&private, None).await {
+        let info = match self
+            .tools()
+            .inspect(&private, None, public.as_deref())
+            .await
+        {
             Ok(info) => info,
             Err(e) => return self.toast(&e),
         };
+        // Eski biçimde şifreli anahtar parolasız okunamaz: parola zorunlu.
+        let needs_pass = info.fingerprint.is_none();
         let name = adw::EntryRow::builder()
             .title("Ad")
             .text(suggested)
             .activates_default(true)
             .build();
         let passphrase = adw::PasswordEntryRow::builder()
-            .title("Anahtar parolası (boşsa her bağlantıda sorulur)")
+            .title(if needs_pass {
+                "Anahtar parolası"
+            } else {
+                "Anahtar parolası (boşsa her bağlantıda sorulur)"
+            })
             .activates_default(true)
             .visible(info.encrypted)
             .build();
@@ -365,20 +376,50 @@ impl KeychainPage {
             .build();
         list.append(&name);
         list.append(&passphrase);
+        let body = match &info.fingerprint {
+            Some(fp) if info.encrypted => format!(
+                "{} · {}\nBu anahtar parolalı. Parolayı kaydedersen bağlanırken otomatik verilir.",
+                fp.algorithm, fp.fingerprint
+            ),
+            Some(fp) => format!("{} · {}", fp.algorithm, fp.fingerprint),
+            None => "Bu anahtar parolalı ve eski biçimde; okumak için parolası gerekli.".into(),
+        };
         let dialog = adw::AlertDialog::builder()
             .heading("Anahtarı içe aktar")
-            .body(format!("{}\n{}", info.algorithm, info.fingerprint))
+            .body(body)
             .extra_child(&list)
             .default_response("ok")
             .close_response("cancel")
             .build();
         dialog.add_responses(&[("cancel", "Vazgeç"), ("ok", "Kasaya ekle")]);
         dialog.set_response_appearance("ok", adw::ResponseAppearance::Suggested);
-        dialog.set_response_enabled("ok", HostLabel::new(suggested).is_ok());
+        let valid = glib::clone!(
+            #[weak]
+            name,
+            #[weak]
+            passphrase,
+            #[upgrade_or]
+            false,
+            move || {
+                HostLabel::new(&name.text()).is_ok()
+                    && !(needs_pass && passphrase.text().is_empty())
+            }
+        );
+        dialog.set_response_enabled("ok", valid());
+        let valid = Rc::new(valid);
         name.connect_changed(glib::clone!(
             #[weak]
             dialog,
-            move |row| dialog.set_response_enabled("ok", HostLabel::new(&row.text()).is_ok())
+            #[strong]
+            valid,
+            move |_| dialog.set_response_enabled("ok", valid())
+        ));
+        passphrase.connect_changed(glib::clone!(
+            #[weak]
+            dialog,
+            #[strong]
+            valid,
+            move |_| dialog.set_response_enabled("ok", valid())
         ));
         dialog.connect_response(
             Some("ok"),
@@ -414,9 +455,16 @@ impl KeychainPage {
         passphrase: Option<Secret>,
         fallback_public: Option<String>,
     ) {
-        let info = match self.tools().inspect(&private, passphrase.as_ref()).await {
+        let info = match self
+            .tools()
+            .inspect(&private, passphrase.as_ref(), fallback_public.as_deref())
+            .await
+        {
             Ok(info) => info,
             Err(e) => return self.toast(&e),
+        };
+        let Some(fp) = info.fingerprint else {
+            return self.toast("Anahtar okunamadı; parolasını kontrol et");
         };
         let Ok(id) = KeyId::new(&glib::uuid_string_random()) else {
             return;
@@ -425,8 +473,8 @@ impl KeychainPage {
         let key = VaultKey::new(
             id,
             label,
-            info.algorithm,
-            info.fingerprint,
+            fp.algorithm,
+            fp.fingerprint,
             public.clone(),
             private,
             passphrase,
@@ -525,9 +573,18 @@ impl KeychainPage {
             "ok" => {
                 let pass = Secret::new(entry.text().as_str());
                 entry.set_text("");
-                let (page, id, private) = (page.clone(), id.clone(), key.private_key.clone());
+                let (page, id, private, hint) = (
+                    page.clone(),
+                    id.clone(),
+                    key.private_key.clone(),
+                    (!key.public_key.is_empty()).then(|| key.public_key.clone()),
+                );
                 glib::spawn_future_local(async move {
-                    match page.tools().inspect(&private, Some(&pass)).await {
+                    match page
+                        .tools()
+                        .inspect(&private, Some(&pass), hint.as_deref())
+                        .await
+                    {
                         Ok(info) if !info.encrypted => {
                             page.toast("Bu anahtarın parolası yok; kaydedilmedi");
                         }

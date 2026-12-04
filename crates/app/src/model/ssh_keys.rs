@@ -24,9 +24,10 @@ const TIMEOUT: Duration = Duration::from_secs(15);
 /// Kasada gösterilecek bilgiler.
 #[derive(Debug, Clone)]
 pub struct KeyInfo {
-    pub algorithm: String,
-    pub fingerprint: String,
-    /// Şifreli anahtarda parola verilmediyse bilinmez.
+    /// Eski biçimde (PEM/PKCS#8) şifreli anahtar, parolası ya da `.pub`
+    /// dosyası olmadan okunamaz: o zaman `None`.
+    pub fingerprint: Option<Fingerprint>,
+    /// Şifreli anahtarda parola verilmediyse bilinmeyebilir.
     pub public_key: Option<String>,
     pub encrypted: bool,
 }
@@ -73,10 +74,13 @@ impl KeyTools {
 
     /// Anahtarı doğrular; parmak izi ve (bulunabilirse) genel anahtarı çıkarır.
     /// `passphrase`: şifreli anahtarın parolası; yanlışsa hata.
+    /// `public_hint`: bilinen genel anahtar (ör. dosyanın yanındaki `.pub`);
+    /// parolasız okunamayan şifreli anahtarda parmak izi için kullanılır.
     pub async fn inspect(
         &self,
         private: &Secret,
         passphrase: Option<&Secret>,
+        public_hint: Option<&str>,
     ) -> Result<KeyInfo, String> {
         if !keygen::looks_like_private_key(private.expose()) {
             return Err(
@@ -90,23 +94,26 @@ impl KeyTools {
         store::secure_fs::create_private_new(&temp.0, text.as_bytes())
             .map_err(|e| e.to_string())?;
 
-        let out = run(&keygen::fingerprint(&self.programs, &path), &[])
-            .await
-            .map_err(|_| "Anahtar okunamadı".to_string())?;
-        let fp = Fingerprint::parse(&out).ok_or("Anahtar okunamadı")?;
-
         // Önce parolasız: başarılıysa anahtar şifreli değildir.
         let plain = run(&keygen::public_key(&self.programs, &path, false), &[]).await;
         if let Some(public) = plain.ok().as_deref().and_then(keygen::parse_public_key) {
+            let fingerprint = self.fingerprint(&path).await;
+            if fingerprint.is_none() {
+                return Err("Anahtar okunamadı".into());
+            }
             return Ok(KeyInfo {
-                algorithm: fp.algorithm,
-                fingerprint: fp.fingerprint,
+                fingerprint,
                 public_key: Some(public),
                 encrypted: false,
             });
         }
-        let public_key = match (passphrase.filter(|p| !p.is_empty()), &self.askpass) {
-            (Some(pass), Some(server)) => {
+
+        let public_key = match passphrase.filter(|p| !p.is_empty()) {
+            Some(pass) => {
+                let server = self
+                    .askpass
+                    .as_ref()
+                    .ok_or("Anahtar parolası verilemiyor (askpass köprüsü yok)")?;
                 let plan =
                     AskpassPlan::default().with_keygen_passphrase(path.as_str(), pass.clone());
                 let (env, token) = server.register(plan);
@@ -116,17 +123,40 @@ impl KeyTools {
                     .ok()
                     .as_deref()
                     .and_then(keygen::parse_public_key)
-                    .ok_or("Anahtar parolası yanlış")?;
+                    .ok_or("Anahtar parolası yanlış ya da anahtar okunamadı")?;
                 Some(public)
             }
-            _ => None,
+            None => public_hint.and_then(keygen::parse_public_key),
         };
+
+        // OpenSSH biçiminde genel kısım şifresizdir; eski biçimlerde parmak
+        // izi yalnızca yanındaki `.pub` ile hesaplanabilir.
+        let mut fingerprint = self.fingerprint(&path).await;
+        if fingerprint.is_none()
+            && let Some(public) = &public_key
+        {
+            let mut pub_path = temp.0.clone().into_os_string();
+            pub_path.push(".pub");
+            let written = store::secure_fs::create_private_new(
+                &PathBuf::from(pub_path),
+                format!("{public}\n").as_bytes(),
+            );
+            if written.is_ok() {
+                fingerprint = self.fingerprint(&path).await;
+            }
+        }
         Ok(KeyInfo {
-            algorithm: fp.algorithm,
-            fingerprint: fp.fingerprint,
+            fingerprint,
             public_key,
             encrypted: true,
         })
+    }
+
+    async fn fingerprint(&self, path: &RuntimePath) -> Option<Fingerprint> {
+        let out = run(&keygen::fingerprint(&self.programs, path), &[])
+            .await
+            .ok()?;
+        Fingerprint::parse(&out)
     }
 }
 
@@ -190,21 +220,67 @@ mod tests {
         {
             return;
         }
-        let ctx = glib::MainContext::default();
-        ctx.block_on(async {
-            let t = tools();
-            let label = HostLabel::new("deneme anahtarı").unwrap();
-            let private = t.generate(&label).await.unwrap();
-            assert!(private.expose().contains("BEGIN OPENSSH PRIVATE KEY"));
-            let info = t.inspect(&private, None).await.unwrap();
-            assert_eq!(info.algorithm, "ED25519");
-            assert!(info.fingerprint.starts_with("SHA256:"));
-            assert!(!info.encrypted);
-            assert!(info.public_key.unwrap().ends_with(" deneme anahtarı"));
-            assert!(
-                t.inspect(&Secret::new("merhaba"), None).await.is_err(),
-                "anahtar olmayan metin reddedilmeli"
-            );
-        });
+        // Testler paralel koşar: her biri kendi ana bağlamında.
+        let ctx = glib::MainContext::new();
+        ctx.with_thread_default(|| {
+            ctx.block_on(async {
+                let t = tools();
+                let label = HostLabel::new("deneme anahtarı").unwrap();
+                let private = t.generate(&label).await.unwrap();
+                assert!(private.expose().contains("BEGIN OPENSSH PRIVATE KEY"));
+                let info = t.inspect(&private, None, None).await.unwrap();
+                let fp = info.fingerprint.unwrap();
+                assert_eq!(fp.algorithm, "ED25519");
+                assert!(fp.fingerprint.starts_with("SHA256:"));
+                assert!(!info.encrypted);
+                assert!(info.public_key.unwrap().ends_with(" deneme anahtarı"));
+                assert!(
+                    t.inspect(&Secret::new("merhaba"), None, None)
+                        .await
+                        .is_err(),
+                    "anahtar olmayan metin reddedilmeli"
+                );
+            })
+        })
+        .unwrap();
+    }
+
+    /// Eski PEM biçiminde şifreli anahtar: parolasız parmak izi çıkmaz,
+    /// yanındaki `.pub` verilirse çıkar.
+    #[test]
+    fn legacy_encrypted_key_uses_public_hint() {
+        if std::env::var_os("XDG_RUNTIME_DIR").is_none()
+            || !std::path::Path::new("/usr/bin/ssh-keygen").exists()
+        {
+            return;
+        }
+        let dir = std::env::temp_dir().join(format!("sshalperen-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("k");
+        let ok = std::process::Command::new("/usr/bin/ssh-keygen")
+            .args(["-q", "-t", "ecdsa", "-m", "PEM", "-N", "deneme123", "-f"])
+            .arg(&path)
+            .status()
+            .unwrap()
+            .success();
+        assert!(ok);
+        let private = Secret::new(std::fs::read_to_string(&path).unwrap().as_str());
+        let public = std::fs::read_to_string(path.with_extension("pub")).unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+
+        // Testler paralel koşar: her biri kendi ana bağlamında.
+        let ctx = glib::MainContext::new();
+        ctx.with_thread_default(|| {
+            ctx.block_on(async {
+                let t = tools();
+                let bare = t.inspect(&private, None, None).await.unwrap();
+                assert!(bare.encrypted);
+                assert!(bare.fingerprint.is_none());
+                let hinted = t.inspect(&private, None, Some(&public)).await.unwrap();
+                assert!(hinted.encrypted);
+                assert_eq!(hinted.fingerprint.unwrap().algorithm, "ECDSA");
+            })
+        })
+        .unwrap();
     }
 }
