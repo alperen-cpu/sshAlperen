@@ -85,7 +85,7 @@
             <child>
               <object class="AdwSwitchRow" id="detect_os_row">
                 <property name="title">Sunucunun işletim sistemini algıla</property>
-                <property name="subtitle">Bağlandıktan sonra aynı hosta etkileşimsiz ikinci bir SSH bağlantısıyla /etc/os-release okunur ve simge gösterilir. Yalnızca anahtar ya da ssh-agent ile girilen hostlarda çalışır; parola sorulmaz.</property>
+                <property name="subtitle">Bağlandıktan sonra oturumun kendi bağlantısı üzerinden /etc/os-release okunur ve kartta, sekmede dağıtım simgesi gösterilir. Parola yeniden sorulmaz. Bunun için oturum süresince yalnızca senin erişebileceğin bir bağlantı paylaşım soketi açılır.</property>
               </object>
             </child>
           </object>

@@ -26,6 +26,16 @@ fn resolve_config_dir(xdg: Option<&Path>, home: Option<&Path>) -> Result<PathBuf
     Ok(base.join(APP_DIR))
 }
 
+/// Oturum süresince yaşayan dosyalar (ssh bağlantı paylaşım soketleri):
+/// `$XDG_RUNTIME_DIR/sshalperen`. Değişken yoksa ya da göreliyse `None`;
+/// `/tmp` gibi paylaşılan bir dizine düşülmez.
+pub fn runtime_dir() -> Option<PathBuf> {
+    std::env::var_os("XDG_RUNTIME_DIR")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .map(|p| p.join(APP_DIR))
+}
+
 /// Kullanıcının OpenSSH dizini (`~/.ssh`).
 pub fn ssh_dir() -> Result<PathBuf, StoreError> {
     std::env::var_os("HOME")

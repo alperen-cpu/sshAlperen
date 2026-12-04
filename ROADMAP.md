@@ -30,16 +30,16 @@ iş "ileride" diye koda yarım bırakılmaz; buraya yazılır.
 - [x] Sürükle-bırak: host kartı → grup (taşı), Tüm hostlar/geri düğmesi (gruptan çıkar), Favoriler, etiket
 - [x] Sekmeler Termius gibi sabit genişlikte, soldan
 - [x] Kayıtlı hostlar için kimlik dosyası (-i) ve atlama sunucusu (-J)
-- [x] Sunucu işletim sistemi simgesi: otomatik algılama (ADR 0006) ya da elle seçim
+- [x] Sunucu işletim sistemi simgesi: otomatik algılama, parolalı hostlarda da (bağlantı paylaşımı; ADR 0006)
 - [x] Oturum: bağlantı kopunca "Yeniden bağlan" şeridi; açık bağlantıyı kapatırken onay; sekmede OS simgesi
 - [ ] Kayıtlı hostu "terminalde de kullan" için config satırı olarak kopyalama
-- [ ] `~/.ssh/config` değişince listeyi kendiliğinden yenileme
+- [x] `~/.ssh/config` değişince listeyi kendiliğinden yenileme (yenile düğmesi kaldırıldı)
 - [ ] Bölünmüş paneller
 - [x] Masaüstü dosyası ve simge; `make install`, `.deb` paketi
 
 ## Faz 3: Dosya ve ağ araçları
 
-- [ ] ControlMaster ile bağlantı paylaşımı (ADR gerekli)
+- [ ] ControlMaster ile sekmeler arası bağlantı paylaşımı (oturum içi paylaşım algılama için var: ADR 0006)
 - [ ] Çift panelli SFTP tarayıcısı
 - [ ] Kayıtlı port yönlendirme kuralları (L/R/D)
 - [ ] Snippet'ler

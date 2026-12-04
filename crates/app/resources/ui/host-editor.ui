@@ -106,12 +106,6 @@
                   </object>
                 </child>
                 <child>
-                  <object class="AdwComboRow" id="os_row">
-                    <property name="title">İşletim sistemi</property>
-                    <property name="subtitle">Simge için; “Otomatik” bağlanınca algılar</property>
-                  </object>
-                </child>
-                <child>
                   <object class="AdwSwitchRow" id="favorite_row">
                     <property name="title">Favori</property>
                   </object>

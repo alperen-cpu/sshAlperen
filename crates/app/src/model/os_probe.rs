@@ -1,5 +1,10 @@
 //! Sunucunun işletim sistemini algılar (ADR 0006).
 //!
+//! Oturum, kullanıcının çalışma dizinindeki (`$XDG_RUNTIME_DIR/sshalperen`,
+//! `0700`) rastgele adlı bir soketle bağlantı paylaşımına açılır; algılama bu
+//! soket üzerinden, yeniden kimlik doğrulamadan çalışır. Bu sayede parola ile
+//! girilen hostlarda da çalışır.
+//!
 //! `SessionSpec::probe_command`in ürettiği etkileşimsiz `ssh`yi kabuksuz
 //! çalıştırır. stdin `/dev/null`dır, stderr atılır. Çıktının en fazla
 //! `PROBE_OUTPUT_LIMIT` baytı okunur; 20 saniyede bitmezse süreç
@@ -11,11 +16,31 @@ use std::rc::Rc;
 use std::time::Duration;
 
 use domain::os::PROBE_OUTPUT_LIMIT;
-use domain::{CommandLine, OsKind};
+use domain::{CommandLine, ControlSocket, OsKind};
 use gtk::gio::prelude::*;
 use gtk::{gio, glib};
 
 const TIMEOUT: Duration = Duration::from_secs(20);
+
+/// Yeni bir oturum için paylaşım soketi yolu üretir (dosyayı `ssh` oluşturur).
+/// Çalışma dizini yoksa ya da güvenli değilse `None`: algılama yine anahtarlı
+/// hostlarda ayrı bağlantıyla dener.
+pub fn new_control_socket() -> Option<ControlSocket> {
+    let dir = store::paths::runtime_dir()?;
+    store::secure_fs::ensure_private_dir(&dir)
+        .map_err(|e| tracing::debug!("çalışma dizini hazırlanamadı: {e}"))
+        .ok()?;
+    let path = dir.join(glib::uuid_string_random().as_str());
+    ControlSocket::new(path.to_str()?)
+        .map_err(|e| tracing::debug!("soket yolu kullanılamaz: {e}"))
+        .ok()
+}
+
+/// Oturum kimliğini doğruladı mı? (`ssh` soketi ancak girişten sonra açar.)
+pub fn socket_ready(socket: &ControlSocket) -> bool {
+    use std::os::unix::fs::FileTypeExt;
+    std::fs::symlink_metadata(socket.as_str()).is_ok_and(|m| m.file_type().is_socket())
+}
 
 /// Komutu çalıştırır ve işletim sistemini döner; başarısızsa `None`
 /// (parola isteyen host, ağ hatası, tanınmayan çıktı…).

@@ -20,6 +20,7 @@ erişim, kullanıcının config dosyaları.
 | Kötü niyetli/bozuk config ile kaynak tüketme | Okuma boyut sınırı, `Include` derinlik sınırı |
 | Kayıtlı hostta anahtar yolu ya da atlama sunucusu üzerinden seçenek enjeksiyonu | `IdentityFile` tam yol olmalı (`/` ya da `~/`), `JumpHosts` her parçası adres olarak doğrulanıp yeniden yazılır; ikisi de ayrı argüman, `--` ayracından önce |
 | İşletim sistemi algılamasında kötü niyetli sunucu çıktısı | Çıktı 16 KiB ile sınırlı, yalnızca bilinen adlarla eşleştirilir, gösterilmez/saklanmaz; süreç 20 sn'de sonlanır (ADR 0006) |
+| Algılama için açılan ssh paylaşım soketinin kötüye kullanılması | Soket `$XDG_RUNTIME_DIR/sshalperen` (`0700`) altında, rastgele adlı, `0600`; yalnızca algılama gerekirken ve oturum sürerken var (`ControlPersist=no`); `XDG_RUNTIME_DIR` yoksa açılmaz. Aynı kullanıcının süreçleri kullanabilir (ADR 0006 eki) |
 | Uzak sunucudan gelen kötü niyetli terminal kaçış dizileri | Terminal motoru VTE (GNOME Terminal ile aynı, sürekli bakımı yapılan kod) |
 | Tedarik zinciri | Sabitlenmiş `Cargo.lock`, `cargo-deny` (açıklar, lisanslar, yalnızca crates.io), `cargo-audit`; ikisi de `make check` içinde |
 | Bellek güvenliği | Rust; çekirdek crate'lerde `#![forbid(unsafe_code)]` |
@@ -40,8 +41,8 @@ kendisindeki açıklar (Ubuntu güncellemeleriyle kapanır).
    `UserKnownHostsFile=/dev/null` vb.) uygulama **hiçbir zaman** eklemez.
 5. Telemetri yoktur. Uygulama, kullanıcının açtığı SSH bağlantıları dışında
    ağa çıkmaz. Tek istisna, açık bir bağlantının hostuna yapılan etkileşimsiz
-   işletim sistemi algılamasıdır (`BatchMode`, sabit komut; tercihlerden
-   kapatılabilir; ADR 0006).
+   işletim sistemi algılamasıdır (sabit komut; oturumun kendi bağlantısı
+   paylaşılır, olmazsa `BatchMode`; tercihlerden kapatılabilir; ADR 0006).
 6. Günlüklere terminal içeriği, parola, anahtar yazılmaz.
 7. `unsafe` yalnızca gtk-rs makrolarının ürettiği bağlama kodunda bulunur
    (`app` crate'i); elle `unsafe` yazılmaz.

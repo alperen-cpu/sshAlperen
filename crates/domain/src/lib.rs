@@ -25,8 +25,8 @@ pub use library::{
 };
 pub use os::OsKind;
 pub use session::{
-    CommandLine, Destination, ExitStatus, InvalidTransition, JumpHosts, Programs, SessionEvent,
-    SessionSpec, SessionState,
+    CommandLine, ControlSocket, Destination, ExitStatus, InvalidTransition, JumpHosts, Programs,
+    SessionEvent, SessionSpec, SessionState,
 };
 pub use settings::Settings;
 pub use validate::{HostAlias, Hostname, IdentityFile, Port, Username, ValidationError};

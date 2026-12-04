@@ -36,6 +36,8 @@ mod imp {
         pub home: OnceCell<HomePage>,
         /// Açık bağlantılar için onay verildi; pencere artık sormadan kapanır.
         pub allow_close: Cell<bool>,
+        /// `~/.ssh` izleyicisi; pencere yaşadıkça tutulmalı.
+        pub config_monitor: OnceCell<gio::FileMonitor>,
     }
 
     #[glib::object_subclass]
@@ -77,6 +79,7 @@ impl Window {
         win.follow_settings();
         win.confirm_close_with_live_sessions();
         win.reload_hosts();
+        win.watch_ssh_config();
         for warning in &win.ctx().startup_warnings {
             win.toast(warning);
         }
@@ -249,11 +252,56 @@ impl Window {
         }
     }
 
+    /// `~/.ssh/config` (ve `config.d` gibi `config` ile başlayan dosyalar)
+    /// değişince host listesi kendiliğinden yenilenir. Editörler dosyayı
+    /// birkaç adımda yazdığı için kısa bir bekleme ile tek kez okunur.
+    fn watch_ssh_config(&self) {
+        const DEBOUNCE: Duration = Duration::from_millis(400);
+        let Ok(dir) = store::paths::ssh_dir() else {
+            return;
+        };
+        let monitor = match gio::File::for_path(&dir)
+            .monitor_directory(gio::FileMonitorFlags::WATCH_MOVES, gio::Cancellable::NONE)
+        {
+            Ok(m) => m,
+            Err(e) => {
+                tracing::debug!("~/.ssh izlenemiyor: {e}");
+                return;
+            }
+        };
+        let pending = Rc::new(Cell::new(None::<glib::SourceId>));
+        let win = self.downgrade();
+        monitor.connect_changed(move |_, file, other, _| {
+            let is_config = |f: Option<&gio::File>| {
+                f.and_then(|f| f.basename())
+                    .is_some_and(|n| n.to_string_lossy().starts_with("config"))
+            };
+            if !is_config(Some(file)) && !is_config(other) {
+                return;
+            }
+            if let Some(old) = pending.take() {
+                old.remove();
+            }
+            let (win, pending_inner) = (win.clone(), pending.clone());
+            pending.set(Some(glib::timeout_add_local_once(DEBOUNCE, move || {
+                pending_inner.take();
+                if let Some(win) = win.upgrade() {
+                    win.reload_hosts();
+                }
+            })));
+        });
+        let _ = self.imp().config_monitor.set(monitor);
+    }
+
     // --- Oturumlar ---
 
     fn open_session(&self, spec: SessionSpec) {
         let ctx = self.ctx();
-        let command = spec.command(&ctx.programs);
+        // Bağlantı paylaşımı yalnızca algılama gerekecekse açılır.
+        let control = self
+            .os_probe_target(&spec)
+            .and_then(|_| os_probe::new_control_socket());
+        let command = spec.command(&ctx.programs, control.as_ref());
         let page = TerminalPage::new(spec, command, &ctx.settings.get().terminal);
         let tab_view = &self.imp().tab_view;
         let tab = tab_view.append(&page);
@@ -267,7 +315,7 @@ impl Window {
         tab_view.set_selected_page(&tab);
         page.start();
         page.grab_focus();
-        self.schedule_os_probe(&page);
+        self.schedule_os_probe(&page, control);
     }
 
     /// Sekme simgesi: hostun işletim sistemi biliniyorsa onun simgesi.
@@ -285,58 +333,74 @@ impl Window {
         tab.set_icon(Some(&gio::ThemedIcon::new(&icon)));
     }
 
-    /// Bağlantı birkaç saniye ayakta kalırsa sunucunun işletim sistemini
-    /// algılar (ADR 0006). Ayar kapalıysa, host bilinmiyorsa (hızlı bağlanma)
-    /// ya da işletim sistemi zaten kayıtlıysa (algılanmış ya da elle seçilmiş)
-    /// hiçbir şey yapmaz.
-    fn schedule_os_probe(&self, page: &TerminalPage) {
-        const SETTLE: Duration = Duration::from_secs(4);
+    /// İşletim sistemi algılanacak host: ayar açık, host biliniyor (hızlı
+    /// bağlanma değil) ve işletim sistemi henüz kayıtlı değil.
+    fn os_probe_target(&self, spec: &SessionSpec) -> Option<HostKey> {
         let ctx = self.ctx();
         if !ctx.settings.get().sessions.detect_os {
-            return;
+            return None;
         }
+        let key = spec.host()?.clone();
+        ctx.library.get().meta(&key).os().is_none().then_some(key)
+    }
+
+    /// Oturum açılınca sunucunun işletim sistemini algılar (ADR 0006).
+    /// Paylaşım soketi varsa kullanıcı giriş yapana (soket oluşana) kadar
+    /// bekler; yoksa birkaç saniye sonra ayrı, etkileşimsiz bağlantıyla dener.
+    fn schedule_os_probe(&self, page: &TerminalPage, control: Option<domain::ControlSocket>) {
+        const TICK: Duration = Duration::from_secs(1);
+        const SETTLE_TICKS: u32 = 4;
+        /// Parolanın yazılması için tanınan süre.
+        const MAX_TICKS: u32 = 180;
+        let ctx = self.ctx();
         let Some(spec) = page.spec() else {
             return;
         };
-        let Some(key) = spec.host().cloned() else {
+        let Some(key) = self.os_probe_target(spec) else {
             return;
         };
-        if ctx.library.get().meta(&key).os().is_some() {
-            return;
-        }
-        let Some(command) = spec.probe_command(&ctx.programs) else {
+        let Some(command) = spec.probe_command(&ctx.programs, control.as_ref()) else {
             return;
         };
         let library = ctx.library.clone();
-        glib::timeout_add_local_once(
-            SETTLE,
-            glib::clone!(
-                #[weak]
-                page,
-                move || {
-                    if page.state() != SessionState::Running {
-                        return;
+        let page = page.downgrade();
+        let ticks = Cell::new(0u32);
+        glib::timeout_add_local(TICK, move || {
+            let Some(page) = page.upgrade() else {
+                return glib::ControlFlow::Break;
+            };
+            match page.state() {
+                SessionState::Starting => return glib::ControlFlow::Continue,
+                SessionState::Running => {}
+                _ => return glib::ControlFlow::Break,
+            }
+            ticks.set(ticks.get() + 1);
+            let ready = match &control {
+                Some(socket) => os_probe::socket_ready(socket),
+                None => ticks.get() >= SETTLE_TICKS,
+            };
+            if !ready && ticks.get() < MAX_TICKS {
+                return glib::ControlFlow::Continue;
+            }
+            let (command, key, library) = (command.clone(), key.clone(), library.clone());
+            glib::spawn_future_local(async move {
+                let Some(os) = os_probe::detect(&command).await else {
+                    tracing::debug!(host = key.token(), "işletim sistemi algılanamadı");
+                    return;
+                };
+                tracing::debug!(
+                    host = key.token(),
+                    os = os.id(),
+                    "işletim sistemi algılandı"
+                );
+                library.update(|lib| {
+                    if lib.meta(&key).os().is_none() {
+                        lib.set_os(&key, Some(os));
                     }
-                    glib::spawn_future_local(async move {
-                        let Some(os) = os_probe::detect(&command).await else {
-                            tracing::debug!(host = key.token(), "işletim sistemi algılanamadı");
-                            return;
-                        };
-                        tracing::debug!(
-                            host = key.token(),
-                            os = os.id(),
-                            "işletim sistemi algılandı"
-                        );
-                        library.update(|lib| {
-                            // Bu arada elle seçildiyse dokunma.
-                            if lib.meta(&key).os().is_none() {
-                                lib.set_os(&key, Some(os));
-                            }
-                        });
-                    });
-                }
-            ),
-        );
+                });
+            });
+            glib::ControlFlow::Break
+        });
     }
 
     fn on_session_state_changed(&self, page: &TerminalPage) {

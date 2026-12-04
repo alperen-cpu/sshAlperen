@@ -1,6 +1,6 @@
 # ADR 0006: Sunucu işletim sistemi, ikinci ve etkileşimsiz bir SSH ile algılanır
 
-- Durum: Kabul edildi
+- Durum: Kabul edildi (2026-12-04 ekiyle güncellendi)
 - Tarih: 2026-12-04
 
 ## Bağlam
@@ -38,3 +38,36 @@ oturumunu bozar.
 - Parolayla girilen hostlarda simge otomatik gelmez; elle seçilir.
 - `ControlMaster` (Faz 3) gelince algılama mevcut bağlantıyı paylaşabilir ve
   ikinci kimlik doğrulamaya gerek kalmaz.
+
+## Ek (2026-12-04): Bağlantı paylaşımı ile algılama
+
+İlk sürüm parolayla girilen hostlarda çalışmadı (kullanıcıların çoğu parola
+kullanıyor) ve elle seçim kullanıcıya iş çıkardı. Karar güncellendi:
+
+- Algılama gerekecekse (ayar açık, host kayıtlı, işletim sistemi bilinmiyor)
+  oturum `-o ControlMaster=yes -o ControlPath=<soket> -o ControlPersist=no`
+  ile başlatılır. Soket `$XDG_RUNTIME_DIR/sshalperen/<rastgele uuid>`
+  yolundadır; dizin `0700` (`secure_fs::ensure_private_dir`), soketi `ssh`
+  `0600` olarak oluşturur. `XDG_RUNTIME_DIR` yoksa paylaşım açılmaz (`/tmp`e
+  düşülmez). Yol `ControlSocket` tipiyle doğrulanır (`%`, `~`, boşluk yok).
+- `ssh` soketi ancak kullanıcı giriş yaptıktan sonra açar. Uygulama soketi
+  saniyede bir yoklar (en çok 3 dakika); soket belirince algılama
+  `-o ControlMaster=no -o ControlPath=<soket>` ile **aynı bağlantı
+  üzerinden** çalışır: yeni kimlik doğrulama, ikinci giriş yoktur.
+- Soket yoksa (paylaşım açılamadı) eski davranış sürer: `BatchMode` ile ayrı
+  bağlantı (yalnızca anahtarlı hostlarda başarılı olur).
+- `ControlPersist=no`: oturum kapanınca ana bağlantı ve soket de kapanır.
+  Her sekmenin kendi soketi vardır; sekmeler arasında paylaşım yoktur.
+- Elle işletim sistemi seçimi kaldırıldı; düzenleme penceresinde alan yok.
+  Kayıtlı hostun adresi değişirse kayıtlı işletim sistemi silinir ve bir
+  sonraki bağlantıda yeniden algılanır.
+
+### Sonuçlar
+- Oturum sürerken, **aynı kullanıcı** olarak çalışan başka bir süreç soket
+  üzerinden sunucuda parola sormadan komut çalıştırabilir. Aynı kullanıcının
+  süreçleri zaten terminale ve ssh-agent'a erişebildiği için tehdit modeline
+  yeni bir saldırgan eklenmez, ama pencere biraz genişler. Soket yalnızca
+  algılama gerektiğinde (her host için genellikle yalnızca ilk bağlantıda)
+  açılır ve tercihlerden tamamen kapatılabilir.
+- Kullanıcının `~/.ssh/config`teki `ControlMaster`/`ControlPath` ayarları bu
+  oturumlarda komut satırı seçenekleriyle geçersiz kılınır.

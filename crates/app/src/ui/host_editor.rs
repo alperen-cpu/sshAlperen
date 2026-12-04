@@ -12,8 +12,8 @@ use std::cell::{OnceCell, RefCell};
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use domain::{
-    Connection, DraftField, GroupName, HostDraft, HostEntry, HostKey, HostMeta, OsKind, SavedId,
-    TagName, format_tags, parse_tags,
+    Connection, DraftField, GroupName, HostDraft, HostEntry, HostKey, HostMeta, SavedId, TagName,
+    format_tags, parse_tags,
 };
 use gtk::{gio, glib};
 
@@ -74,8 +74,6 @@ mod imp {
         pub identity_button: TemplateChild<gtk::Button>,
         #[template_child]
         pub jump_row: TemplateChild<adw::EntryRow>,
-        #[template_child]
-        pub os_row: TemplateChild<adw::ComboRow>,
         #[template_child]
         pub group_row: TemplateChild<adw::ComboRow>,
         #[template_child]
@@ -200,18 +198,6 @@ impl HostEditor {
         imp.group_row
             .set_selected(u32::try_from(selected).unwrap_or(0));
         imp.groups.replace(groups);
-
-        // İşletim sistemi: "Otomatik" + bilinen sistemler.
-        let mut os_labels = vec!["Otomatik"];
-        os_labels.extend(OsKind::ALL.iter().map(|k| k.label()));
-        imp.os_row
-            .set_model(Some(&gtk::StringList::new(&os_labels)));
-        let os_index = meta
-            .os()
-            .and_then(|os| OsKind::ALL.iter().position(|k| *k == os))
-            .map_or(0, |i| i + 1);
-        imp.os_row
-            .set_selected(u32::try_from(os_index).unwrap_or(0));
 
         imp.tags_row.set_text(&format_tags(&meta.tags()));
         imp.favorite_row.set_active(meta.favorite);
@@ -401,14 +387,9 @@ impl HostEditor {
             }
         };
 
-        let os = usize::try_from(imp.os_row.selected())
-            .ok()
-            .and_then(|i| i.checked_sub(1))
-            .and_then(|i| OsKind::ALL.get(i).copied());
-        ok.then(|| {
-            let mut meta = HostMeta::new(imp.favorite_row.is_active(), group, tags);
-            meta.set_os(os);
-            Valid { connection, meta }
+        ok.then(|| Valid {
+            connection,
+            meta: HostMeta::new(imp.favorite_row.is_active(), group, tags),
         })
     }
 
@@ -430,11 +411,24 @@ impl HostEditor {
                     lib.add_saved(conn, valid.meta);
                 }
                 (EditTarget::Saved(id), Some(conn)) => {
+                    // İşletim sistemi otomatik algılanır: adres değişmediyse
+                    // korunur, değiştiyse bir sonraki bağlantıda yeniden algılanır.
+                    let key = HostKey::Saved(id);
+                    let same_address = lib
+                        .saved(id)
+                        .and_then(|h| h.connection())
+                        .is_some_and(|old| old.hostname == conn.hostname);
+                    let os = lib.meta(&key).os().filter(|_| same_address);
                     lib.update_saved(id, conn);
-                    lib.set_meta(&HostKey::Saved(id), valid.meta);
+                    let mut meta = valid.meta;
+                    meta.set_os(os);
+                    lib.set_meta(&key, meta);
                 }
                 (EditTarget::Config(entry), _) => {
-                    lib.set_meta(&HostKey::Config(entry.alias), valid.meta);
+                    let key = HostKey::Config(entry.alias);
+                    let mut meta = valid.meta;
+                    meta.set_os(lib.meta(&key).os());
+                    lib.set_meta(&key, meta);
                 }
                 // read_form kayıtlı/yeni hostlar için bağlantıyı her zaman döner.
                 (EditTarget::New(_) | EditTarget::Saved(_), None) => {}

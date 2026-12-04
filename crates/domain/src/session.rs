@@ -111,6 +111,44 @@ impl JumpHosts {
     }
 }
 
+/// Oturumun OpenSSH bağlantı paylaşım soketi (`ControlPath`), ADR 0006.
+///
+/// Uygulama kendi çalışma dizininde rastgele adla üretir. `ssh` yoldaki `%`
+/// ve `~` dizilerini açtığı için yalnızca güvenli karakterlere izin verilir.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ControlSocket(String);
+
+impl ControlSocket {
+    /// Unix soket yolu sınırı (108) ve ssh'nin geçici ek adı (~17) için pay.
+    pub const MAX_LEN: usize = 90;
+
+    pub fn new(path: &str) -> Result<Self, ValidationError> {
+        if path.is_empty() {
+            return Err(ValidationError::Empty);
+        }
+        if path.len() > Self::MAX_LEN {
+            return Err(ValidationError::TooLong { max: Self::MAX_LEN });
+        }
+        if !path.starts_with('/') {
+            return Err(ValidationError::NotAbsolutePath);
+        }
+        if let Some(c) = path
+            .chars()
+            .find(|c| !(c.is_ascii_alphanumeric() || matches!(c, '/' | '.' | '_' | '-')))
+        {
+            return Err(ValidationError::InvalidChar(c));
+        }
+        if path.split('/').any(|part| part == "..") {
+            return Err(ValidationError::InvalidChar('.'));
+        }
+        Ok(Self(path.to_string()))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
 /// Bir sekmede ne çalışacağının tanımı. Yeniden bağlanma aynı tanımla yapılır.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SessionSpec {
@@ -179,9 +217,29 @@ impl SessionSpec {
     ///
     /// Güvenlik: hedef her zaman `--` ayracından sonra gelir, kullanıcı adı ve
     /// port ayrı argümanlardır; hiçbir değer kabuktan geçmez.
-    pub fn command(&self, programs: &Programs) -> CommandLine {
+    ///
+    /// `control` verilirse bağlantı paylaşıma açılır (yalnızca bu oturum
+    /// sürerken; `ControlPersist=no`), böylece algılama parola sormadan aynı
+    /// bağlantıyı kullanır.
+    pub fn command(&self, programs: &Programs, control: Option<&ControlSocket>) -> CommandLine {
         match self {
-            SessionSpec::Ssh { .. } => self.ssh_argv(programs, &[], None),
+            SessionSpec::Ssh { .. } => {
+                let extra: Vec<String> = control
+                    .map(|c| {
+                        [
+                            "-o",
+                            "ControlMaster=yes",
+                            "-o",
+                            &format!("ControlPath={}", c.as_str()),
+                            "-o",
+                            "ControlPersist=no",
+                        ]
+                        .map(str::to_string)
+                        .to_vec()
+                    })
+                    .unwrap_or_default();
+                self.ssh_argv(programs, &extra, None)
+            }
             SessionSpec::LocalShell => CommandLine {
                 argv: vec![programs.shell.clone()],
             },
@@ -190,19 +248,35 @@ impl SessionSpec {
 
     /// İşletim sistemi algılama komutu (ADR 0006): aynı hedefe, etkileşimsiz
     /// (`BatchMode`: parola sorulmaz, bilinmeyen host anahtarı kabul edilmez),
-    /// terminalsiz ve sabit [`OS_PROBE`] komutuyla. Yerel kabukta `None`.
-    pub fn probe_command(&self, programs: &Programs) -> Option<CommandLine> {
+    /// terminalsiz ve sabit [`OS_PROBE`] komutuyla. `control` verilirse
+    /// oturumun açık bağlantısı kullanılır (yeni kimlik doğrulama yok); soket
+    /// yoksa ssh normal bağlantıya döner. Yerel kabukta `None`.
+    pub fn probe_command(
+        &self,
+        programs: &Programs,
+        control: Option<&ControlSocket>,
+    ) -> Option<CommandLine> {
         match self {
-            SessionSpec::Ssh { .. } => Some(self.ssh_argv(
-                programs,
-                &["-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10"],
-                Some(OS_PROBE),
-            )),
+            SessionSpec::Ssh { .. } => {
+                let mut extra: Vec<String> = Vec::new();
+                if let Some(c) = control {
+                    extra.extend([
+                        "-o".into(),
+                        "ControlMaster=no".into(),
+                        "-o".into(),
+                        format!("ControlPath={}", c.as_str()),
+                    ]);
+                }
+                extra.extend(
+                    ["-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10"].map(str::to_string),
+                );
+                Some(self.ssh_argv(programs, &extra, Some(OS_PROBE)))
+            }
             SessionSpec::LocalShell => None,
         }
     }
 
-    fn ssh_argv(&self, programs: &Programs, extra: &[&str], remote: Option<&str>) -> CommandLine {
+    fn ssh_argv(&self, programs: &Programs, extra: &[String], remote: Option<&str>) -> CommandLine {
         let SessionSpec::Ssh {
             destination,
             identity,
@@ -213,7 +287,7 @@ impl SessionSpec {
             return CommandLine { argv: Vec::new() };
         };
         let mut argv = vec![programs.ssh.clone()];
-        argv.extend(extra.iter().map(|s| s.to_string()));
+        argv.extend(extra.iter().cloned());
         if let Some(identity) = identity {
             // Yalnızca seçilen anahtar denensin (agent'taki diğerleri değil).
             argv.extend([
@@ -361,7 +435,7 @@ mod tests {
     }
 
     fn argv(spec: &SessionSpec) -> Vec<String> {
-        spec.command(&programs()).argv().to_vec()
+        spec.command(&programs(), None).argv().to_vec()
     }
 
     #[test]
@@ -427,7 +501,7 @@ mod tests {
     fn probe_is_non_interactive_and_constant() {
         let spec = SessionSpec::ssh(Destination::Alias(HostAlias::new("web").unwrap()));
         assert_eq!(
-            spec.probe_command(&programs()).unwrap().argv(),
+            spec.probe_command(&programs(), None).unwrap().argv(),
             [
                 "/usr/bin/ssh",
                 "-T",
@@ -440,7 +514,53 @@ mod tests {
                 OS_PROBE
             ]
         );
-        assert!(SessionSpec::LocalShell.probe_command(&programs()).is_none());
+        assert!(
+            SessionSpec::LocalShell
+                .probe_command(&programs(), None)
+                .is_none()
+        );
+    }
+
+    #[test]
+    fn shared_connection_for_probe() {
+        let spec = SessionSpec::ssh(Destination::Alias(HostAlias::new("web").unwrap()));
+        let sock = ControlSocket::new("/run/user/1000/sshalperen/ab-12").unwrap();
+        assert_eq!(
+            spec.command(&programs(), Some(&sock)).argv(),
+            [
+                "/usr/bin/ssh",
+                "-o",
+                "ControlMaster=yes",
+                "-o",
+                "ControlPath=/run/user/1000/sshalperen/ab-12",
+                "-o",
+                "ControlPersist=no",
+                "--",
+                "web"
+            ]
+        );
+        let probe = spec.probe_command(&programs(), Some(&sock)).unwrap();
+        assert_eq!(
+            &probe.argv()[..5],
+            [
+                "/usr/bin/ssh",
+                "-o",
+                "ControlMaster=no",
+                "-o",
+                "ControlPath=/run/user/1000/sshalperen/ab-12"
+            ]
+        );
+        assert_eq!(probe.argv().last().unwrap(), OS_PROBE);
+    }
+
+    #[test]
+    fn control_socket_validation() {
+        assert!(ControlSocket::new("/run/user/1/s/x.sock").is_ok());
+        assert!(ControlSocket::new("rel/x").is_err());
+        assert!(ControlSocket::new("/tmp/%h").is_err());
+        assert!(ControlSocket::new("/tmp/a b").is_err());
+        assert!(ControlSocket::new("/tmp/../etc/x").is_err());
+        assert!(ControlSocket::new(&format!("/{}", "a".repeat(100))).is_err());
     }
 
     #[test]
