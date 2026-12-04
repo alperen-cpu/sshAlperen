@@ -22,7 +22,12 @@ iş "ileride" diye koda yarım bırakılmaz; buraya yazılır.
 - [ ] Kısayol yardım penceresi
 - [x] Favoriler ve gruplar (hosts.toml, alias'a bağlı; kart menüsü ve sağ tık)
 - [x] Arayüz duman testi (`make smoke`, `make check` içinde)
-- [ ] Grup yeniden adlandırma ve silme
+- [x] Grup yeniden adlandırma ve silme; boş grup oluşturma
+- [x] Etiketler (host başına birden çok; kenar çubuğunda süzgeç, yeniden adlandırma/kaldırma)
+- [x] Arayüzden host ekleme/düzenleme/silme (hosts.toml; ADR 0005). Config hostlarında yalnızca grup/etiket/favori
+- [x] LockAlperen tasarım dili: palet, kenar çubuğu, kutucuklar; açık/koyu sistem temasını izler
+- [ ] Kayıtlı hostlar için kimlik dosyası ve jump host alanları (doğrulanmış tiplerle)
+- [ ] Kayıtlı hostu "terminalde de kullan" için config satırı olarak kopyalama
 - [ ] `~/.ssh/config` değişince listeyi kendiliğinden yenileme
 - [ ] Sekme kapatırken açık bağlantı için onay
 - [ ] Bölünmüş paneller
@@ -47,4 +52,3 @@ iş "ileride" diye koda yarım bırakılmaz; buraya yazılır.
 
 - [ ] Birden çok sunucuya aynı komutu gönderme
 - [ ] Oturum kaydı (isteğe bağlı, yerel)
-- [ ] Arayüzden host ekleme (ayrı Include dosyasına; ADR gerekli)

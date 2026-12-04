@@ -6,7 +6,8 @@
 #
 # - Uygulamayı geçici bir ev dizini ve sahte ~/.ssh/config ile başlatır
 #   (gerçek dosyalarına dokunmaz).
-# - Pencere eylemlerini D-Bus üzerinden tetikler (arama, yerel sekme, tercihler).
+# - Pencere eylemlerini D-Bus üzerinden tetikler (arama, yerel sekme, tercihler,
+#   host ekleme/düzenleme pencereleri).
 # - Günlükte herhangi bir GTK/GLib uyarısı ya da kritik hata varsa başarısız olur.
 #
 # Masaüstü oturumu gerektirir (Wayland/X11); yoksa atlanır.
@@ -49,11 +50,22 @@ Host bastion_eu
   Port 2222
 CFG
 cat > "$WORK/.config/sshalperen/hosts.toml" <<'TOML'
-schema_version = 1
+schema_version = 2
+groups = ["Boş grup", "Üretim"]
 [hosts.db]
 favorite = true
+tags = ["pg"]
 [hosts.web-1]
 group = "Üretim"
+tags = ["http", "prod"]
+[[saved]]
+id = 1
+label = "Ev sunucusu"
+hostname = "192.168.1.10"
+user = "root"
+port = 2222
+group = "Üretim"
+tags = ["nas"]
 TOML
 chmod 600 "$WORK/.config/sshalperen/hosts.toml"
 
@@ -73,9 +85,19 @@ for _ in $(seq 1 40); do
   wait_s 0.25
 done
 
-for action in search local-tab preferences; do
-  echo "→ eylem: $action"
-  dbus --method org.gtk.Actions.Activate "$action" '[]' '{}' || { echo "  eylem çağrılamadı"; FAIL=1; }
+# Eylem adı ve (varsa) parametresi; dialoglar şablonlarını yükler.
+ACTIONS=(
+  "search|[]"
+  "local-tab|[]"
+  "preferences|[]"
+  "new-host|[]"
+  "edit-host|[<'c:db'>]"
+  "edit-host|[<'s:1'>]"
+)
+for spec in "${ACTIONS[@]}"; do
+  action="${spec%%|*}"; param="${spec#*|}"
+  echo "→ eylem: $action $param"
+  dbus --method org.gtk.Actions.Activate "$action" "$param" '{}' || { echo "  eylem çağrılamadı"; FAIL=1; }
   wait_s 0.7
 done
 

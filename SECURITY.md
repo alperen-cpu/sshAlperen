@@ -31,7 +31,9 @@ kendisindeki açıklar (Ubuntu güncellemeleriyle kapanır).
    `known_hosts` kontrolü sistemdeki OpenSSH'a aittir (ADR 0001).
 2. **Parola ve özel anahtar saklamayız** (ADR 0003). Kimlik doğrulama
    ssh-agent, anahtar dosyaları ve OpenSSH'ın kendi istemleriyle yapılır.
-3. **`~/.ssh/config`e yazmayız**; yalnızca okuruz (ADR 0004).
+3. **`~/.ssh/config`e yazmayız**; yalnızca okuruz (ADR 0004). Arayüzden
+   eklenen hostlar uygulamanın kendi `hosts.toml` dosyasında, yalnızca
+   doğrulanmış adres/kullanıcı/port olarak tutulur (ADR 0005).
 4. Host anahtarı kontrolünü gevşeten seçenekleri (`StrictHostKeyChecking=no`,
    `UserKnownHostsFile=/dev/null` vb.) uygulama **hiçbir zaman** eklemez.
 5. Telemetri yoktur. Uygulama, kullanıcının açtığı SSH bağlantıları dışında

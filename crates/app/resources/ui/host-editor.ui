@@ -1,0 +1,106 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Host ekleme/düzenleme penceresi. Config hostlarında bağlantı alanları
+     salt okunurdur. Davranış: src/ui/host_editor.rs -->
+<interface>
+  <requires lib="gtk" version="4.0"/>
+  <requires lib="Adw" version="1.0"/>
+  <template class="SshAlperenHostEditor" parent="AdwDialog">
+    <property name="content-width">520</property>
+    <property name="content-height">640</property>
+    <property name="child">
+      <object class="AdwToolbarView">
+        <child type="top">
+          <object class="AdwHeaderBar">
+            <property name="show-start-title-buttons">false</property>
+            <property name="show-end-title-buttons">false</property>
+            <child type="start">
+              <object class="GtkButton" id="cancel_button">
+                <property name="label">Vazgeç</property>
+              </object>
+            </child>
+            <child type="end">
+              <object class="GtkButton" id="save_button">
+                <property name="label">Kaydet</property>
+                <style>
+                  <class name="suggested-action"/>
+                </style>
+              </object>
+            </child>
+          </object>
+        </child>
+        <property name="content">
+          <object class="AdwPreferencesPage">
+            <child>
+              <object class="AdwPreferencesGroup" id="connection_group">
+                <property name="title">Bağlantı</property>
+                <child>
+                  <object class="AdwEntryRow" id="label_row">
+                    <property name="title">Ad</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="AdwEntryRow" id="hostname_row">
+                    <property name="title">Adres (alan adı ya da IP)</property>
+                    <property name="input-purpose">url</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="AdwEntryRow" id="user_row">
+                    <property name="title">Kullanıcı (isteğe bağlı)</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="AdwEntryRow" id="port_row">
+                    <property name="title">Port (boşsa 22)</property>
+                    <property name="input-purpose">digits</property>
+                  </object>
+                </child>
+              </object>
+            </child>
+            <child>
+              <object class="AdwPreferencesGroup">
+                <property name="title">Düzen</property>
+                <property name="description">Etiketleri virgülle ayır: prod, web</property>
+                <child>
+                  <object class="AdwComboRow" id="group_row">
+                    <property name="title">Grup</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="AdwEntryRow" id="new_group_row">
+                    <property name="title">Yeni grup adı</property>
+                    <property name="visible">false</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="AdwEntryRow" id="tags_row">
+                    <property name="title">Etiketler</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="AdwSwitchRow" id="favorite_row">
+                    <property name="title">Favori</property>
+                  </object>
+                </child>
+              </object>
+            </child>
+            <child>
+              <object class="AdwPreferencesGroup" id="danger_group">
+                <property name="visible">false</property>
+                <child>
+                  <object class="AdwButtonRow" id="delete_row">
+                    <property name="title">Hostu sil</property>
+                    <property name="start-icon-name">user-trash-symbolic</property>
+                    <style>
+                      <class name="destructive-action"/>
+                    </style>
+                  </object>
+                </child>
+              </object>
+            </child>
+          </object>
+        </property>
+      </object>
+    </property>
+  </template>
+</interface>

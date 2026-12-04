@@ -1,47 +1,51 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Sabit "Hostlar" sekmesinin içeriği: solda bölümler, sağda seçili bölüm.
-     Şimdilik tek bölüm var (Hostlar). Yeni bölüm (port yönlendirme, snippet'ler)
-     eklenirken: section_list'e satır, content_stack'e sayfa.
-     Davranış: src/ui/home.rs -->
+<!-- Sabit "Hostlar" sekmesi: solda görünümler (tümü, favoriler, gruplar,
+     etiketler), sağda arama ve host ızgarası. Kenar çubuğu satırları ve
+     raflar koddan doldurulur. Davranış: src/ui/home.rs -->
 <interface>
   <requires lib="gtk" version="4.0"/>
   <requires lib="Adw" version="1.0"/>
   <template class="SshAlperenHomePage" parent="AdwBin">
     <property name="child">
       <object class="AdwOverlaySplitView" id="split_view">
-        <property name="min-sidebar-width">180</property>
-        <property name="max-sidebar-width">240</property>
+        <property name="min-sidebar-width">200</property>
+        <property name="max-sidebar-width">260</property>
 
         <property name="sidebar">
-          <object class="GtkScrolledWindow">
-            <property name="hscrollbar-policy">never</property>
-            <property name="child">
-              <object class="GtkListBox" id="section_list">
-                <style>
-                  <class name="navigation-sidebar"/>
-                </style>
-                <child>
-                  <object class="GtkListBoxRow">
-                    <property name="child">
-                      <object class="GtkBox">
-                        <property name="spacing">12</property>
-                        <child>
-                          <object class="GtkImage">
-                            <property name="icon-name">network-server-symbolic</property>
-                          </object>
-                        </child>
-                        <child>
-                          <object class="GtkLabel">
-                            <property name="label">Hostlar</property>
-                            <property name="xalign">0</property>
-                          </object>
-                        </child>
-                      </object>
-                    </property>
+          <object class="GtkBox">
+            <property name="orientation">vertical</property>
+            <style>
+              <class name="home-sidebar"/>
+            </style>
+            <child>
+              <object class="GtkScrolledWindow">
+                <property name="hscrollbar-policy">never</property>
+                <property name="vexpand">true</property>
+                <property name="child">
+                  <object class="GtkListBox" id="nav_list">
+                    <property name="selection-mode">single</property>
+                    <style>
+                      <class name="nav-list"/>
+                    </style>
                   </object>
-                </child>
+                </property>
               </object>
-            </property>
+            </child>
+            <child>
+              <object class="GtkButton">
+                <property name="action-name">home.new-group</property>
+                <property name="tooltip-text">Boş bir grup oluştur</property>
+                <style>
+                  <class name="nav-new-group"/>
+                </style>
+                <property name="child">
+                  <object class="AdwButtonContent">
+                    <property name="icon-name">folder-new-symbolic</property>
+                    <property name="label">Yeni grup</property>
+                  </object>
+                </property>
+              </object>
+            </child>
           </object>
         </property>
 
@@ -49,25 +53,52 @@
           <object class="AdwToolbarView">
             <child type="top">
               <object class="GtkBox">
-                <property name="spacing">6</property>
-                <property name="margin-top">12</property>
-                <property name="margin-bottom">6</property>
-                <property name="margin-start">12</property>
-                <property name="margin-end">12</property>
+                <property name="spacing">8</property>
+                <style>
+                  <class name="home-topbar"/>
+                </style>
                 <child>
                   <object class="GtkToggleButton">
                     <property name="icon-name">sidebar-show-symbolic</property>
-                    <property name="tooltip-text">Bölümleri göster/gizle</property>
+                    <property name="tooltip-text">Kenar çubuğunu göster/gizle</property>
+                    <property name="valign">center</property>
                     <property name="active" bind-source="split_view" bind-property="show-sidebar" bind-flags="sync-create|bidirectional"/>
                     <style>
                       <class name="flat"/>
+                      <class name="circular"/>
                     </style>
                   </object>
                 </child>
                 <child>
-                  <object class="GtkSearchEntry" id="search_entry">
-                    <property name="placeholder-text">Host ara ya da user@host yaz (Ctrl+Shift+K)</property>
+                  <object class="AdwClamp">
+                    <property name="maximum-size">640</property>
                     <property name="hexpand">true</property>
+                    <property name="child">
+                      <object class="GtkSearchEntry" id="search_entry">
+                        <property name="placeholder-text">Host ara ya da user@host yaz (Ctrl+Shift+K)</property>
+                        <style>
+                          <class name="pill-search"/>
+                        </style>
+                      </object>
+                    </property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton">
+                    <property name="action-name">win.new-host</property>
+                    <property name="tooltip-text">Yeni host (Ctrl+Shift+N)</property>
+                    <property name="valign">center</property>
+                    <style>
+                      <class name="pill"/>
+                      <class name="suggested-action"/>
+                      <class name="compact-pill"/>
+                    </style>
+                    <property name="child">
+                      <object class="AdwButtonContent">
+                        <property name="icon-name">list-add-symbolic</property>
+                        <property name="label">Yeni host</property>
+                      </object>
+                    </property>
                   </object>
                 </child>
                 <child>
@@ -75,8 +106,10 @@
                     <property name="icon-name">view-refresh-symbolic</property>
                     <property name="tooltip-text">~/.ssh/config'i yeniden oku</property>
                     <property name="action-name">win.reload-hosts</property>
+                    <property name="valign">center</property>
                     <style>
                       <class name="flat"/>
+                      <class name="circular"/>
                     </style>
                   </object>
                 </child>
@@ -92,13 +125,42 @@
                         <property name="hscrollbar-policy">never</property>
                         <property name="vexpand">true</property>
                         <property name="child">
-                          <!-- Bölümler (Favoriler, gruplar, Diğer) koddan doldurulur. -->
-                          <object class="GtkBox" id="sections_box">
+                          <object class="GtkBox">
                             <property name="orientation">vertical</property>
                             <property name="spacing">18</property>
                             <style>
-                              <class name="host-sections"/>
+                              <class name="host-page"/>
                             </style>
+                            <child>
+                              <object class="GtkBox">
+                                <property name="orientation">vertical</property>
+                                <property name="spacing">2</property>
+                                <child>
+                                  <object class="GtkLabel" id="title_label">
+                                    <property name="xalign">0</property>
+                                    <property name="ellipsize">end</property>
+                                    <style>
+                                      <class name="title-2"/>
+                                    </style>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkLabel" id="count_label">
+                                    <property name="xalign">0</property>
+                                    <style>
+                                      <class name="dim-label"/>
+                                    </style>
+                                  </object>
+                                </child>
+                              </object>
+                            </child>
+                            <child>
+                              <!-- Raflar (bölüm başlığı + kutucuklar) koddan doldurulur. -->
+                              <object class="GtkBox" id="shelves_box">
+                                <property name="orientation">vertical</property>
+                                <property name="spacing">22</property>
+                              </object>
+                            </child>
                           </object>
                         </property>
                       </object>

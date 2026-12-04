@@ -1,8 +1,16 @@
-//! Hostlara uygulamanın eklediği bilgiler: favori ve grup.
+//! Host kütüphanesi (`hosts.toml`): uygulamanın hostlar hakkında tuttuğu her şey.
 //!
-//! `~/.ssh/config`e yazılmaz (ADR 0004); kayıtlar host adına (alias) bağlıdır.
-//! Config'ten geçici olarak kaldırılan hostların kaydı silinmez; host geri
-//! gelince favori/grup bilgisi de geri gelir.
+//! - `~/.ssh/config` hostlarına eklenen bilgiler (favori, grup, etiketler);
+//!   host adına (alias) bağlıdır. Config'e yazılmaz (ADR 0004). Config'ten
+//!   geçici olarak kaldırılan hostun kaydı silinmez; host geri gelince
+//!   bilgileri de geri gelir.
+//! - Uygulamada kayıtlı hostlar (adres, kullanıcı, port; ADR 0005). Parola ya
+//!   da anahtar **saklanmaz** (ADR 0003).
+//! - Grup listesi: boş gruplar da korunur, böylece önce grup oluşturulup
+//!   sonra içine host taşınabilir.
+//!
+//! Dosyadan okunan her şey `sanitized()` ile temizlenir; geçersiz kayıtlar
+//! atılır. Bu yüzden erişim yöntemleri doğrulanmış tipler döner.
 
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
@@ -10,60 +18,152 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-use crate::validate::{HostAlias, ValidationError};
+use crate::host::HostEntry;
+use crate::session::{Destination, SessionSpec};
+use crate::validate::{HostAlias, Hostname, Port, Username, ValidationError};
 
-/// Grup adı: baştaki/sondaki boşluk kırpılır; boş olamaz, en fazla 64
-/// karakterdir, kontrol karakteri içeremez. Yalnızca gösterilir, hiçbir
-/// komuta girmez.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct GroupName(String);
+// --- Görünen adlar ---
 
-impl GroupName {
-    pub const MAX_LEN: usize = 64;
+/// Görünen adların ortak kuralı: kırpılır; boş olamaz, uzunluk sınırı vardır,
+/// kontrol karakteri (ör. terminal kaçış dizisi) içeremez.
+fn check_display_name(s: &str, max: usize, forbidden: &[char]) -> Result<String, ValidationError> {
+    let s = s.trim();
+    if s.is_empty() {
+        return Err(ValidationError::Empty);
+    }
+    if s.chars().count() > max {
+        return Err(ValidationError::TooLong { max });
+    }
+    if let Some(c) = s.chars().find(|c| c.is_control() || forbidden.contains(c)) {
+        return Err(ValidationError::InvalidChar(c));
+    }
+    Ok(s.to_string())
+}
 
-    pub fn new(s: &str) -> Result<Self, ValidationError> {
-        let s = s.trim();
-        if s.is_empty() {
-            return Err(ValidationError::Empty);
+/// Yalnızca gösterilen, hiçbir komuta girmeyen ad tipleri. Büyük/küçük harf
+/// duyarsız alfabetik sıralanır.
+macro_rules! display_name {
+    ($(#[$meta:meta])* $name:ident, max = $max:expr, forbidden = $forbidden:expr) => {
+        $(#[$meta])*
+        #[derive(Debug, Clone, PartialEq, Eq, Hash)]
+        pub struct $name(String);
+
+        impl $name {
+            pub const MAX_LEN: usize = $max;
+
+            pub fn new(s: &str) -> Result<Self, ValidationError> {
+                check_display_name(s, $max, $forbidden).map(Self)
+            }
+
+            pub fn as_str(&self) -> &str {
+                &self.0
+            }
+
+            /// Büyük/küçük harf farkı gözetmeden aynı ad mı?
+            pub fn same_as(&self, other: &Self) -> bool {
+                self.0.to_lowercase() == other.0.to_lowercase()
+            }
         }
-        if s.chars().count() > Self::MAX_LEN {
-            return Err(ValidationError::TooLong { max: Self::MAX_LEN });
+
+        impl fmt::Display for $name {
+            fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+                f.write_str(&self.0)
+            }
         }
-        if let Some(c) = s.chars().find(|c| c.is_control()) {
-            return Err(ValidationError::InvalidChar(c));
+
+        impl Ord for $name {
+            fn cmp(&self, other: &Self) -> Ordering {
+                self.0
+                    .to_lowercase()
+                    .cmp(&other.0.to_lowercase())
+                    .then_with(|| self.0.cmp(&other.0))
+            }
         }
-        Ok(Self(s.to_string()))
+
+        impl PartialOrd for $name {
+            fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
+                Some(self.cmp(other))
+            }
+        }
+    };
+}
+
+display_name!(
+    /// Grup adı. Bir host en fazla bir gruptadır.
+    GroupName,
+    max = 64,
+    forbidden = &[]
+);
+display_name!(
+    /// Etiket. Bir hostun birden çok etiketi olabilir; girişte virgülle
+    /// ayrıldıkları için virgül içeremez.
+    TagName,
+    max = 32,
+    forbidden = &[',']
+);
+display_name!(
+    /// Uygulamada kayıtlı bir hostun görünen adı.
+    HostLabel,
+    max = 64,
+    forbidden = &[]
+);
+
+/// Virgülle ayrılmış etiket girişini çözer: boş parçalar atılır, tekrarlar
+/// (büyük/küçük harf duyarsız) birleştirilir.
+pub fn parse_tags(input: &str) -> Result<Vec<TagName>, ValidationError> {
+    let mut tags: Vec<TagName> = Vec::new();
+    for part in input.split(',').filter(|p| !p.trim().is_empty()) {
+        let tag = TagName::new(part)?;
+        if !tags.iter().any(|t| t.same_as(&tag)) {
+            tags.push(tag);
+        }
+    }
+    tags.sort();
+    Ok(tags)
+}
+
+/// Etiketleri girişte gösterilecek biçime çevirir (`parse_tags`in tersi).
+pub fn format_tags(tags: &[TagName]) -> String {
+    tags.iter()
+        .map(TagName::as_str)
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+// --- Host kimliği ---
+
+/// Uygulamada kayıtlı bir hostun kalıcı numarası.
+pub type SavedId = u64;
+
+/// Bir hostu benzersiz belirtir: config'teki adı ya da kayıt numarası.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum HostKey {
+    Config(HostAlias),
+    Saved(SavedId),
+}
+
+impl HostKey {
+    /// Metin biçimi (eylem hedefi olarak taşınır): `c:<alias>` ya da `s:<numara>`.
+    pub fn token(&self) -> String {
+        match self {
+            HostKey::Config(alias) => format!("c:{alias}"),
+            HostKey::Saved(id) => format!("s:{id}"),
+        }
     }
 
-    pub fn as_str(&self) -> &str {
-        &self.0
+    pub fn from_token(s: &str) -> Option<Self> {
+        if let Some(alias) = s.strip_prefix("c:") {
+            HostAlias::new(alias).ok().map(HostKey::Config)
+        } else {
+            s.strip_prefix("s:")?.parse().ok().map(HostKey::Saved)
+        }
     }
 }
 
-impl fmt::Display for GroupName {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
-    }
-}
+// --- Host bilgileri ---
 
-/// Gruplar büyük/küçük harf duyarsız alfabetik sıralanır.
-impl Ord for GroupName {
-    fn cmp(&self, other: &Self) -> Ordering {
-        self.0
-            .to_lowercase()
-            .cmp(&other.0.to_lowercase())
-            .then_with(|| self.0.cmp(&other.0))
-    }
-}
-
-impl PartialOrd for GroupName {
-    fn partial_cmp(&self, other: &Self) -> Option<Ordering> {
-        Some(self.cmp(other))
-    }
-}
-
-/// Bir host'un ızgarada göründüğü bölüm. Sıralama ekrandaki sıradır:
-/// Favoriler, gruplar (alfabetik), Diğer.
+/// Bir hostun ızgarada göründüğü bölüm (tüm hostlar görünümünde). Sıralama
+/// ekrandaki sıradır: Favoriler, gruplar (alfabetik), Grupsuz.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Section {
     Favorites,
@@ -76,23 +176,76 @@ impl Section {
         match self {
             Section::Favorites => "Favoriler".into(),
             Section::Group(g) => g.to_string(),
-            Section::Ungrouped => "Diğer".into(),
+            Section::Ungrouped => "Grupsuz".into(),
         }
     }
 }
 
-/// Tek bir host'un kaydı (dosyadaki biçim).
+/// Bir hostun favori, grup ve etiket bilgisi (dosyadaki biçim).
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct HostMeta {
     pub favorite: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     group: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    tags: Vec<String>,
 }
 
 impl HostMeta {
+    pub fn new(favorite: bool, group: Option<GroupName>, tags: Vec<TagName>) -> Self {
+        let mut meta = Self {
+            favorite,
+            group: group.map(|g| g.0),
+            tags: tags.into_iter().map(|t| t.0).collect(),
+        };
+        meta.sanitize();
+        meta
+    }
+
     pub fn group(&self) -> Option<GroupName> {
         self.group.as_deref().and_then(|g| GroupName::new(g).ok())
+    }
+
+    pub fn tags(&self) -> Vec<TagName> {
+        self.tags
+            .iter()
+            .filter_map(|t| TagName::new(t).ok())
+            .collect()
+    }
+
+    pub fn has_tag(&self, tag: &TagName) -> bool {
+        self.tags().iter().any(|t| t.same_as(tag))
+    }
+
+    pub fn section(&self) -> Section {
+        if self.favorite {
+            Section::Favorites
+        } else {
+            self.group().map_or(Section::Ungrouped, Section::Group)
+        }
+    }
+
+    fn set_group(&mut self, group: Option<GroupName>) {
+        self.group = group.map(|g| g.0);
+    }
+
+    fn set_tags(&mut self, tags: Vec<TagName>) {
+        self.tags = tags.into_iter().map(|t| t.0).collect();
+        self.sanitize();
+    }
+
+    /// Geçersiz grup/etiketleri atar; etiketleri tekrarsız ve sıralı yapar.
+    fn sanitize(&mut self) {
+        self.group = self.group().map(|g| g.0);
+        let mut tags: Vec<TagName> = Vec::new();
+        for tag in self.tags() {
+            if !tags.iter().any(|t| t.same_as(&tag)) {
+                tags.push(tag);
+            }
+        }
+        tags.sort();
+        self.tags = tags.into_iter().map(|t| t.0).collect();
     }
 
     fn is_default(&self) -> bool {
@@ -100,83 +253,517 @@ impl HostMeta {
     }
 }
 
-/// Tüm hostların kayıtları (`hosts.toml`).
+// --- Uygulamada kayıtlı hostlar ---
+
+/// Kayıtlı bir hostun bağlantı bilgileri, doğrulanmış.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Connection {
+    pub label: HostLabel,
+    pub hostname: Hostname,
+    pub user: Option<Username>,
+    pub port: Option<Port>,
+}
+
+/// Düzenleme formundaki ham metinler.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct HostDraft {
+    pub label: String,
+    pub hostname: String,
+    pub user: String,
+    pub port: String,
+}
+
+/// Formdaki alanlar; hata hangi alanın yanında gösterilecek.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DraftField {
+    Label,
+    Hostname,
+    User,
+    Port,
+}
+
+impl HostDraft {
+    /// Formu doğrular. Ad boşsa adres kullanılır; kullanıcı ve port isteğe
+    /// bağlıdır (boşsa `~/.ssh/config` ve OpenSSH varsayılanları geçerli olur).
+    pub fn validate(&self) -> Result<Connection, Vec<(DraftField, ValidationError)>> {
+        let mut errors = Vec::new();
+        let hostname = Hostname::new(self.hostname.trim())
+            .map_err(|e| errors.push((DraftField::Hostname, e)))
+            .ok();
+        let user = optional(&self.user, |s| Username::new(s))
+            .map_err(|e| errors.push((DraftField::User, e)))
+            .ok();
+        let port = optional(&self.port, |s| s.parse::<Port>())
+            .map_err(|e| errors.push((DraftField::Port, e)))
+            .ok();
+        let label = match self.label.trim() {
+            "" => hostname.as_ref().and_then(|h| {
+                HostLabel::new(h.as_str())
+                    .map_err(|e| errors.push((DraftField::Label, e)))
+                    .ok()
+            }),
+            s => HostLabel::new(s)
+                .map_err(|e| errors.push((DraftField::Label, e)))
+                .ok(),
+        };
+        match (label, hostname, user, port) {
+            (Some(label), Some(hostname), Some(user), Some(port)) if errors.is_empty() => {
+                Ok(Connection {
+                    label,
+                    hostname,
+                    user,
+                    port,
+                })
+            }
+            _ => Err(errors),
+        }
+    }
+}
+
+fn optional<T>(
+    s: &str,
+    parse: impl FnOnce(&str) -> Result<T, ValidationError>,
+) -> Result<Option<T>, ValidationError> {
+    match s.trim() {
+        "" => Ok(None),
+        s => parse(s).map(Some),
+    }
+}
+
+/// Uygulamada kayıtlı bir host (dosyadaki biçim).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SavedHost {
+    pub id: SavedId,
+    label: String,
+    hostname: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    user: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    port: Option<u16>,
+    #[serde(flatten)]
+    meta: HostMeta,
+}
+
+impl SavedHost {
+    fn new(id: SavedId, conn: Connection, meta: HostMeta) -> Self {
+        let mut host = Self {
+            id,
+            label: String::new(),
+            hostname: String::new(),
+            user: None,
+            port: None,
+            meta,
+        };
+        host.set_connection(conn);
+        host
+    }
+
+    fn set_connection(&mut self, conn: Connection) {
+        self.label = conn.label.0;
+        self.hostname = conn.hostname.as_str().to_string();
+        self.user = conn.user.map(|u| u.as_str().to_string());
+        self.port = conn.port.map(Port::get);
+    }
+
+    /// Doğrulanmış bağlantı bilgileri; dosyadaki değer geçersizse `None`
+    /// (`sanitized()` böyle kayıtları zaten atar).
+    pub fn connection(&self) -> Option<Connection> {
+        Some(Connection {
+            label: HostLabel::new(&self.label).ok()?,
+            hostname: Hostname::new(self.hostname.as_str()).ok()?,
+            user: match &self.user {
+                Some(u) => Some(Username::new(u.as_str()).ok()?),
+                None => None,
+            },
+            port: match self.port {
+                Some(p) => Some(p.to_string().parse().ok()?),
+                None => None,
+            },
+        })
+    }
+
+    /// Düzenleme formunu doldurmak için.
+    pub fn draft(&self) -> HostDraft {
+        HostDraft {
+            label: self.label.clone(),
+            hostname: self.hostname.clone(),
+            user: self.user.clone().unwrap_or_default(),
+            port: self.port.map(|p| p.to_string()).unwrap_or_default(),
+        }
+    }
+}
+
+// --- Gösterim ---
+
+/// Izgarada gösterilen bir host: config'ten ya da uygulamadan gelir.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HostItem {
+    pub key: HostKey,
+    pub label: String,
+    /// `user@adres:port` gibi alt satır.
+    pub subtitle: String,
+    pub destination: Destination,
+    pub meta: HostMeta,
+}
+
+impl HostItem {
+    fn from_config(entry: &HostEntry, meta: HostMeta) -> Self {
+        Self {
+            key: HostKey::Config(entry.alias.clone()),
+            label: entry.alias.to_string(),
+            subtitle: entry.subtitle(),
+            destination: Destination::Alias(entry.alias.clone()),
+            meta,
+        }
+    }
+
+    fn from_saved(host: &SavedHost) -> Option<Self> {
+        let conn = host.connection()?;
+        let mut subtitle = conn
+            .user
+            .as_ref()
+            .map(|u| format!("{u}@"))
+            .unwrap_or_default();
+        subtitle.push_str(conn.hostname.as_str());
+        if let Some(port) = conn.port.filter(|p| p.get() != 22) {
+            subtitle.push_str(&format!(":{port}"));
+        }
+        Some(Self {
+            key: HostKey::Saved(host.id),
+            label: conn.label.to_string(),
+            subtitle,
+            destination: Destination::Address {
+                user: conn.user,
+                host: conn.hostname,
+                port: conn.port,
+            },
+            meta: host.meta.clone(),
+        })
+    }
+
+    /// Bu hosta bağlanacak oturum.
+    pub fn session(&self) -> SessionSpec {
+        SessionSpec::Ssh {
+            destination: self.destination.clone(),
+            title: Some(self.label.clone()),
+        }
+    }
+
+    /// Arama: ad, adres, grup ve etiketlerde (büyük/küçük harf duyarsız).
+    pub fn matches(&self, query: &str) -> bool {
+        let q = query.trim().to_lowercase();
+        if q.is_empty() {
+            return true;
+        }
+        let hit = |s: &str| s.to_lowercase().contains(&q);
+        hit(&self.label)
+            || hit(&self.subtitle)
+            || self.meta.group().is_some_and(|g| hit(g.as_str()))
+            || self.meta.tags().iter().any(|t| hit(t.as_str()))
+    }
+}
+
+// --- Kütüphane ---
+
+/// `hosts.toml` belgesi.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct HostLibrary {
     pub schema_version: u32,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    groups: Vec<String>,
+    /// Config hostlarının bilgileri, host adına göre.
     hosts: BTreeMap<String, HostMeta>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    saved: Vec<SavedHost>,
 }
 
 impl Default for HostLibrary {
     fn default() -> Self {
         Self {
             schema_version: Self::CURRENT_VERSION,
+            groups: Vec::new(),
             hosts: BTreeMap::new(),
+            saved: Vec::new(),
         }
     }
 }
 
 impl HostLibrary {
-    pub const CURRENT_VERSION: u32 = 1;
+    /// 1: config hostları için favori/grup. 2: etiketler, grup listesi,
+    /// kayıtlı hostlar. Sürüm 1 dosyası olduğu gibi okunur.
+    pub const CURRENT_VERSION: u32 = 2;
 
-    pub fn meta(&self, alias: &HostAlias) -> HostMeta {
-        self.hosts.get(alias.as_str()).cloned().unwrap_or_default()
-    }
+    // Host bilgileri
 
-    pub fn is_favorite(&self, alias: &HostAlias) -> bool {
-        self.meta(alias).favorite
-    }
-
-    pub fn set_favorite(&mut self, alias: &HostAlias, favorite: bool) {
-        self.edit(alias, |m| m.favorite = favorite);
-    }
-
-    pub fn set_group(&mut self, alias: &HostAlias, group: Option<GroupName>) {
-        self.edit(alias, |m| m.group = group.map(|g| g.0));
-    }
-
-    /// Kullanılan tüm gruplar, sıralı ve tekrarsız.
-    pub fn groups(&self) -> Vec<GroupName> {
-        let mut groups: Vec<GroupName> = self.hosts.values().filter_map(HostMeta::group).collect();
-        groups.sort();
-        groups.dedup();
-        groups
-    }
-
-    /// Host'un ızgaradaki bölümü: favoriyse Favoriler, değilse grubu, yoksa Diğer.
-    pub fn section(&self, alias: &HostAlias) -> Section {
-        let meta = self.meta(alias);
-        if meta.favorite {
-            Section::Favorites
-        } else {
-            meta.group().map_or(Section::Ungrouped, Section::Group)
+    pub fn meta(&self, key: &HostKey) -> HostMeta {
+        match key {
+            HostKey::Config(alias) => self.hosts.get(alias.as_str()).cloned().unwrap_or_default(),
+            HostKey::Saved(id) => self.saved(*id).map(|h| h.meta.clone()).unwrap_or_default(),
         }
     }
 
-    /// Dosyadan okunan veriyi temizler: geçersiz host adları ve grup adları
-    /// atılır, grup adları kırpılır, boş kayıtlar silinir.
+    pub fn is_favorite(&self, key: &HostKey) -> bool {
+        self.meta(key).favorite
+    }
+
+    pub fn set_favorite(&mut self, key: &HostKey, favorite: bool) {
+        self.edit_meta(key, |m| m.favorite = favorite);
+    }
+
+    /// Hostu bir gruba taşır (`None`: gruptan çıkarır). Grup listede yoksa eklenir.
+    pub fn set_group(&mut self, key: &HostKey, group: Option<GroupName>) {
+        if let Some(g) = &group {
+            self.add_group(g);
+        }
+        self.edit_meta(key, |m| m.set_group(group));
+    }
+
+    pub fn set_tags(&mut self, key: &HostKey, tags: Vec<TagName>) {
+        self.edit_meta(key, |m| m.set_tags(tags));
+    }
+
+    /// Tüm bilgiyi birden değiştirir (düzenleme formu).
+    pub fn set_meta(&mut self, key: &HostKey, meta: HostMeta) {
+        if let Some(g) = meta.group() {
+            self.add_group(&g);
+        }
+        self.edit_meta(key, |m| *m = meta);
+    }
+
+    fn edit_meta(&mut self, key: &HostKey, f: impl FnOnce(&mut HostMeta)) {
+        match key {
+            HostKey::Config(alias) => {
+                let meta = self.hosts.entry(alias.to_string()).or_default();
+                f(meta);
+                meta.sanitize();
+                // Dosya yalnızca bir şey ifade eden kayıtları tutsun.
+                if meta.is_default() {
+                    self.hosts.remove(alias.as_str());
+                }
+            }
+            HostKey::Saved(id) => {
+                if let Some(host) = self.saved.iter_mut().find(|h| h.id == *id) {
+                    f(&mut host.meta);
+                    host.meta.sanitize();
+                }
+            }
+        }
+    }
+
+    // Gruplar
+
+    /// Tüm gruplar (boş olanlar dahil), sıralı.
+    pub fn groups(&self) -> Vec<GroupName> {
+        let mut groups: Vec<GroupName> = self
+            .groups
+            .iter()
+            .filter_map(|g| GroupName::new(g).ok())
+            .collect();
+        groups.sort();
+        groups
+    }
+
+    fn find_group(&self, name: &GroupName) -> Option<GroupName> {
+        self.groups().into_iter().find(|g| g.same_as(name))
+    }
+
+    /// Grup ekler. Aynı adda (büyük/küçük harf duyarsız) grup varsa `false`.
+    pub fn add_group(&mut self, name: &GroupName) -> bool {
+        if self.find_group(name).is_some() {
+            return false;
+        }
+        self.groups.push(name.0.clone());
+        true
+    }
+
+    /// Grubu yeniden adlandırır. Yeni ad başka bir grubunkiyle aynıysa iki
+    /// grup birleşir. Grup yoksa `false`.
+    pub fn rename_group(&mut self, old: &GroupName, new: &GroupName) -> bool {
+        let Some(old) = self.find_group(old) else {
+            return false;
+        };
+        let target = self
+            .find_group(new)
+            .filter(|g| !g.same_as(&old))
+            .unwrap_or_else(|| new.clone());
+        self.groups.retain(|g| g != old.as_str());
+        if self.find_group(&target).is_none() {
+            self.groups.push(target.0.clone());
+        }
+        self.for_each_meta(|m| {
+            if m.group().is_some_and(|g| g.same_as(&old)) {
+                m.set_group(Some(target.clone()));
+            }
+        });
+        true
+    }
+
+    /// Grubu siler; içindeki hostlar grupsuz kalır (hostlar silinmez).
+    pub fn delete_group(&mut self, name: &GroupName) {
+        self.groups
+            .retain(|g| !GroupName::new(g).is_ok_and(|g| g.same_as(name)));
+        self.for_each_meta(|m| {
+            if m.group().is_some_and(|g| g.same_as(name)) {
+                m.set_group(None);
+            }
+        });
+    }
+
+    // Etiketler
+
+    /// Kullanılan tüm etiketler, sıralı ve tekrarsız.
+    pub fn tags(&self) -> Vec<TagName> {
+        let mut tags: Vec<TagName> = self
+            .hosts
+            .values()
+            .chain(self.saved.iter().map(|h| &h.meta))
+            .flat_map(HostMeta::tags)
+            .collect();
+        tags.sort();
+        tags.dedup_by(|a, b| a.same_as(b));
+        tags
+    }
+
+    /// Etiketi tüm hostlarda yeniden adlandırır.
+    pub fn rename_tag(&mut self, old: &TagName, new: &TagName) {
+        self.for_each_meta(|m| {
+            if m.has_tag(old) {
+                let mut tags: Vec<TagName> =
+                    m.tags().into_iter().filter(|t| !t.same_as(old)).collect();
+                tags.push(new.clone());
+                m.set_tags(tags);
+            }
+        });
+    }
+
+    /// Etiketi tüm hostlardan kaldırır.
+    pub fn delete_tag(&mut self, tag: &TagName) {
+        self.for_each_meta(|m| {
+            if m.has_tag(tag) {
+                let tags = m.tags().into_iter().filter(|t| !t.same_as(tag)).collect();
+                m.set_tags(tags);
+            }
+        });
+    }
+
+    fn for_each_meta(&mut self, mut f: impl FnMut(&mut HostMeta)) {
+        for meta in self.hosts.values_mut() {
+            f(meta);
+        }
+        for host in &mut self.saved {
+            f(&mut host.meta);
+        }
+        self.hosts.retain(|_, m| !m.is_default());
+    }
+
+    // Kayıtlı hostlar
+
+    pub fn saved(&self, id: SavedId) -> Option<&SavedHost> {
+        self.saved.iter().find(|h| h.id == id)
+    }
+
+    /// Yeni host kaydeder ve numarasını döner. Numaralar yeniden kullanılmaz
+    /// (silinen en büyük numara hariç).
+    pub fn add_saved(&mut self, conn: Connection, meta: HostMeta) -> SavedId {
+        let id = self.saved.iter().map(|h| h.id).max().unwrap_or(0) + 1;
+        if let Some(g) = meta.group() {
+            self.add_group(&g);
+        }
+        self.saved.push(SavedHost::new(id, conn, meta));
+        id
+    }
+
+    /// Bağlantı bilgilerini değiştirir. Host yoksa `false`.
+    pub fn update_saved(&mut self, id: SavedId, conn: Connection) -> bool {
+        match self.saved.iter_mut().find(|h| h.id == id) {
+            Some(host) => {
+                host.set_connection(conn);
+                true
+            }
+            None => false,
+        }
+    }
+
+    pub fn remove_saved(&mut self, id: SavedId) {
+        self.saved.retain(|h| h.id != id);
+    }
+
+    // Gösterim
+
+    /// Ekranda gösterilecek tüm hostlar: config hostları ve kayıtlı hostlar,
+    /// ada göre sıralı.
+    pub fn items(&self, config: &[HostEntry]) -> Vec<HostItem> {
+        let mut items: Vec<HostItem> = config
+            .iter()
+            .map(|e| HostItem::from_config(e, self.meta(&HostKey::Config(e.alias.clone()))))
+            .chain(self.saved.iter().filter_map(HostItem::from_saved))
+            .collect();
+        items.sort_by(|a, b| {
+            a.label
+                .to_lowercase()
+                .cmp(&b.label.to_lowercase())
+                .then_with(|| a.key.cmp(&b.key))
+        });
+        items
+    }
+
+    /// Dosyadan okunan veriyi temizler: geçersiz host adları, grup/etiket
+    /// adları ve bağlantı bilgileri atılır; boş kayıtlar silinir; kullanılan
+    /// her grup listeye eklenir ve listedeki yazılışına çevrilir; tekrarlanan
+    /// kayıt numaralarından yalnızca ilki tutulur.
     pub fn sanitized(mut self) -> Self {
         let hosts = std::mem::take(&mut self.hosts);
         self.hosts = hosts
             .into_iter()
             .filter(|(alias, _)| HostAlias::new(alias.as_str()).is_ok())
             .map(|(alias, mut meta)| {
-                meta.group = meta.group().map(|g| g.0);
+                meta.sanitize();
                 (alias, meta)
             })
             .filter(|(_, meta)| !meta.is_default())
             .collect();
-        self
-    }
 
-    fn edit(&mut self, alias: &HostAlias, f: impl FnOnce(&mut HostMeta)) {
-        let meta = self.hosts.entry(alias.to_string()).or_default();
-        f(meta);
-        // Dosya, yalnızca bir şey ifade eden kayıtları tutsun.
-        if meta.is_default() {
-            self.hosts.remove(alias.as_str());
+        let mut seen = Vec::new();
+        self.saved.retain(|h| {
+            let keep = h.connection().is_some() && !seen.contains(&h.id);
+            seen.push(h.id);
+            keep
+        });
+        for host in &mut self.saved {
+            if let Some(conn) = host.connection() {
+                host.set_connection(conn);
+            }
+            host.meta.sanitize();
         }
+
+        // Grup listesi: önce açıkça oluşturulanlar, sonra kullanılanlar;
+        // büyük/küçük harf farkı aynı grup sayılır.
+        let mut groups: Vec<GroupName> = Vec::new();
+        let used: Vec<GroupName> = self
+            .hosts
+            .values()
+            .chain(self.saved.iter().map(|h| &h.meta))
+            .filter_map(HostMeta::group)
+            .collect();
+        for g in self
+            .groups
+            .iter()
+            .filter_map(|g| GroupName::new(g).ok())
+            .chain(used)
+        {
+            if !groups.iter().any(|x| x.same_as(&g)) {
+                groups.push(g);
+            }
+        }
+        groups.sort();
+        self.for_each_meta(|m| {
+            if let Some(g) = m.group() {
+                m.set_group(groups.iter().find(|x| x.same_as(&g)).cloned());
+            }
+        });
+        self.groups = groups.into_iter().map(|g| g.0).collect();
+        self
     }
 }
 
@@ -188,33 +775,76 @@ mod tests {
         HostAlias::new(s).unwrap()
     }
 
+    fn key(s: &str) -> HostKey {
+        HostKey::Config(alias(s))
+    }
+
     fn group(s: &str) -> GroupName {
         GroupName::new(s).unwrap()
     }
 
+    fn tag(s: &str) -> TagName {
+        TagName::new(s).unwrap()
+    }
+
+    fn conn(label: &str, host: &str) -> Connection {
+        HostDraft {
+            label: label.into(),
+            hostname: host.into(),
+            ..Default::default()
+        }
+        .validate()
+        .unwrap()
+    }
+
+    fn entry(s: &str) -> HostEntry {
+        HostEntry::new(alias(s))
+    }
+
     #[test]
-    fn group_name_validation() {
+    fn display_name_validation() {
         assert_eq!(group("  Üretim  ").as_str(), "Üretim");
         assert!(GroupName::new("   ").is_err());
         assert!(GroupName::new("a\u{1b}[31m").is_err());
         assert!(GroupName::new(&"x".repeat(65)).is_err());
+        assert!(TagName::new("a,b").is_err());
+        assert!(TagName::new(&"x".repeat(33)).is_err());
+    }
+
+    #[test]
+    fn tag_input_round_trip() {
+        let tags = parse_tags(" web, Prod ,,web, db ").unwrap();
+        assert_eq!(tags, [tag("db"), tag("Prod"), tag("web")]);
+        assert_eq!(format_tags(&tags), "db, Prod, web");
+        assert!(parse_tags("ok, a\u{7}").is_err());
+        assert_eq!(parse_tags("  ").unwrap(), []);
+    }
+
+    #[test]
+    fn host_key_tokens() {
+        for k in [key("web-1"), HostKey::Saved(42)] {
+            assert_eq!(HostKey::from_token(&k.token()), Some(k));
+        }
+        assert_eq!(HostKey::from_token("c:-oProxyCommand=x"), None);
+        assert_eq!(HostKey::from_token("s:abc"), None);
+        assert_eq!(HostKey::from_token("web"), None);
     }
 
     #[test]
     fn sections_follow_favorite_then_group() {
         let mut lib = HostLibrary::default();
-        let web = alias("web");
-        assert_eq!(lib.section(&web), Section::Ungrouped);
+        let web = key("web");
+        assert_eq!(lib.meta(&web).section(), Section::Ungrouped);
         lib.set_group(&web, Some(group("Prod")));
-        assert_eq!(lib.section(&web), Section::Group(group("Prod")));
+        assert_eq!(lib.meta(&web).section(), Section::Group(group("Prod")));
         lib.set_favorite(&web, true);
-        assert_eq!(lib.section(&web), Section::Favorites);
+        assert_eq!(lib.meta(&web).section(), Section::Favorites);
         lib.set_favorite(&web, false);
-        assert_eq!(lib.section(&web), Section::Group(group("Prod")));
+        assert_eq!(lib.meta(&web).section(), Section::Group(group("Prod")));
     }
 
     #[test]
-    fn section_order_is_favorites_groups_other() {
+    fn section_order_is_favorites_groups_ungrouped() {
         let mut v = vec![
             Section::Ungrouped,
             Section::Group(group("zeta")),
@@ -236,19 +866,139 @@ mod tests {
     #[test]
     fn default_entries_are_removed() {
         let mut lib = HostLibrary::default();
-        let web = alias("web");
+        let web = key("web");
         lib.set_favorite(&web, true);
         lib.set_favorite(&web, false);
         assert_eq!(lib, HostLibrary::default());
     }
 
     #[test]
-    fn groups_are_sorted_and_unique() {
+    fn empty_groups_are_kept_and_case_insensitive() {
         let mut lib = HostLibrary::default();
-        lib.set_group(&alias("a"), Some(group("db")));
-        lib.set_group(&alias("b"), Some(group("Web")));
-        lib.set_group(&alias("c"), Some(group("db")));
-        assert_eq!(lib.groups(), [group("db"), group("Web")]);
+        assert!(lib.add_group(&group("Prod")));
+        assert!(!lib.add_group(&group("prod")));
+        lib.set_group(&key("web"), Some(group("PROD")));
+        let lib = lib.sanitized();
+        assert_eq!(lib.groups(), [group("Prod")]);
+        assert_eq!(lib.meta(&key("web")).group(), Some(group("Prod")));
+    }
+
+    #[test]
+    fn rename_and_merge_groups() {
+        let mut lib = HostLibrary::default();
+        lib.set_group(&key("a"), Some(group("db")));
+        lib.set_group(&key("b"), Some(group("web")));
+        assert!(lib.rename_group(&group("DB"), &group("Veritabanı")));
+        assert_eq!(lib.meta(&key("a")).group(), Some(group("Veritabanı")));
+        // Var olan bir ada çevirmek iki grubu birleştirir.
+        assert!(lib.rename_group(&group("web"), &group("veritabanı")));
+        assert_eq!(lib.groups(), [group("Veritabanı")]);
+        assert_eq!(lib.meta(&key("b")).group(), Some(group("Veritabanı")));
+        assert!(!lib.rename_group(&group("yok"), &group("x")));
+    }
+
+    #[test]
+    fn delete_group_keeps_hosts() {
+        let mut lib = HostLibrary::default();
+        let id = lib.add_saved(
+            conn("n", "nas"),
+            HostMeta::new(false, Some(group("Ev")), vec![]),
+        );
+        lib.set_group(&key("a"), Some(group("Ev")));
+        lib.delete_group(&group("ev"));
+        assert!(lib.groups().is_empty());
+        assert_eq!(lib.meta(&HostKey::Saved(id)).group(), None);
+        assert!(lib.saved(id).is_some());
+        // Bilgisi kalmayan config kaydı silinir.
+        assert_eq!(lib.hosts.len(), 0);
+    }
+
+    #[test]
+    fn tags_rename_and_delete() {
+        let mut lib = HostLibrary::default();
+        lib.set_tags(&key("a"), vec![tag("web"), tag("prod")]);
+        lib.set_tags(&key("b"), vec![tag("Web")]);
+        assert_eq!(lib.tags(), [tag("prod"), tag("Web")]);
+        lib.rename_tag(&tag("web"), &tag("http"));
+        assert_eq!(lib.meta(&key("a")).tags(), [tag("http"), tag("prod")]);
+        assert_eq!(lib.meta(&key("b")).tags(), [tag("http")]);
+        lib.delete_tag(&tag("HTTP"));
+        assert_eq!(lib.tags(), [tag("prod")]);
+        assert!(!lib.hosts.contains_key("b"));
+    }
+
+    #[test]
+    fn draft_validation() {
+        let ok = HostDraft {
+            label: "".into(),
+            hostname: " 10.0.0.5 ".into(),
+            user: "root".into(),
+            port: "2222".into(),
+        }
+        .validate()
+        .unwrap();
+        assert_eq!(ok.label.as_str(), "10.0.0.5");
+        assert_eq!(ok.port.map(Port::get), Some(2222));
+
+        let bad = HostDraft {
+            label: "a\u{1b}".into(),
+            hostname: "-oProxyCommand=x".into(),
+            user: "a b".into(),
+            port: "0".into(),
+        }
+        .validate()
+        .unwrap_err();
+        let fields: Vec<DraftField> = bad.iter().map(|(f, _)| *f).collect();
+        assert_eq!(
+            fields,
+            [
+                DraftField::Hostname,
+                DraftField::User,
+                DraftField::Port,
+                DraftField::Label
+            ]
+        );
+    }
+
+    #[test]
+    fn saved_hosts_lifecycle() {
+        let mut lib = HostLibrary::default();
+        let a = lib.add_saved(conn("Sunucu", "srv"), HostMeta::default());
+        let b = lib.add_saved(conn("", "nas.lan"), HostMeta::new(true, None, vec![]));
+        assert_ne!(a, b);
+        assert!(lib.update_saved(a, conn("Yeni ad", "srv2")));
+        assert_eq!(lib.saved(a).unwrap().draft().hostname, "srv2");
+        assert!(lib.is_favorite(&HostKey::Saved(b)));
+        lib.remove_saved(a);
+        assert!(lib.saved(a).is_none());
+        assert!(!lib.update_saved(a, conn("x", "y")));
+    }
+
+    #[test]
+    fn items_merge_config_and_saved() {
+        let mut lib = HostLibrary::default();
+        lib.add_saved(
+            HostDraft {
+                label: "Ana sunucu".into(),
+                hostname: "10.0.0.1".into(),
+                user: "root".into(),
+                port: "2222".into(),
+            }
+            .validate()
+            .unwrap(),
+            HostMeta::new(false, None, vec![tag("prod")]),
+        );
+        let items = lib.items(&[entry("web"), entry("bastion")]);
+        let labels: Vec<&str> = items.iter().map(|i| i.label.as_str()).collect();
+        assert_eq!(labels, ["Ana sunucu", "bastion", "web"]);
+        assert_eq!(items[0].subtitle, "root@10.0.0.1:2222");
+        assert!(items[0].matches("PROD"));
+        assert!(!items[1].matches("prod"));
+        assert_eq!(
+            items[0].session().title(),
+            "Ana sunucu",
+            "sekme başlığı hostun adıdır"
+        );
     }
 
     #[test]
@@ -259,25 +1009,72 @@ mod tests {
             favorite = true
             [hosts.web]
             group = "  Prod "
+            tags = ["b", "a", "A", "x,y", ""]
             [hosts.db]
             group = ""
             [hosts.empty]
+
+            [[saved]]
+            id = 1
+            label = "ok"
+            hostname = "srv"
+            [[saved]]
+            id = 2
+            label = "kötü"
+            hostname = "-oProxyCommand=sh"
+            [[saved]]
+            id = 3
+            label = "port"
+            hostname = "srv"
+            port = 0
+            [[saved]]
+            id = 1
+            label = "tekrar"
+            hostname = "srv"
             "#,
         )
         .unwrap();
         let lib = lib.sanitized();
-        assert!(!lib.is_favorite(&alias("evil")));
-        assert_eq!(lib.meta(&alias("web")).group(), Some(group("Prod")));
+        assert!(!lib.is_favorite(&key("evil")));
+        let web = lib.meta(&key("web"));
+        assert_eq!(web.group(), Some(group("Prod")));
+        assert_eq!(web.tags(), [tag("a"), tag("b")]);
         assert_eq!(lib.hosts.len(), 1);
+        assert_eq!(lib.saved.len(), 1);
+        assert_eq!(lib.saved(1).unwrap().draft().label, "ok");
+        assert_eq!(lib.groups(), [group("Prod")]);
+    }
+
+    #[test]
+    fn version_1_file_is_read() {
+        let lib: HostLibrary = toml::from_str(
+            r#"
+            schema_version = 1
+            [hosts.db]
+            favorite = true
+            [hosts.web]
+            group = "Üretim"
+            "#,
+        )
+        .unwrap();
+        let lib = lib.sanitized();
+        assert!(lib.is_favorite(&key("db")));
+        assert_eq!(lib.groups(), [group("Üretim")]);
     }
 
     #[test]
     fn toml_round_trip() {
         let mut lib = HostLibrary::default();
-        lib.set_favorite(&alias("web"), true);
-        lib.set_group(&alias("db"), Some(group("Veritabanı")));
+        lib.set_favorite(&key("web"), true);
+        lib.set_group(&key("db"), Some(group("Veritabanı")));
+        lib.add_group(&group("Boş"));
+        lib.set_tags(&key("db"), vec![tag("pg")]);
+        lib.add_saved(
+            conn("Ev", "nas.lan"),
+            HostMeta::new(true, Some(group("Ev")), vec![tag("nas")]),
+        );
         let text = toml::to_string_pretty(&lib).unwrap();
         let back: HostLibrary = toml::from_str(&text).unwrap();
-        assert_eq!(back.sanitized(), lib);
+        assert_eq!(back.sanitized(), lib.sanitized());
     }
 }

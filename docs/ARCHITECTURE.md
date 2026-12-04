@@ -57,14 +57,16 @@ src/
     persisted.rs         kalıcı belge çekirdeği: güncel değer, gecikmeli kayıt, kalıcı olmayan kip
     signals.rs           belge servislerinin ortak sinyalleri/yöntemleri (makro)
     settings_service.rs  ayarların tek sahibi (settings.toml)
-    library_service.rs   favori/grup bilgilerinin tek sahibi (hosts.toml)
+    library_service.rs   host kütüphanesinin tek sahibi (hosts.toml: favori, grup, etiket, kayıtlı hostlar)
     hosts_service.rs     host listesinin tek sahibi: ListStore + reload
     host_object.rs       HostEntry'yi liste modelinde taşıyan GObject
     session_request.rs   SessionSpec'i sinyallerle taşıyan sarmalayıcı
   ui/                  widget'lar; her biri GObject alt sınıfı
     window.rs            sekmeler, oturumlar, eylemler, bildirimler
-    home.rs              sabit "Hostlar" sekmesi: bölümler, arama, host ızgarası
-    host_card.rs         ızgaradaki host kartı
+    home.rs              sabit "Hostlar" sekmesi: görünümler (grup/etiket), arama, host ızgarası
+    host_card.rs         ızgaradaki host kutucuğu; kart ve kenar çubuğu eylem adları
+    host_editor.rs       host ekleme/düzenleme penceresi
+    dialogs.rs           ortak soru pencereleri (ad sor, onay al)
     terminal_page.rs     oturum sekmesi: VTE + oturum durumu
     preferences.rs       tercihler penceresi
     palette.rs           terminal renkleri
@@ -129,7 +131,7 @@ resources/
 | `~/.ssh/config` (+ `Include`) | Hostlar | Salt okunur |
 | `~/.config/sshalperen/` (`0700`) | Uygulama verileri | `store::secure_fs` |
 | `~/.config/sshalperen/settings.toml` (`0600`) | Ayarlar | `SettingsStore` |
-| `~/.config/sshalperen/hosts.toml` (`0600`) | Favori ve gruplar (host adına bağlı) | `LibraryStore` |
+| `~/.config/sshalperen/hosts.toml` (`0600`) | Gruplar; config hostlarının favori/grup/etiketleri (host adına bağlı); uygulamada kayıtlı hostlar (ADR 0005) | `LibraryStore` |
 
 ## Test stratejisi
 

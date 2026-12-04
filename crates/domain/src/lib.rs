@@ -9,14 +9,19 @@
 
 #![forbid(unsafe_code)]
 
+pub mod browse;
 pub mod host;
 pub mod library;
 pub mod session;
 pub mod settings;
 pub mod validate;
 
+pub use browse::{HostFilter, Shelf, arrange};
 pub use host::HostEntry;
-pub use library::{GroupName, HostLibrary, HostMeta, Section};
+pub use library::{
+    Connection, DraftField, GroupName, HostDraft, HostItem, HostKey, HostLabel, HostLibrary,
+    HostMeta, SavedHost, SavedId, Section, TagName, format_tags, parse_tags,
+};
 pub use session::{
     CommandLine, Destination, ExitStatus, InvalidTransition, Programs, SessionEvent, SessionSpec,
     SessionState,

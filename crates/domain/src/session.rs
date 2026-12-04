@@ -74,7 +74,12 @@ impl Destination {
 /// Bir sekmede ne çalışacağının tanımı. Yeniden bağlanma aynı tanımla yapılır.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SessionSpec {
-    Ssh(Destination),
+    /// `title`: sekmede gösterilecek ad (kayıtlı hostun adı); yoksa hedef gösterilir.
+    /// Komut satırına girmez.
+    Ssh {
+        destination: Destination,
+        title: Option<String>,
+    },
     LocalShell,
 }
 
@@ -99,9 +104,18 @@ impl CommandLine {
 }
 
 impl SessionSpec {
+    /// Başlıksız SSH oturumu (hızlı bağlanma).
+    pub fn ssh(destination: Destination) -> Self {
+        SessionSpec::Ssh {
+            destination,
+            title: None,
+        }
+    }
+
     pub fn title(&self) -> String {
         match self {
-            SessionSpec::Ssh(d) => d.display_name(),
+            SessionSpec::Ssh { title: Some(t), .. } => t.clone(),
+            SessionSpec::Ssh { destination, .. } => destination.display_name(),
             SessionSpec::LocalShell => "Yerel".to_string(),
         }
     }
@@ -113,9 +127,9 @@ impl SessionSpec {
     pub fn command(&self, programs: &Programs) -> CommandLine {
         let mut argv = Vec::new();
         match self {
-            SessionSpec::Ssh(dest) => {
+            SessionSpec::Ssh { destination, .. } => {
                 argv.push(programs.ssh.clone());
-                let host = match dest {
+                let host = match destination {
                     Destination::Alias(alias) => alias.as_str(),
                     Destination::Address { user, host, port } => {
                         if let Some(user) = user {
@@ -255,13 +269,16 @@ mod tests {
 
     #[test]
     fn alias_command_uses_separator() {
-        let spec = SessionSpec::Ssh(Destination::Alias(HostAlias::new("web").unwrap()));
+        let spec = SessionSpec::ssh(Destination::Alias(HostAlias::new("web").unwrap()));
         assert_eq!(argv(&spec), ["/usr/bin/ssh", "--", "web"]);
     }
 
     #[test]
     fn address_command_passes_user_and_port_as_separate_args() {
-        let spec = SessionSpec::Ssh(Destination::parse_address("root@10.0.0.1:2222").unwrap());
+        let spec = SessionSpec::Ssh {
+            destination: Destination::parse_address("root@10.0.0.1:2222").unwrap(),
+            title: Some("-oProxyCommand=x".into()),
+        };
         assert_eq!(
             argv(&spec),
             ["/usr/bin/ssh", "-l", "root", "-p", "2222", "--", "10.0.0.1"]

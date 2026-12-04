@@ -1,6 +1,6 @@
 # ADR 0004: Host listesinin kaynağı ~/.ssh/config, salt okunur
 
-- Durum: Kabul edildi
+- Durum: Kabul edildi (host ekleme kısmı ADR 0005 ile değişti)
 - Tarih: 2026-12-04
 
 ## Bağlam

@@ -1,37 +1,33 @@
 //! Sabit "Hostlar" sekmesi. Düzen `resources/ui/home.ui` içindedir.
 //!
-//! - Hostlar bölümlere ayrılır: Favoriler, gruplar (alfabetik), Diğer
-//!   (`domain::Section`). Her host tek bir bölümde görünür.
-//! - Host listesi `HostsService`ten, favori/grup bilgisi `LibraryService`ten
-//!   gelir; ikisinden biri değişince bölümler yeniden kurulur.
+//! - Gösterilen hostlar: `~/.ssh/config` hostları (`HostsService`) ve
+//!   uygulamada kayıtlı hostlar (`LibraryService`); birleştirme
+//!   `HostLibrary::items`, süzme/raflara ayırma `domain::arrange` işidir.
+//! - Solda görünümler: tüm hostlar, favoriler, gruplar, grupsuz, etiketler.
+//!   Grup ve etiket satırlarının menüsü yeniden adlandırma/silme sunar.
+//! - Herhangi bir veri değişince kenar çubuğu ve ızgara baştan kurulur.
+//!   Yüzlerce host için yeterince hızlıdır; binlerce host gerekirse tek bir
+//!   `GtkGridView` + bölüm başlıklarına geçilmelidir.
 //! - Sayfa oturum açmaz; isteği `session-requested` sinyaliyle pencereye
 //!   bildirir. Kullanıcı mesajları `toast` sinyaliyle gider.
-//!
-//! Not: bölüm başına `GtkFlowBox` kullanılır (kartlar önceden oluşturulur).
-//! Yüzlerce host için uygundur; binlerce host gerekirse tek bir
-//! `GtkGridView` + bölüm başlıklarına geçilmelidir.
 
-use std::cell::{OnceCell, RefCell};
-use std::collections::BTreeSet;
+use std::cell::{Cell, OnceCell, RefCell};
 use std::rc::Rc;
 use std::sync::OnceLock;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
-use domain::{Destination, GroupName, HostAlias, HostLibrary, Section, SessionSpec};
+use domain::{
+    Destination, GroupName, HostEntry, HostFilter, HostItem, HostKey, SessionSpec, Shelf, TagName,
+    arrange,
+};
 use gtk::glib;
 use gtk::glib::subclass::Signal;
 
-use super::host_card::{HostCard, actions};
+use super::dialogs;
+use super::host_card::{HostCard, action_item, actions};
+use super::host_editor::{EditTarget, HostEditor};
 use crate::model::{HostObject, HostsService, LibraryService, SessionRequest};
-
-/// Ekrandaki bir bölüm: içindeki hostları süzen model ve kutusu.
-#[derive(Debug)]
-struct SectionView {
-    container: gtk::Box,
-    filter: gtk::CustomFilter,
-    model: gtk::FilterListModel,
-}
 
 mod imp {
     use super::*;
@@ -40,19 +36,32 @@ mod imp {
     #[template(resource = "/io/github/alperen_cpu/SshAlperen/ui/home.ui")]
     pub struct HomePage {
         #[template_child]
-        pub section_list: TemplateChild<gtk::ListBox>,
+        pub nav_list: TemplateChild<gtk::ListBox>,
         #[template_child]
         pub search_entry: TemplateChild<gtk::SearchEntry>,
         #[template_child]
         pub content_stack: TemplateChild<gtk::Stack>,
         #[template_child]
-        pub sections_box: TemplateChild<gtk::Box>,
+        pub title_label: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub count_label: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub shelves_box: TemplateChild<gtk::Box>,
         #[template_child]
         pub empty_page: TemplateChild<adw::StatusPage>,
 
         pub hosts: OnceCell<HostsService>,
         pub library: OnceCell<LibraryService>,
-        pub(super) sections: RefCell<Vec<SectionView>>,
+        /// Tüm hostlar (config + kayıtlı), ada göre sıralı.
+        pub items: RefCell<Vec<HostItem>>,
+        /// Ekranda görünen hostlar, sırasıyla (hızlı bağlanma için).
+        pub visible: RefCell<Vec<HostItem>>,
+        /// Kenar çubuğunda seçili görünüm.
+        pub filter: RefCell<HostFilter>,
+        /// Kenar çubuğu satırlarının görünümleri (satır sırasıyla; başlık satırı `None`).
+        pub nav_filters: RefCell<Vec<Option<HostFilter>>>,
+        /// Kenar çubuğu kurulurken seçim değişikliği yok sayılır.
+        pub building_nav: Cell<bool>,
     }
 
     #[glib::object_subclass]
@@ -63,40 +72,7 @@ mod imp {
 
         fn class_init(klass: &mut Self::Class) {
             klass.bind_template();
-            klass.install_action(
-                actions::TOGGLE_FAVORITE,
-                Some(glib::VariantTy::STRING),
-                |page, _, param| {
-                    if let Some(alias) = param.and_then(alias_from_variant) {
-                        page.toggle_favorite(&alias);
-                    }
-                },
-            );
-            klass.install_action(
-                actions::SET_GROUP,
-                Some(glib::VariantTy::new("(ss)").expect("geçerli tip")),
-                |page, _, param| {
-                    let Some((alias, group)) = param.and_then(|v| v.get::<(String, String)>())
-                    else {
-                        return;
-                    };
-                    let Ok(alias) = HostAlias::new(alias) else {
-                        return;
-                    };
-                    // Boş grup adı: gruptan çıkar.
-                    let group = GroupName::new(&group).ok();
-                    page.library().update(|lib| lib.set_group(&alias, group));
-                },
-            );
-            klass.install_action(
-                actions::NEW_GROUP,
-                Some(glib::VariantTy::STRING),
-                |page, _, param| {
-                    if let Some(alias) = param.and_then(alias_from_variant) {
-                        page.ask_new_group(alias);
-                    }
-                },
-            );
+            install_actions(klass);
         }
 
         fn instance_init(obj: &glib::subclass::InitializingObject<Self>) {
@@ -130,8 +106,92 @@ glib::wrapper! {
         @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
 }
 
-fn alias_from_variant(v: &glib::Variant) -> Option<HostAlias> {
-    v.get::<String>().and_then(|s| HostAlias::new(s).ok())
+// --- Eylemler (adlar: host_card::actions) ---
+
+fn string_param(v: Option<&glib::Variant>) -> Option<String> {
+    v?.get::<String>()
+}
+
+fn key_param(v: Option<&glib::Variant>) -> Option<HostKey> {
+    HostKey::from_token(&string_param(v)?)
+}
+
+fn group_param(v: Option<&glib::Variant>) -> Option<GroupName> {
+    GroupName::new(&string_param(v)?).ok()
+}
+
+fn tag_param(v: Option<&glib::Variant>) -> Option<TagName> {
+    TagName::new(&string_param(v)?).ok()
+}
+
+fn install_actions(klass: &mut <imp::HomePage as ObjectSubclass>::Class) {
+    let s = Some(glib::VariantTy::STRING);
+    klass.install_action(actions::CONNECT, s, |page, _, p| {
+        if let Some(key) = key_param(p) {
+            page.connect_key(&key);
+        }
+    });
+    klass.install_action(actions::EDIT, s, |page, _, p| {
+        if let Some(key) = key_param(p) {
+            page.edit_host(Some(key));
+        }
+    });
+    klass.install_action(actions::TOGGLE_FAVORITE, s, |page, _, p| {
+        if let Some(key) = key_param(p) {
+            page.library().update(|lib| {
+                let favorite = lib.is_favorite(&key);
+                lib.set_favorite(&key, !favorite);
+            });
+        }
+    });
+    klass.install_action(
+        actions::SET_GROUP,
+        Some(glib::VariantTy::new("(ss)").expect("geçerli tip")),
+        |page, _, p| {
+            let Some((token, group)) = p.and_then(|v| v.get::<(String, String)>()) else {
+                return;
+            };
+            let Some(key) = HostKey::from_token(&token) else {
+                return;
+            };
+            // Boş grup adı: gruptan çıkar.
+            let group = GroupName::new(&group).ok();
+            page.library().update(|lib| lib.set_group(&key, group));
+        },
+    );
+    klass.install_action(actions::MOVE_TO_NEW_GROUP, s, |page, _, p| {
+        if let Some(key) = key_param(p) {
+            page.ask_new_group(Some(key));
+        }
+    });
+    klass.install_action(actions::DELETE_HOST, s, |page, _, p| {
+        if let Some(key) = key_param(p) {
+            page.ask_delete_host(key);
+        }
+    });
+    klass.install_action(actions::NEW_GROUP, None, |page, _, _| {
+        page.ask_new_group(None);
+    });
+    klass.install_action(actions::RENAME_GROUP, s, |page, _, p| {
+        if let Some(group) = group_param(p) {
+            page.ask_rename_group(group);
+        }
+    });
+    klass.install_action(actions::DELETE_GROUP, s, |page, _, p| {
+        if let Some(group) = group_param(p) {
+            page.ask_delete_group(group);
+        }
+    });
+    klass.install_action(actions::RENAME_TAG, s, |page, _, p| {
+        if let Some(tag) = tag_param(p) {
+            page.ask_rename_tag(tag);
+        }
+    });
+    klass.install_action(actions::DELETE_TAG, s, |page, _, p| {
+        if let Some(tag) = tag_param(p) {
+            page.ask_delete_tag(tag);
+        }
+    });
 }
 
 impl HomePage {
@@ -141,21 +201,23 @@ impl HomePage {
         let _ = imp.hosts.set(hosts.clone());
         let _ = imp.library.set(library.clone());
 
-        if let Some(first) = imp.section_list.row_at_index(0) {
-            imp.section_list.select_row(Some(&first));
-        }
         hosts.model().connect_items_changed(glib::clone!(
             #[weak]
             page,
-            move |_, _, _, _| page.rebuild_sections()
+            move |_, _, _, _| page.refresh()
         ));
         library.connect_changed(glib::clone!(
             #[weak]
             page,
-            move |_| page.rebuild_sections()
+            move |_| page.refresh()
+        ));
+        imp.nav_list.connect_row_selected(glib::clone!(
+            #[weak]
+            page,
+            move |_, row| page.on_nav_selected(row)
         ));
         page.setup_search();
-        page.rebuild_sections();
+        page.refresh();
         page
     }
 
@@ -198,144 +260,244 @@ impl HomePage {
         self.emit_by_name::<()>("toast", &[&msg.to_string()]);
     }
 
-    // --- Bölümler ---
-
-    /// Bölümleri baştan kurar: hangi bölümlerin gerektiği host listesine ve
-    /// favori/grup bilgisine bağlıdır.
-    fn rebuild_sections(&self) {
-        let imp = self.imp();
+    fn config_entries(&self) -> Vec<HostEntry> {
         let model = self.hosts().model();
-        let library = Rc::new(self.library().get());
-        let groups: Rc<[GroupName]> = library.groups().into();
-
-        let mut needed = BTreeSet::new();
-        for i in 0..model.n_items() {
-            if let Some(host) = model.item(i).and_downcast::<HostObject>() {
-                needed.insert(library.section(&host.entry().alias));
-            }
-        }
-
-        let mut sections = imp.sections.borrow_mut();
-        for old in sections.drain(..) {
-            imp.sections_box.remove(&old.container);
-        }
-        for section in needed {
-            let view = self.section_view(section, &model, &library, &groups);
-            imp.sections_box.append(&view.container);
-            sections.push(view);
-        }
-        drop(sections);
-        self.update_visibility();
+        (0..model.n_items())
+            .filter_map(|i| model.item(i).and_downcast::<HostObject>())
+            .map(|h| h.entry().clone())
+            .collect()
     }
 
-    fn section_view(
-        &self,
-        section: Section,
-        model: &gtk::gio::ListStore,
-        library: &Rc<HostLibrary>,
-        groups: &Rc<[GroupName]>,
-    ) -> SectionView {
-        let title = section.title();
-        let filter = gtk::CustomFilter::new(glib::clone!(
-            #[weak(rename_to = page)]
-            self,
-            #[strong]
-            library,
-            #[upgrade_or]
-            false,
-            move |obj| {
-                let query = page.imp().search_entry.text();
-                obj.downcast_ref::<HostObject>().is_some_and(|h| {
-                    library.section(&h.entry().alias) == section && h.entry().matches(&query)
-                })
-            }
-        ));
-        let filtered = gtk::FilterListModel::new(Some(model.clone()), Some(filter.clone()));
+    fn item(&self, key: &HostKey) -> Option<HostItem> {
+        self.imp()
+            .items
+            .borrow()
+            .iter()
+            .find(|i| i.key == *key)
+            .cloned()
+    }
 
+    /// Veriler değişti: listeyi, kenar çubuğunu ve ızgarayı yeniden kurar.
+    fn refresh(&self) {
+        let items = self.library().get().items(&self.config_entries());
+        self.imp().items.replace(items);
+        self.rebuild_nav();
+        self.rebuild_shelves();
+    }
+
+    // --- Kenar çubuğu ---
+
+    fn rebuild_nav(&self) {
+        let imp = self.imp();
+        let library = self.library().get();
+        let items = imp.items.borrow();
+        let mut rows: Vec<(gtk::ListBoxRow, Option<HostFilter>)> = Vec::new();
+        let count = |f: &HostFilter| f.count(&items);
+
+        for (icon, filter) in [
+            ("view-grid-symbolic", HostFilter::All),
+            ("starred-symbolic", HostFilter::Favorites),
+        ] {
+            let row = nav_row(Icon::Name(icon), &filter.title(), count(&filter), None);
+            rows.push((row, Some(filter)));
+        }
+
+        rows.push((nav_heading("GRUPLAR"), None));
+        for group in library.groups() {
+            let target = group.as_str().to_variant();
+            let menu = gtk::gio::Menu::new();
+            menu.append_item(&action_item(
+                "Yeniden adlandır…",
+                actions::RENAME_GROUP,
+                &target,
+            ));
+            menu.append_item(&action_item("Sil…", actions::DELETE_GROUP, &target));
+            let filter = HostFilter::Group(group.clone());
+            let row = nav_row(
+                Icon::Name("folder-symbolic"),
+                group.as_str(),
+                count(&filter),
+                Some(menu),
+            );
+            rows.push((row, Some(filter)));
+        }
+        let ungrouped = HostFilter::Ungrouped;
+        let row = nav_row(
+            Icon::Name("folder-open-symbolic"),
+            &ungrouped.title(),
+            count(&ungrouped),
+            None,
+        );
+        rows.push((row, Some(ungrouped)));
+
+        let tags = library.tags();
+        if !tags.is_empty() {
+            rows.push((nav_heading("ETİKETLER"), None));
+        }
+        for tag in tags {
+            let target = tag.as_str().to_variant();
+            let menu = gtk::gio::Menu::new();
+            menu.append_item(&action_item(
+                "Yeniden adlandır…",
+                actions::RENAME_TAG,
+                &target,
+            ));
+            menu.append_item(&action_item(
+                "Hostlardan kaldır…",
+                actions::DELETE_TAG,
+                &target,
+            ));
+            let filter = HostFilter::Tag(tag.clone());
+            let row = nav_row(Icon::Hash, tag.as_str(), count(&filter), Some(menu));
+            rows.push((row, Some(filter)));
+        }
+        drop(items);
+
+        // Seçili görünüm artık yoksa (grup silindi vb.) tüm hostlara dön.
+        let current = imp.filter.borrow().clone();
+        let selected = rows
+            .iter()
+            .position(|(_, f)| f.as_ref() == Some(&current))
+            .unwrap_or(0);
+        if selected == 0 {
+            imp.filter.replace(HostFilter::All);
+        }
+
+        imp.building_nav.set(true);
+        imp.nav_list.remove_all();
+        let mut filters = Vec::with_capacity(rows.len());
+        for (i, (row, filter)) in rows.into_iter().enumerate() {
+            imp.nav_list.append(&row);
+            if i == selected {
+                imp.nav_list.select_row(Some(&row));
+            }
+            filters.push(filter);
+        }
+        imp.nav_filters.replace(filters);
+        imp.building_nav.set(false);
+    }
+
+    fn on_nav_selected(&self, row: Option<&gtk::ListBoxRow>) {
+        let imp = self.imp();
+        if imp.building_nav.get() {
+            return;
+        }
+        let filter = row
+            .and_then(|r| usize::try_from(r.index()).ok())
+            .and_then(|i| imp.nav_filters.borrow().get(i).cloned().flatten());
+        if let Some(filter) = filter {
+            imp.filter.replace(filter);
+            self.rebuild_shelves();
+        }
+    }
+
+    // --- Izgara ---
+
+    fn rebuild_shelves(&self) {
+        let imp = self.imp();
+        let filter = imp.filter.borrow().clone();
+        let query = imp.search_entry.text();
+        let groups = self.library().get().groups();
+        let items = imp.items.borrow().clone();
+        let shelves = arrange(&items, &filter, &query);
+
+        imp.title_label.set_label(&filter.title());
+        let mut summary = format!("{} host", filter.count(&items));
+        if filter == HostFilter::All {
+            summary.push_str(&format!(
+                " · {} favori · {} grup",
+                HostFilter::Favorites.count(&items),
+                groups.len()
+            ));
+        }
+        imp.count_label.set_label(&summary);
+
+        while let Some(child) = imp.shelves_box.first_child() {
+            imp.shelves_box.remove(&child);
+        }
+        let mut visible = Vec::new();
+        for shelf in shelves {
+            visible.extend(shelf.items.iter().cloned());
+            imp.shelves_box.append(&self.shelf_view(shelf, &groups));
+        }
+        let nothing_visible = visible.is_empty();
+        imp.visible.replace(visible);
+
+        if !nothing_visible {
+            imp.content_stack.set_visible_child_name("hosts");
+            return;
+        }
+        // AdwStatusPage açıklaması Pango işaretlemesi yorumlar: kullanıcı metni kaçırılır.
+        let query = query.trim();
+        let (title, description) = if items.is_empty() {
+            (
+                "Host yok".to_string(),
+                "“Yeni host” ile ekle ya da ~/.ssh/config dosyana Host yaz. \
+                 Yukarıya user@host yazıp Enter'a basarak da bağlanabilirsin."
+                    .to_string(),
+            )
+        } else if !query.is_empty() {
+            (
+                "Eşleşen host yok".to_string(),
+                format!(
+                    "Enter'a basarak doğrudan bağlan: {}",
+                    glib::markup_escape_text(query)
+                ),
+            )
+        } else {
+            (
+                format!("{}: boş", filter.title()),
+                "Kart menüsündeki “Gruba taşı” ya da “Düzenle…” ile hostları buraya ekleyebilirsin."
+                    .to_string(),
+            )
+        };
+        imp.empty_page.set_title(&title);
+        imp.empty_page.set_description(Some(&description));
+        imp.content_stack.set_visible_child_name("empty");
+    }
+
+    fn shelf_view(&self, shelf: Shelf, groups: &[GroupName]) -> gtk::Box {
+        let container = gtk::Box::new(gtk::Orientation::Vertical, 10);
+        if let Some(title) = &shelf.title {
+            container.append(
+                &gtk::Label::builder()
+                    .label(title)
+                    .xalign(0.0)
+                    .ellipsize(gtk::pango::EllipsizeMode::End)
+                    .css_classes(["shelf-title"])
+                    .build(),
+            );
+        }
         let flow = gtk::FlowBox::builder()
             .selection_mode(gtk::SelectionMode::None)
             .activate_on_single_click(true)
             .homogeneous(true)
             .min_children_per_line(1)
-            .max_children_per_line(6)
-            .column_spacing(12)
-            .row_spacing(12)
+            .max_children_per_line(8)
+            .column_spacing(14)
+            .row_spacing(14)
             .css_classes(["host-grid"])
             .build();
-        flow.bind_model(
-            Some(&filtered),
-            glib::clone!(
-                #[strong]
-                library,
-                #[strong]
-                groups,
-                move |obj| {
-                    let card = HostCard::default();
-                    if let Some(host) = obj.downcast_ref::<HostObject>() {
-                        card.bind(host.entry(), &library.meta(&host.entry().alias), &groups);
-                    }
-                    card.upcast()
-                }
-            ),
-        );
+        for item in &shelf.items {
+            let card = HostCard::default();
+            card.bind(item, groups);
+            flow.insert(&card, -1);
+        }
+        let items = Rc::new(shelf.items);
         flow.connect_child_activated(glib::clone!(
             #[weak(rename_to = page)]
             self,
-            #[weak]
-            filtered,
             move |_, child| {
-                let host = u32::try_from(child.index())
+                let item = usize::try_from(child.index())
                     .ok()
-                    .and_then(|i| filtered.item(i))
-                    .and_downcast::<HostObject>();
-                if let Some(host) = host {
-                    page.connect_to(&host);
+                    .and_then(|i| items.get(i));
+                if let Some(item) = item {
+                    page.request(item.session());
                 }
             }
         ));
-
-        let header = gtk::Label::builder()
-            .label(title)
-            .xalign(0.0)
-            .css_classes(["heading", "host-section-title"])
-            .build();
-        let container = gtk::Box::new(gtk::Orientation::Vertical, 6);
-        container.append(&header);
         container.append(&flow);
-        SectionView {
-            container,
-            filter,
-            model: filtered,
-        }
-    }
-
-    /// Boş bölümleri gizler; hiçbir şey görünmüyorsa boş durum ekranını gösterir.
-    fn update_visibility(&self) {
-        let imp = self.imp();
-        let mut visible = 0;
-        for view in imp.sections.borrow().iter() {
-            let n = view.model.n_items();
-            view.container.set_visible(n > 0);
-            visible += n;
-        }
-        if visible > 0 {
-            imp.content_stack.set_visible_child_name("hosts");
-            return;
-        }
-        let query = imp.search_entry.text();
-        if self.hosts().model().n_items() == 0 {
-            imp.empty_page.set_title("Host yok");
-            imp.empty_page.set_description(Some(
-                "~/.ssh/config dosyasına Host ekle ya da yukarıya user@host yazıp Enter'a bas.",
-            ));
-        } else {
-            imp.empty_page.set_title("Eşleşen host yok");
-            imp.empty_page.set_description(Some(&format!(
-                "Enter'a basarak doğrudan bağlan: {}",
-                glib::markup_escape_text(query.trim())
-            )));
-        }
-        imp.content_stack.set_visible_child_name("empty");
+        container
     }
 
     // --- Arama ve bağlanma ---
@@ -345,12 +507,7 @@ impl HomePage {
         imp.search_entry.connect_search_changed(glib::clone!(
             #[weak(rename_to = page)]
             self,
-            move |_| {
-                for view in page.imp().sections.borrow().iter() {
-                    view.filter.changed(gtk::FilterChange::Different);
-                }
-                page.update_visibility();
-            }
+            move |_| page.rebuild_shelves()
         ));
         imp.search_entry.connect_activate(glib::clone!(
             #[weak(rename_to = page)]
@@ -359,32 +516,24 @@ impl HomePage {
         ));
     }
 
-    fn connect_to(&self, host: &HostObject) {
-        self.request(SessionSpec::Ssh(Destination::Alias(
-            host.entry().alias.clone(),
-        )));
+    fn connect_key(&self, key: &HostKey) {
+        if let Some(item) = self.item(key) {
+            self.request(item.session());
+        }
     }
 
-    /// Ekranda görünen ilk host (bölüm sırasıyla).
-    fn first_visible_host(&self) -> Option<HostObject> {
-        self.imp()
-            .sections
-            .borrow()
-            .iter()
-            .find_map(|view| view.model.item(0).and_downcast::<HostObject>())
-    }
-
-    /// Arama kutusunda Enter: ilk görünen host'a, yoksa yazılan adrese bağlan.
+    /// Arama kutusunda Enter: ilk görünen hosta, yoksa yazılan adrese bağlan.
     fn quick_connect(&self) {
         let entry = &self.imp().search_entry;
         let query = entry.text().trim().to_string();
         if query.is_empty() {
             return;
         }
-        let spec = match self.first_visible_host() {
-            Some(host) => SessionSpec::Ssh(Destination::Alias(host.entry().alias.clone())),
+        let first = self.imp().visible.borrow().first().cloned();
+        let spec = match first {
+            Some(item) => item.session(),
             None => match Destination::parse_address(&query) {
-                Ok(dest) => SessionSpec::Ssh(dest),
+                Ok(dest) => SessionSpec::ssh(dest),
                 Err(e) => {
                     entry.error_bell();
                     self.toast(&format!("Geçersiz adres: {e}"));
@@ -396,55 +545,221 @@ impl HomePage {
         self.request(spec);
     }
 
-    // --- Favori ve gruplar ---
+    // --- Host düzenleme ---
 
-    fn toggle_favorite(&self, alias: &HostAlias) {
-        self.library().update(|lib| {
-            let favorite = lib.is_favorite(alias);
-            lib.set_favorite(alias, !favorite);
+    /// Düzenleme penceresini açar; `None`: yeni host.
+    pub fn edit_host(&self, key: Option<HostKey>) {
+        let target = match key {
+            None => EditTarget::New,
+            Some(HostKey::Saved(id)) if self.library().get().saved(id).is_some() => {
+                EditTarget::Saved(id)
+            }
+            Some(HostKey::Config(alias)) => {
+                match self.config_entries().into_iter().find(|e| e.alias == alias) {
+                    Some(entry) => EditTarget::Config(entry),
+                    None => return self.toast(&format!("Host bulunamadı: {alias}")),
+                }
+            }
+            Some(HostKey::Saved(_)) => return self.toast("Host bulunamadı"),
+        };
+        HostEditor::new(self.library(), target).present(Some(self));
+    }
+
+    fn ask_delete_host(&self, key: HostKey) {
+        let HostKey::Saved(id) = key else {
+            return;
+        };
+        let Some(item) = self.item(&key) else {
+            return;
+        };
+        let library = self.library().clone();
+        dialogs::confirm(
+            self,
+            "Host silinsin mi?",
+            &format!("“{}” uygulamadan silinecek.", item.label),
+            "Sil",
+            move || library.update(|lib| lib.remove_saved(id)),
+        );
+    }
+
+    // --- Gruplar ve etiketler ---
+
+    /// Yeni grup adı sorar; `key` verilirse host o gruba taşınır.
+    fn ask_new_group(&self, key: Option<HostKey>) {
+        let body = match key.as_ref().and_then(|k| self.item(k)) {
+            Some(item) => format!("“{}” bu gruba taşınacak.", item.label),
+            None => "Hostları sonra kart menüsünden ya da düzenleme penceresinden taşıyabilirsin."
+                .to_string(),
+        };
+        let library = self.library().clone();
+        dialogs::ask_name(
+            self,
+            "Yeni grup",
+            &body,
+            "Oluştur",
+            "",
+            |s| GroupName::new(s).is_ok(),
+            move |name| {
+                let Ok(group) = GroupName::new(&name) else {
+                    return;
+                };
+                library.update(|lib| match &key {
+                    Some(key) => lib.set_group(key, Some(group)),
+                    None => {
+                        lib.add_group(&group);
+                    }
+                });
+            },
+        );
+    }
+
+    fn ask_rename_group(&self, group: GroupName) {
+        let page = self.downgrade();
+        let initial = group.to_string();
+        dialogs::ask_name(
+            self,
+            "Grubu yeniden adlandır",
+            "Aynı adda bir grup varsa ikisi birleşir.",
+            "Kaydet",
+            &initial,
+            |s| GroupName::new(s).is_ok(),
+            move |name| {
+                let (Some(page), Ok(new)) = (page.upgrade(), GroupName::new(&name)) else {
+                    return;
+                };
+                let follow = *page.imp().filter.borrow() == HostFilter::Group(group.clone());
+                if follow {
+                    page.imp().filter.replace(HostFilter::Group(new.clone()));
+                }
+                page.library().update(|lib| {
+                    lib.rename_group(&group, &new);
+                });
+            },
+        );
+    }
+
+    fn ask_delete_group(&self, group: GroupName) {
+        let count = HostFilter::Group(group.clone()).count(&self.imp().items.borrow());
+        let body = if count == 0 {
+            format!("“{group}” grubu silinecek.")
+        } else {
+            format!(
+                "“{group}” grubu silinecek. İçindeki {count} host grupsuz kalır; hostlar silinmez."
+            )
+        };
+        let library = self.library().clone();
+        dialogs::confirm(self, "Grup silinsin mi?", &body, "Sil", move || {
+            library.update(|lib| lib.delete_group(&group));
         });
     }
 
-    /// Yeni grup adı sorar ve host'u o gruba taşır.
-    fn ask_new_group(&self, alias: HostAlias) {
-        const CREATE: &str = "create";
-        let entry = gtk::Entry::builder()
-            .placeholder_text("Grup adı")
-            .activates_default(true)
+    fn ask_rename_tag(&self, tag: TagName) {
+        let page = self.downgrade();
+        let initial = tag.to_string();
+        dialogs::ask_name(
+            self,
+            "Etiketi yeniden adlandır",
+            "Etiket tüm hostlarda değişir.",
+            "Kaydet",
+            &initial,
+            |s| TagName::new(s).is_ok(),
+            move |name| {
+                let (Some(page), Ok(new)) = (page.upgrade(), TagName::new(&name)) else {
+                    return;
+                };
+                let follow = *page.imp().filter.borrow() == HostFilter::Tag(tag.clone());
+                if follow {
+                    page.imp().filter.replace(HostFilter::Tag(new.clone()));
+                }
+                page.library().update(|lib| lib.rename_tag(&tag, &new));
+            },
+        );
+    }
+
+    fn ask_delete_tag(&self, tag: TagName) {
+        let library = self.library().clone();
+        dialogs::confirm(
+            self,
+            "Etiket kaldırılsın mı?",
+            &format!("“#{tag}” etiketi tüm hostlardan kaldırılacak; hostlar silinmez."),
+            "Kaldır",
+            move || library.update(|lib| lib.delete_tag(&tag)),
+        );
+    }
+}
+
+// --- Kenar çubuğu satırları ---
+
+enum Icon {
+    Name(&'static str),
+    /// Etiketler için `#` işareti.
+    Hash,
+}
+
+fn nav_heading(text: &str) -> gtk::ListBoxRow {
+    gtk::ListBoxRow::builder()
+        .selectable(false)
+        .activatable(false)
+        .focusable(false)
+        .css_classes(["nav-heading"])
+        .child(&gtk::Label::builder().label(text).xalign(0.0).build())
+        .build()
+}
+
+/// Bir görünüm satırı: simge, ad, sayı; grup/etiket satırlarında ⋯ menüsü
+/// (sağ tıkla da açılır).
+fn nav_row(icon: Icon, label: &str, count: usize, menu: Option<gtk::gio::Menu>) -> gtk::ListBoxRow {
+    let row_box = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+    let icon: gtk::Widget = match icon {
+        Icon::Name(name) => gtk::Image::from_icon_name(name).upcast(),
+        Icon::Hash => gtk::Label::builder()
+            .label("#")
+            .width_chars(2)
+            .css_classes(["nav-hash"])
+            .build()
+            .upcast(),
+    };
+    row_box.append(&icon);
+    row_box.append(
+        &gtk::Label::builder()
+            .label(label)
+            .xalign(0.0)
+            .hexpand(true)
+            .ellipsize(gtk::pango::EllipsizeMode::End)
+            .build(),
+    );
+    row_box.append(
+        &gtk::Label::builder()
+            .label(count.to_string())
+            .css_classes(["nav-count"])
+            .build(),
+    );
+    let row = gtk::ListBoxRow::builder()
+        .child(&row_box)
+        .tooltip_text(label)
+        .build();
+
+    if let Some(menu) = menu {
+        let button = gtk::MenuButton::builder()
+            .icon_name("view-more-symbolic")
+            .menu_model(&menu)
+            .tooltip_text("İşlemler")
+            .valign(gtk::Align::Center)
+            .css_classes(["flat", "circular", "nav-row-menu"])
             .build();
-        let dialog = adw::AlertDialog::builder()
-            .heading("Yeni grup")
-            .body(format!("{alias} bu gruba taşınacak."))
-            .extra_child(&entry)
-            .default_response(CREATE)
-            .close_response("cancel")
+        row_box.append(&button);
+        let click = gtk::GestureClick::builder()
+            .button(gtk::gdk::BUTTON_SECONDARY)
             .build();
-        dialog.add_responses(&[("cancel", "Vazgeç"), (CREATE, "Oluştur")]);
-        dialog.set_response_appearance(CREATE, adw::ResponseAppearance::Suggested);
-        dialog.set_response_enabled(CREATE, false);
-        entry.connect_changed(glib::clone!(
+        click.connect_pressed(glib::clone!(
             #[weak]
-            dialog,
-            move |entry| {
-                dialog.set_response_enabled(CREATE, GroupName::new(&entry.text()).is_ok());
+            button,
+            move |gesture, _, _, _| {
+                gesture.set_state(gtk::EventSequenceState::Claimed);
+                button.popup();
             }
         ));
-        dialog.connect_response(
-            Some(CREATE),
-            glib::clone!(
-                #[weak(rename_to = page)]
-                self,
-                #[weak]
-                entry,
-                move |_, _| {
-                    if let Ok(group) = GroupName::new(&entry.text()) {
-                        page.library()
-                            .update(|lib| lib.set_group(&alias, Some(group)));
-                    }
-                }
-            ),
-        );
-        dialog.present(Some(self));
-        entry.grab_focus();
+        row.add_controller(click);
     }
+    row
 }

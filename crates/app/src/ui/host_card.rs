@@ -1,24 +1,36 @@
-//! Host ızgarasındaki kart. Düzen `resources/ui/host-card.ui` içindedir.
+//! Host ızgarasındaki kutucuk. Düzen `resources/ui/host-card.ui` içindedir.
 //!
-//! Kart yalnızca gösterir; düğme ve menü öğeleri `home.*` eylemlerini
-//! (bkz. `home.rs`) host adını hedef vererek tetikler.
+//! Kutucuk yalnızca gösterir; düğme ve menü öğeleri `home.*` eylemlerini
+//! (bkz. `home.rs`) host kimliğini (`HostKey::token`) hedef vererek tetikler.
 
 use std::cell::OnceCell;
 
 use adw::subclass::prelude::*;
-use domain::{GroupName, HostEntry, HostMeta};
+use domain::{GroupName, HostItem, HostKey};
 use gtk::prelude::*;
 use gtk::{gdk, gio, glib};
 
-/// Kartın eylemleri; `HomePage` bu adlarla kurar.
+/// Kartın ve kenar çubuğunun eylemleri; `HomePage` bu adlarla kurar.
+/// Hedefi `s` olanlar host kimliğini (`HostKey::token`) ya da grup/etiket adını alır.
 pub mod actions {
-    /// Hedef: host adı (`s`).
+    pub const CONNECT: &str = "home.connect";
+    pub const EDIT: &str = "home.edit";
     pub const TOGGLE_FAVORITE: &str = "home.toggle-favorite";
-    /// Hedef: (host adı, grup adı) (`(ss)`); boş grup adı "gruptan çıkar".
+    /// Hedef: (host kimliği, grup adı) (`(ss)`); boş grup adı "gruptan çıkar".
     pub const SET_GROUP: &str = "home.set-group";
-    /// Hedef: host adı (`s`).
+    /// Hedef: host kimliği; yeni grup adı sorar ve hostu oraya taşır.
+    pub const MOVE_TO_NEW_GROUP: &str = "home.move-to-new-group";
+    pub const DELETE_HOST: &str = "home.delete-host";
+    /// Parametresiz.
     pub const NEW_GROUP: &str = "home.new-group";
+    pub const RENAME_GROUP: &str = "home.rename-group";
+    pub const DELETE_GROUP: &str = "home.delete-group";
+    pub const RENAME_TAG: &str = "home.rename-tag";
+    pub const DELETE_TAG: &str = "home.delete-tag";
 }
+
+/// Kartta gösterilen en fazla etiket; fazlası "+n" olarak yazılır.
+const MAX_TAGS: usize = 3;
 
 mod imp {
     use super::*;
@@ -27,9 +39,13 @@ mod imp {
     #[template(resource = "/io/github/alperen_cpu/SshAlperen/ui/host-card.ui")]
     pub struct HostCard {
         #[template_child]
+        pub avatar_icon: TemplateChild<gtk::Image>,
+        #[template_child]
         pub title_label: TemplateChild<gtk::Label>,
         #[template_child]
         pub subtitle_label: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub tags_box: TemplateChild<gtk::Box>,
         #[template_child]
         pub favorite_button: TemplateChild<gtk::Button>,
         #[template_child]
@@ -56,25 +72,7 @@ mod imp {
     impl ObjectImpl for HostCard {
         fn constructed(&self) {
             self.parent_constructed();
-            let obj = self.obj();
-            let context_menu = gtk::PopoverMenu::from_model(None::<&gio::MenuModel>);
-            context_menu.set_parent(&*obj);
-            context_menu.set_has_arrow(false);
-            context_menu.set_halign(gtk::Align::Start);
-            let _ = self.context_menu.set(context_menu);
-
-            let click = gtk::GestureClick::builder()
-                .button(gdk::BUTTON_SECONDARY)
-                .build();
-            click.connect_pressed(glib::clone!(
-                #[weak]
-                obj,
-                move |gesture, _, x, y| {
-                    gesture.set_state(gtk::EventSequenceState::Claimed);
-                    obj.show_context_menu(x, y);
-                }
-            ));
-            obj.add_controller(click);
+            let _ = self.context_menu.set(attach_context_menu(&*self.obj()));
         }
 
         fn dispose(&self) {
@@ -101,18 +99,42 @@ impl Default for HostCard {
 }
 
 impl HostCard {
-    /// Kartı bir host'a bağlar. `groups`: menüde listelenecek mevcut gruplar.
-    pub fn bind(&self, entry: &HostEntry, meta: &HostMeta, groups: &[GroupName]) {
+    /// Kartı bir hosta bağlar. `groups`: menüde listelenecek mevcut gruplar.
+    pub fn bind(&self, item: &HostItem, groups: &[GroupName]) {
         let imp = self.imp();
-        let alias = entry.alias.as_str();
-        let subtitle = entry.subtitle();
+        let token = item.key.token();
 
         // Etiketler düz metin gösterir (markup kapalı); config'teki değerler yorumlanmaz.
-        imp.title_label.set_label(alias);
-        imp.subtitle_label.set_label(&subtitle);
-        self.set_tooltip_text(Some(&format!("{alias}\n{subtitle}")));
+        imp.title_label.set_label(&item.label);
+        imp.subtitle_label.set_label(&item.subtitle);
+        let source = match item.key {
+            HostKey::Config(_) => "~/.ssh/config",
+            HostKey::Saved(_) => "Uygulamada kayıtlı",
+        };
+        self.set_tooltip_text(Some(&format!(
+            "{}\n{}\n{source}",
+            item.label, item.subtitle
+        )));
+        imp.avatar_icon.set_icon_name(Some(match item.key {
+            HostKey::Config(_) => "network-server-symbolic",
+            HostKey::Saved(_) => "computer-symbolic",
+        }));
 
-        let (icon, tooltip) = if meta.favorite {
+        while let Some(child) = imp.tags_box.first_child() {
+            imp.tags_box.remove(&child);
+        }
+        let tags = item.meta.tags();
+        for tag in tags.iter().take(MAX_TAGS) {
+            imp.tags_box.append(&chip(tag.as_str()));
+        }
+        if tags.len() > MAX_TAGS {
+            imp.tags_box
+                .append(&chip(&format!("+{}", tags.len() - MAX_TAGS)));
+        }
+        imp.tags_box.set_visible(!tags.is_empty());
+
+        let favorite = item.meta.favorite;
+        let (icon, tooltip) = if favorite {
             ("starred-symbolic", "Favorilerden çıkar")
         } else {
             ("non-starred-symbolic", "Favorilere ekle")
@@ -120,82 +142,124 @@ impl HostCard {
         imp.favorite_button.set_icon_name(icon);
         imp.favorite_button.set_tooltip_text(Some(tooltip));
         imp.favorite_button
-            .set_action_target_value(Some(&alias.to_variant()));
-        if meta.favorite {
+            .set_action_target_value(Some(&token.to_variant()));
+        if favorite {
             imp.favorite_button.add_css_class("is-favorite");
         } else {
             imp.favorite_button.remove_css_class("is-favorite");
         }
 
-        let menu = card_menu(alias, meta, groups);
+        let menu = card_menu(item, groups);
         imp.menu_button.set_menu_model(Some(&menu));
         if let Some(context_menu) = imp.context_menu.get() {
             context_menu.set_menu_model(Some(&menu));
         }
     }
-
-    fn show_context_menu(&self, x: f64, y: f64) {
-        let Some(menu) = self.imp().context_menu.get() else {
-            return;
-        };
-        // Koordinatlar karta göredir; tam sayıya yuvarlamak yeterli.
-        menu.set_pointing_to(Some(&gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
-        menu.popup();
-    }
 }
 
-/// Kart menüsü: favori, gruba taşı (mevcut gruplar), yeni grup, gruptan çıkar.
-fn card_menu(alias: &str, meta: &HostMeta, groups: &[GroupName]) -> gio::Menu {
+fn chip(text: &str) -> gtk::Label {
+    gtk::Label::builder()
+        .label(text)
+        .ellipsize(gtk::pango::EllipsizeMode::End)
+        .max_width_chars(12)
+        .css_classes(["tag-chip"])
+        .build()
+}
+
+/// Bir widget'a sağ tık menüsü ekler; menü modeli sonradan verilir.
+/// Dönen menü, widget'ın `dispose`unda `unparent` edilmelidir.
+pub fn attach_context_menu(widget: &impl IsA<gtk::Widget>) -> gtk::PopoverMenu {
+    let menu = gtk::PopoverMenu::from_model(None::<&gio::MenuModel>);
+    menu.set_parent(widget);
+    menu.set_has_arrow(false);
+    menu.set_halign(gtk::Align::Start);
+
+    let click = gtk::GestureClick::builder()
+        .button(gdk::BUTTON_SECONDARY)
+        .build();
+    click.connect_pressed(glib::clone!(
+        #[weak]
+        menu,
+        move |gesture, _, x, y| {
+            gesture.set_state(gtk::EventSequenceState::Claimed);
+            if menu.menu_model().is_none() {
+                return;
+            }
+            // Koordinatlar widget'a göredir; tam sayıya yuvarlamak yeterli.
+            menu.set_pointing_to(Some(&gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
+            menu.popup();
+        }
+    ));
+    widget.add_controller(click);
+    menu
+}
+
+/// Kart menüsü: bağlan, düzenle; favori, gruba taşı, gruptan çıkar; sil.
+fn card_menu(item: &HostItem, groups: &[GroupName]) -> gio::Menu {
+    let token = item.key.token();
+    let target = token.to_variant();
     let menu = gio::Menu::new();
-    let favorite_label = if meta.favorite {
+
+    let main = gio::Menu::new();
+    main.append_item(&action_item("Bağlan", actions::CONNECT, &target));
+    main.append_item(&action_item("Düzenle…", actions::EDIT, &target));
+    menu.append_section(None, &main);
+
+    let organize = gio::Menu::new();
+    let favorite_label = if item.meta.favorite {
         "Favorilerden çıkar"
     } else {
         "Favorilere ekle"
     };
-    menu.append_item(&action_item(
+    organize.append_item(&action_item(
         favorite_label,
         actions::TOGGLE_FAVORITE,
-        &alias.to_variant(),
+        &target,
     ));
-
-    let current = meta.group();
+    let current = item.meta.group();
     let move_to = gio::Menu::new();
     let existing = gio::Menu::new();
     for group in groups.iter().filter(|g| Some(*g) != current.as_ref()) {
         existing.append_item(&action_item(
             &escape_mnemonic(group.as_str()),
             actions::SET_GROUP,
-            &(alias, group.as_str()).to_variant(),
+            &(token.as_str(), group.as_str()).to_variant(),
         ));
     }
     move_to.append_section(None, &existing);
     let manage = gio::Menu::new();
     manage.append_item(&action_item(
         "Yeni grup…",
-        actions::NEW_GROUP,
-        &alias.to_variant(),
+        actions::MOVE_TO_NEW_GROUP,
+        &target,
     ));
     move_to.append_section(None, &manage);
-    menu.append_submenu(Some("Gruba taşı"), &move_to);
-
+    organize.append_submenu(Some("Gruba taşı"), &move_to);
     if current.is_some() {
-        menu.append_item(&action_item(
+        organize.append_item(&action_item(
             "Gruptan çıkar",
             actions::SET_GROUP,
-            &(alias, "").to_variant(),
+            &(token.as_str(), "").to_variant(),
         ));
+    }
+    menu.append_section(None, &organize);
+
+    if matches!(item.key, HostKey::Saved(_)) {
+        let danger = gio::Menu::new();
+        danger.append_item(&action_item("Sil…", actions::DELETE_HOST, &target));
+        menu.append_section(None, &danger);
     }
     menu
 }
 
-fn action_item(label: &str, action: &str, target: &glib::Variant) -> gio::MenuItem {
+pub fn action_item(label: &str, action: &str, target: &glib::Variant) -> gio::MenuItem {
     let item = gio::MenuItem::new(Some(label), None);
     item.set_action_and_target_value(Some(action), Some(target));
     item
 }
 
-/// Menü etiketlerinde `_` kısayol harfi işaretidir; grup adındaki `_`
-/// görünür kalsın diye ikiye katlanır.
-fn escape_mnemonic(s: &str) -> String {
+/// Menü etiketlerinde `_` kısayol harfi işaretidir; addaki `_` görünür
+/// kalsın diye ikiye katlanır.
+pub fn escape_mnemonic(s: &str) -> String {
     s.replace('_', "__")
 }

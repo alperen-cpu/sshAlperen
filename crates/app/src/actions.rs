@@ -14,6 +14,9 @@ pub mod win {
     pub const PASTE: &str = "paste";
     pub const RELOAD_HOSTS: &str = "reload-hosts";
     pub const PREFERENCES: &str = "preferences";
+    pub const NEW_HOST: &str = "new-host";
+    /// Hedef: host kimliği (`HostKey::token`, ör. `c:web`, `s:3`).
+    pub const EDIT_HOST: &str = "edit-host";
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -46,6 +49,10 @@ pub const SHORTCUTS: &[Shortcut] = &[
     Shortcut {
         action: win::PASTE,
         accels: &["<Ctrl><Shift>v"],
+    },
+    Shortcut {
+        action: win::NEW_HOST,
+        accels: &["<Ctrl><Shift>n"],
     },
     // GNOME standardı. Ctrl+, terminal programları için anlamlı bir tuş üretmez.
     Shortcut {

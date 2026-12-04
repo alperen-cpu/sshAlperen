@@ -221,7 +221,7 @@ mod tests {
     fn library_round_trip_uses_its_own_file() {
         let dir = tempfile::tempdir().unwrap();
         let store = LibraryStore::at(dir.path().join(<HostLibrary as Versioned>::FILE_NAME));
-        let web = domain::HostAlias::new("web").unwrap();
+        let web = domain::HostKey::Config(domain::HostAlias::new("web").unwrap());
         let mut lib = HostLibrary::default();
         lib.set_favorite(&web, true);
         store.save(&lib).unwrap();

@@ -9,7 +9,7 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
-use domain::SessionSpec;
+use domain::{HostKey, SessionSpec};
 use gtk::{gio, glib};
 
 use super::home::HomePage;
@@ -273,6 +273,24 @@ impl Window {
                 .activate(|w: &Self, _, _| {
                     if let Some(page) = w.current_session() {
                         page.paste();
+                    }
+                })
+                .build(),
+            gio::ActionEntry::builder(win::NEW_HOST)
+                .activate(|w: &Self, _, _| {
+                    w.show_home();
+                    w.home().edit_host(None);
+                })
+                .build(),
+            gio::ActionEntry::builder(win::EDIT_HOST)
+                .parameter_type(Some(glib::VariantTy::STRING))
+                .activate(|w: &Self, _, param| {
+                    let key = param
+                        .and_then(|p| p.get::<String>())
+                        .and_then(|t| HostKey::from_token(&t));
+                    if let Some(key) = key {
+                        w.show_home();
+                        w.home().edit_host(Some(key));
                     }
                 })
                 .build(),

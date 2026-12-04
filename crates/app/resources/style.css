@@ -1,35 +1,219 @@
 /* Uygulama genelindeki görsel ayarlar. Renk/boşluk gibi tasarım kararları
    koda değil buraya yazılır. libadwaita bu dosyayı otomatik yükler.
-   Görsel kimlik (renk paleti, özel tasarım) Faz 3 sonrasına planlı: ROADMAP.md */
+
+   Tasarım dili LockAlperen'den: sakin gri zemin, beyaz yüzeyler, yeşil vurgu,
+   yuvarlak köşeler. Açık/koyu, sistem temasını izler (tercihlerden
+   zorlanabilir); koyu renkler en alttaki @media bloğundadır. */
+
+/* --- Renkler (açık) --- */
+
+:root {
+  --ls-bg: #f4f5f7;
+  --ls-surface: #ffffff;
+  --ls-surface-2: #f7f8fa;
+  --ls-hover: #eef0f3;
+  --ls-selected: #e4f4ee;
+  --ls-line: #e3e6eb;
+  --ls-fg: #15181e;
+  --ls-muted: #5b6472;
+  --ls-accent: #0b8a68;
+  --ls-accent-fg: #ffffff;
+  --ls-accent-text: #0b7a5c;
+  --ls-star: #d99a00;
+  --ls-error: #c2362f;
+  --ls-shadow: rgba(16, 24, 40, 0.08);
+
+  /* libadwaita renkleri bu paletten türetilir. */
+  --window-bg-color: var(--ls-bg);
+  --window-fg-color: var(--ls-fg);
+  --view-bg-color: var(--ls-surface);
+  --view-fg-color: var(--ls-fg);
+  --headerbar-bg-color: var(--ls-bg);
+  --headerbar-fg-color: var(--ls-fg);
+  --headerbar-backdrop-color: var(--ls-bg);
+  --sidebar-bg-color: var(--ls-bg);
+  --sidebar-fg-color: var(--ls-fg);
+  --sidebar-backdrop-color: var(--ls-bg);
+  --card-bg-color: var(--ls-surface);
+  --card-fg-color: var(--ls-fg);
+  --dialog-bg-color: var(--ls-bg);
+  --dialog-fg-color: var(--ls-fg);
+  --popover-bg-color: var(--ls-surface);
+  --popover-fg-color: var(--ls-fg);
+  --accent-bg-color: var(--ls-accent);
+  --accent-fg-color: var(--ls-accent-fg);
+  --accent-color: var(--ls-accent-text);
+  --destructive-color: var(--ls-error);
+  --error-color: var(--ls-error);
+}
+
+/* --- Terminal --- */
 
 vte-terminal {
   padding: 4px 8px;
 }
 
-/* --- Host ızgarası --- */
+/* --- Kenar çubuğu (görünümler) --- */
 
-.host-sections {
-  padding: 6px 18px 18px;
+.home-sidebar {
+  padding: 10px 0 8px;
 }
 
-.host-section-title {
-  margin-left: 2px;
+.nav-list {
+  background-color: transparent;
+}
+
+.nav-list > row {
+  border-radius: 14px;
+  margin: 1px 10px;
+  padding: 7px 8px 7px 12px;
+  color: var(--ls-fg);
+}
+
+.nav-list > row:hover {
+  background-color: var(--ls-hover);
+}
+
+.nav-list > row:selected {
+  background-color: var(--ls-surface);
+  box-shadow: 0 1px 3px var(--ls-shadow), 0 0 0 1px var(--ls-line);
+}
+
+.nav-list > row.nav-heading {
+  margin: 14px 10px 2px;
+  padding: 2px 12px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--ls-muted);
+  background-color: transparent;
+  box-shadow: none;
+}
+
+.nav-count {
+  color: var(--ls-muted);
+  font-size: 0.85em;
+  font-feature-settings: "tnum";
+}
+
+.nav-hash {
+  color: var(--ls-accent-text);
+  font-weight: 700;
+}
+
+.nav-row-menu {
+  min-width: 24px;
+  min-height: 24px;
+  margin: -4px 0;
+}
+
+/* Menü düğmesi yalnızca üzerine gelinen ya da seçili satırda görünür. */
+.nav-list > row:not(:hover):not(:selected) .nav-row-menu {
+  opacity: 0;
+}
+
+.nav-new-group {
+  margin: 6px 10px 0;
+  border-radius: 14px;
+  border: 1px dashed var(--ls-line);
+  background-color: transparent;
+  color: var(--ls-muted);
+}
+
+.nav-new-group:hover {
+  background-color: var(--ls-hover);
+  color: var(--ls-fg);
+}
+
+/* --- Üst çubuk: arama ve düğmeler --- */
+
+.home-topbar {
+  padding: 12px 20px 6px;
+}
+
+.pill-search {
+  min-height: 44px;
+  border-radius: 999px;
+  padding: 0 16px;
+  background-color: var(--ls-surface);
+  box-shadow: 0 0 0 1px var(--ls-line);
+}
+
+.pill-search:focus-within {
+  box-shadow: 0 0 0 2px var(--ls-accent);
+}
+
+.compact-pill {
+  padding: 8px 18px;
+}
+
+/* --- Host ızgarası --- */
+
+.host-page {
+  padding: 14px 28px 28px;
+}
+
+.shelf-title {
+  font-weight: 700;
+  color: var(--ls-muted);
+  margin-left: 4px;
 }
 
 flowbox.host-grid > flowboxchild {
   padding: 0;
-  border-radius: 12px;
+  border-radius: 20px;
 }
 
-.host-card {
-  padding: 10px 8px 10px 14px;
-  min-width: 220px;
+.host-tile {
+  min-width: 196px;
+  padding: 14px 10px 16px 16px;
+  border-radius: 20px;
+  background-color: var(--ls-surface);
+  box-shadow: 0 1px 2px var(--ls-shadow), 0 0 0 1px var(--ls-line);
 }
 
-.host-card-icon {
-  color: var(--accent-color);
+flowbox.host-grid > flowboxchild:hover .host-tile {
+  box-shadow: 0 4px 14px var(--ls-shadow), 0 0 0 1px var(--ls-accent);
+}
+
+.host-avatar {
+  min-width: 48px;
+  min-height: 48px;
+  border-radius: 16px;
+  background-color: var(--ls-selected);
+  color: var(--ls-accent-text);
 }
 
 .favorite-button.is-favorite {
-  color: var(--yellow-3);
+  color: var(--ls-star);
+}
+
+.tag-chip {
+  padding: 1px 8px;
+  border-radius: 999px;
+  background-color: var(--ls-surface-2);
+  box-shadow: 0 0 0 1px var(--ls-line);
+  color: var(--ls-muted);
+  font-size: 0.8em;
+}
+
+/* --- Renkler (koyu) --- */
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --ls-bg: #0f1115;
+    --ls-surface: #171a21;
+    --ls-surface-2: #1b1f27;
+    --ls-hover: #20252f;
+    --ls-selected: rgba(79, 209, 165, 0.14);
+    --ls-line: #262b36;
+    --ls-fg: #e8eaed;
+    --ls-muted: #9aa3ae;
+    --ls-accent: #4fd1a5;
+    --ls-accent-fg: #0f1115;
+    --ls-accent-text: #4fd1a5;
+    --ls-star: #f5c451;
+    --ls-error: #ff8a80;
+    --ls-shadow: rgba(0, 0, 0, 0.35);
+  }
 }
