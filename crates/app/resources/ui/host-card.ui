@@ -15,19 +15,15 @@
         <child>
           <object class="GtkBox">
             <child>
-              <object class="GtkBox">
+              <!-- Boyut CSS'te (.host-avatar); simge genişlemez, kartı uzatmaz. -->
+              <object class="GtkImage" id="avatar_icon">
+                <property name="icon-name">network-server-symbolic</property>
+                <property name="pixel-size">24</property>
+                <property name="halign">start</property>
                 <property name="valign">start</property>
                 <style>
                   <class name="host-avatar"/>
                 </style>
-                <child>
-                  <object class="GtkImage" id="avatar_icon">
-                    <property name="icon-name">network-server-symbolic</property>
-                    <property name="pixel-size">24</property>
-                    <property name="hexpand">true</property>
-                    <property name="vexpand">true</property>
-                  </object>
-                </child>
               </object>
             </child>
             <child>

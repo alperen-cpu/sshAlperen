@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use domain::settings::ColorScheme;
-use gtk::glib;
+use gtk::{gio, glib};
 
 use crate::context::AppContext;
 use crate::ui::Window;
@@ -14,6 +14,12 @@ pub fn run() -> glib::ExitCode {
     let app = adw::Application::builder()
         .application_id(APP_ID)
         .resource_base_path(RESOURCE_BASE)
+        .flags(if crate::devtools::screenshot_requested() {
+            // Açık bir geliştirme sürümü varsa ona devretme; ayrı örnek çalış.
+            gio::ApplicationFlags::NON_UNIQUE
+        } else {
+            gio::ApplicationFlags::empty()
+        })
         .build();
 
     for shortcut in actions::SHORTCUTS {
@@ -43,6 +49,9 @@ pub fn run() -> glib::ExitCode {
             window.set_title(Some("sshAlperen (geliştirme)"));
         }
         window.present();
+        if DEVEL {
+            crate::devtools::schedule_screenshot(&window);
+        }
     });
 
     app.run()

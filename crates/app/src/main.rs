@@ -7,6 +7,7 @@
 mod actions;
 mod application;
 mod context;
+mod devtools;
 mod model;
 mod ui;
 

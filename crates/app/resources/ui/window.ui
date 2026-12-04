@@ -16,28 +16,58 @@
         <property name="child">
           <object class="AdwToolbarView">
             <child type="top">
-              <object class="AdwHeaderBar">
-                <child type="end">
-                  <object class="GtkMenuButton">
-                    <property name="icon-name">open-menu-symbolic</property>
-                    <property name="tooltip-text">Ana menü</property>
-                    <property name="primary">true</property>
-                    <property name="menu-model">main_menu</property>
+              <!-- Başlık satırı: soldan sekmeler, sonra düğmeler ve pencere
+                   denetimleri (Termius gibi tek satır). AdwHeaderBar kullanılmaz:
+                   başlığı ortalamaya çalıştığı için sekmelerin solunda boşluk kalır. -->
+              <object class="GtkWindowHandle">
+                <property name="child">
+                  <object class="GtkBox">
+                    <property name="spacing">6</property>
+                    <style>
+                      <class name="app-titlebar"/>
+                    </style>
+                    <child>
+                      <object class="GtkWindowControls">
+                        <property name="side">start</property>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="AdwTabBar" id="tab_bar">
+                        <property name="view">tab_view</property>
+                        <property name="autohide">false</property>
+                        <property name="hexpand">true</property>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkButton">
+                        <property name="icon-name">tab-new-symbolic</property>
+                        <property name="tooltip-text">Yerel terminal (Ctrl+Shift+T)</property>
+                        <property name="action-name">win.local-tab</property>
+                        <property name="valign">center</property>
+                        <style>
+                          <class name="flat"/>
+                        </style>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkMenuButton">
+                        <property name="icon-name">open-menu-symbolic</property>
+                        <property name="tooltip-text">Ana menü</property>
+                        <property name="primary">true</property>
+                        <property name="menu-model">main_menu</property>
+                        <property name="valign">center</property>
+                        <style>
+                          <class name="flat"/>
+                        </style>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkWindowControls">
+                        <property name="side">end</property>
+                      </object>
+                    </child>
                   </object>
-                </child>
-                <child type="end">
-                  <object class="GtkButton">
-                    <property name="icon-name">tab-new-symbolic</property>
-                    <property name="tooltip-text">Yerel terminal (Ctrl+Shift+T)</property>
-                    <property name="action-name">win.local-tab</property>
-                  </object>
-                </child>
-              </object>
-            </child>
-            <child type="top">
-              <object class="AdwTabBar">
-                <property name="view">tab_view</property>
-                <property name="autohide">false</property>
+                </property>
               </object>
             </child>
             <property name="content">

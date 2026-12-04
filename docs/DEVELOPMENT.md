@@ -41,6 +41,11 @@ gerçek dosyana dokunmamak için `make run-clean` kullan: ayarlar
 - Düzen: `crates/app/resources/ui/*.ui`, görünüm: `crates/app/resources/style.css`.
 - `make inspect` GTK Inspector'ı açar: widget ağacını gezebilir, CSS'i canlı
   deneyebilirsin. Beğendiğin CSS'i `style.css`e taşı.
+- `make screenshot` arayüzü sahte hostlarla açar ve `target/screenshot.png`
+  olarak kaydeder (`SCHEME=dark` ile koyu). Belirli bir ekran için:
+  `scripts/screenshot.sh /tmp/a.png dark local-tab` (sondaki liste, görüntüden
+  önce çalışacak pencere eylemleri). Yalnızca geliştirme sürümünde çalışır
+  (`src/devtools.rs`); açık bir `make run` penceresini etkilemez.
 - `.ui` ve `.css` dosyaları derlemeye gömülür; değiştirdikten sonra yeniden
   çalıştırmak yeterli (`build.rs` değişikliği algılar).
 

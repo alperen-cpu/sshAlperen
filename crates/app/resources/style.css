@@ -53,6 +53,26 @@ vte-terminal {
   padding: 4px 8px;
 }
 
+/* --- Başlık satırı: sekmeler + düğmeler + pencere denetimleri --- */
+
+.app-titlebar {
+  min-height: 46px;
+  padding: 0 6px;
+  background-color: var(--headerbar-bg-color);
+  box-shadow: inset 0 -1px var(--ls-line);
+}
+
+.app-titlebar tabbar .box {
+  background-color: transparent;
+  box-shadow: none;
+  border: none;
+}
+
+/* Geliştirme sürümü: başlık satırının altında vurgu çizgisi. */
+window.devel .app-titlebar {
+  box-shadow: inset 0 -2px var(--ls-accent);
+}
+
 /* --- Kenar çubuğu (görünümler) --- */
 
 .home-sidebar {
@@ -141,6 +161,11 @@ vte-terminal {
 
 .pill-search:focus-within {
   box-shadow: 0 0 0 2px var(--ls-accent);
+}
+
+/* Vurgulu düğme yazısı: koyu temada açık yeşil üstünde koyu yazı. */
+button.suggested-action {
+  color: var(--ls-accent-fg);
 }
 
 .compact-pill {

@@ -50,8 +50,9 @@
         </property>
 
         <property name="content">
-          <object class="AdwToolbarView">
-            <child type="top">
+          <object class="GtkBox">
+            <property name="orientation">vertical</property>
+            <child>
               <object class="GtkBox">
                 <property name="spacing">8</property>
                 <style>
@@ -115,8 +116,9 @@
                 </child>
               </object>
             </child>
-            <property name="content">
+            <child>
               <object class="GtkStack" id="content_stack">
+                <property name="vexpand">true</property>
                 <child>
                   <object class="GtkStackPage">
                     <property name="name">hosts</property>
@@ -178,7 +180,7 @@
                   </object>
                 </child>
               </object>
-            </property>
+            </child>
           </object>
         </property>
       </object>

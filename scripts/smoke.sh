@@ -37,40 +37,20 @@ fi
 
 cargo build -q -p sshalperen
 
+# Kendi D-Bus oturumunda çalış: açık bir `make run` penceresi varsa eylemler
+# ona gitmesin ve uygulama ona devredip kapanmasın.
+if [[ -z "${SMOKE_PRIVATE_BUS:-}" ]]; then
+  # Oturumun başlattığı servislerin (portal vb.) gürültüsü ayrı dosyaya.
+  SMOKE_PRIVATE_BUS=1 exec dbus-run-session -- "$0" "$@" 2>"$ROOT/target/smoke-bus.log"
+fi
+
 WORK="$(mktemp -d)"
 trap 'kill "${PID:-}" 2>/dev/null || true; rm -rf "$WORK"' EXIT
-mkdir -p "$WORK/.ssh" "$WORK/.config/sshalperen"
-chmod 700 "$WORK/.config/sshalperen"
-cat > "$WORK/.ssh/config" <<'CFG'
-Host web-1 web-2
-  User deploy
-Host db
-  HostName db.internal
-Host bastion_eu
-  Port 2222
-CFG
-cat > "$WORK/.config/sshalperen/hosts.toml" <<'TOML'
-schema_version = 2
-groups = ["Boş grup", "Üretim"]
-[hosts.db]
-favorite = true
-tags = ["pg"]
-[hosts.web-1]
-group = "Üretim"
-tags = ["http", "prod"]
-[[saved]]
-id = 1
-label = "Ev sunucusu"
-hostname = "192.168.1.10"
-user = "root"
-port = 2222
-group = "Üretim"
-tags = ["nas"]
-TOML
-chmod 600 "$WORK/.config/sshalperen/hosts.toml"
+source "$ROOT/scripts/fixture.sh"
+make_fixture "$WORK"
 
 echo "→ Uygulama başlatılıyor (geçici ev dizini)"
-HOME="$WORK" XDG_CONFIG_HOME="$WORK/.config" SSHALPEREN_LOG=info \
+HOME="$WORK" XDG_CONFIG_HOME="$WORK/.config" SSHALPEREN_LOG=info ADW_DISABLE_PORTAL=1 GTK_USE_PORTAL=0 \
   "$BIN" >"$WORK/log" 2>&1 &
 PID=$!
 

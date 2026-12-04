@@ -8,7 +8,7 @@ CARGO ?= cargo
 DEV_CONFIG := $(CURDIR)/target/dev-config
 LOG ?= debug
 
-.PHONY: help run run-clean inspect watch release fmt lint test smoke check audit deny tools clean
+.PHONY: help run run-clean inspect watch release fmt lint test smoke screenshot check audit deny tools clean
 
 help: ## Komutları listele
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) \
@@ -46,6 +46,9 @@ test: ## Tüm testler
 
 smoke: ## Arayüz duman testi: şablonlar, CSS, açılış (GTK uyarısı = hata)
 	scripts/smoke.sh
+
+screenshot: ## Arayüz görüntüsü: target/screenshot.png (SCHEME=dark ile koyu)
+	scripts/screenshot.sh target/screenshot.png $(or $(SCHEME),light)
 
 check: ## Bir işi bitirmeden önce: biçim + lint + test + smoke + audit + deny
 	$(CARGO) fmt --all --check
