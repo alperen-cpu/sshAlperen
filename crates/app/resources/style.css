@@ -353,3 +353,10 @@ button:drop(active) {
   outline: 1px solid alpha(@accent_color, 0.7);
   outline-offset: -1px;
 }
+
+/* Sekme sürüklenirken bırakılınca oturumun geleceği yarı (ui/window.rs). */
+.drop-preview {
+  background-color: alpha(@accent_bg_color, 0.25);
+  border: 2px solid alpha(@accent_bg_color, 0.8);
+  border-radius: 8px;
+}

@@ -2,10 +2,11 @@
 //! (`TerminalPage`), iç içe `gtk::Paned`lerle yan yana ve alt alta dizilir.
 //!
 //! Ağaç: kök tek bir oturum ya da bir `Paned`dır; her `Paned`in iki çocuğu
-//! vardır (oturum ya da yine `Paned`). Bölme, odaktaki oturumun yerine o
-//! oturumu ve yenisini taşıyan bir `Paned` koyar; kapatma, `Paned`in yerine
-//! kalan çocuğu koyar. Düzende yapı yalnızca koddadır (şablonu yoktur);
-//! oturumlar `TerminalPage` gibi koddan kurulur.
+//! vardır (oturum ya da yine `Paned`). Bölme, bir oturumun yerine o oturumu
+//! ve yeni parçayı taşıyan bir `Paned` koyar; kapatma, `Paned`in yerine kalan
+//! çocuğu koyar. Yeni parça tek oturum ya da başka bir sekmeden sürüklenip
+//! bırakılmış bütün bir ağaç olabilir (ADR 0009). Düzende yapı yalnızca
+//! koddadır (şablonu yoktur); oturumlar `TerminalPage` gibi koddan kurulur.
 //!
 //! Odaktaki oturum (son tıklanan/yazılan) izlenir: bölme ve kapatma ona
 //! uygulanır, sekme başlığı ve simgesi ondan gelir. Bölme sayısı ya da odak
@@ -24,6 +25,41 @@ use super::terminal_page::TerminalPage;
 
 /// Odaktaki bölmeyi belirten CSS sınıfı (yalnızca birden çok bölme varken).
 const FOCUSED_CLASS: &str = "focused-pane";
+
+/// Bir bölmenin hangi kenarına eklenecek.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Edge {
+    Left,
+    Right,
+    Top,
+    Bottom,
+}
+
+impl Edge {
+    /// Bölmenin içindeki `(x, y)` noktasına en yakın kenar (`w`×`h` bölme).
+    pub fn nearest(x: f64, y: f64, w: f64, h: f64) -> Self {
+        let (dx, dy) = (x / w.max(1.0) - 0.5, y / h.max(1.0) - 0.5);
+        if dx.abs() >= dy.abs() {
+            if dx < 0.0 { Edge::Left } else { Edge::Right }
+        } else if dy < 0.0 {
+            Edge::Top
+        } else {
+            Edge::Bottom
+        }
+    }
+
+    fn orientation(self) -> gtk::Orientation {
+        match self {
+            Edge::Left | Edge::Right => gtk::Orientation::Horizontal,
+            Edge::Top | Edge::Bottom => gtk::Orientation::Vertical,
+        }
+    }
+
+    /// Yeni parça `Paned`in başına mı gelir?
+    fn first(self) -> bool {
+        matches!(self, Edge::Left | Edge::Top)
+    }
+}
 
 mod imp {
     use super::*;
@@ -68,7 +104,6 @@ glib::wrapper! {
 impl SessionGroup {
     pub fn new(first: &TerminalPage) -> Self {
         let group: Self = glib::Object::new();
-        group.track(first);
         group.set_child(Some(first));
         group.imp().focused.replace(first.downgrade());
         group
@@ -76,6 +111,11 @@ impl SessionGroup {
 
     pub fn connect_changed<F: Fn(&Self) + 'static>(&self, f: F) -> glib::SignalHandlerId {
         self.connect_closure("changed", false, glib::closure_local!(move |g: &Self| f(g)))
+    }
+
+    /// `page` hangi gruptaysa o.
+    pub fn of(page: &TerminalPage) -> Option<Self> {
+        page.ancestor(Self::static_type()).and_downcast()
     }
 
     /// İçindeki oturumlar, soldan sağa / yukarıdan aşağıya.
@@ -98,25 +138,51 @@ impl SessionGroup {
     /// Odaktaki oturumu böler: `page` onun sağına (`Horizontal`) ya da altına
     /// (`Vertical`) gelir ve odak ona geçer.
     pub fn split(&self, page: &TerminalPage, orientation: gtk::Orientation) {
-        let Some(target) = self.focused() else {
-            self.set_child(Some(page));
-            self.track(page);
-            self.set_focused(page);
-            return;
+        let edge = match orientation {
+            gtk::Orientation::Vertical => Edge::Bottom,
+            _ => Edge::Right,
         };
+        match self.focused() {
+            Some(target) => self.insert(&target, page.upcast_ref(), edge),
+            None => {
+                self.set_child(Some(page));
+                self.set_focused(page);
+            }
+        }
+        page.grab_focus();
+    }
+
+    /// `part`ı (oturum ya da bütün bir bölme ağacı) `target` bölmesinin
+    /// `edge` kenarına yerleştirir; odak `part`ın ilk oturumuna geçer.
+    pub fn insert(&self, target: &TerminalPage, part: &gtk::Widget, edge: Edge) {
         let paned = gtk::Paned::builder()
-            .orientation(orientation)
+            .orientation(edge.orientation())
             .wide_handle(true)
             .shrink_start_child(false)
             .shrink_end_child(false)
             .build();
         keep_centered(&paned);
         self.replace(target.upcast_ref(), paned.upcast_ref());
-        paned.set_start_child(Some(&target));
-        paned.set_end_child(Some(page));
-        self.track(page);
-        self.set_focused(page);
-        page.grab_focus();
+        let (start, end) = if edge.first() {
+            (part, target.upcast_ref())
+        } else {
+            (target.upcast_ref(), part)
+        };
+        paned.set_start_child(Some(start));
+        paned.set_end_child(Some(end));
+        match first_page(part) {
+            Some(page) => self.set_focused(&page),
+            None => self.changed(),
+        }
+    }
+
+    /// Bütün ağacı gruptan çıkarıp döner (başka bir gruba taşımak için);
+    /// grup boşalır.
+    pub fn take_all(&self) -> Option<gtk::Widget> {
+        let root = self.child()?;
+        self.set_child(None::<&gtk::Widget>);
+        self.changed();
+        Some(root)
     }
 
     /// Oturumu çıkarır; yerini kardeşi alır. Grup boşaldıysa `true`.
@@ -137,7 +203,7 @@ impl SessionGroup {
                 self.replace(paned.upcast_ref(), &sibling);
                 if let Some(next) = first_page(&sibling) {
                     self.set_focused(&next);
-                    if self.is_visible() && self.is_mapped() {
+                    if self.is_mapped() {
                         next.grab_focus();
                     }
                 }
@@ -145,10 +211,24 @@ impl SessionGroup {
         } else if parent == *self.upcast_ref::<gtk::Widget>() {
             self.set_child(None::<&gtk::Widget>);
         }
-        let empty = self.pages().is_empty();
+        self.changed();
+        self.pages().is_empty()
+    }
+
+    /// Bir oturum odak aldı (`TerminalPage` bildirir).
+    pub fn set_focused(&self, page: &TerminalPage) {
+        let changed = self.imp().focused.borrow().upgrade().as_ref() != Some(page);
+        self.imp().focused.replace(page.downgrade());
+        if changed {
+            self.changed();
+        } else {
+            self.update_focus_marks();
+        }
+    }
+
+    fn changed(&self) {
         self.update_focus_marks();
         self.emit_by_name::<()>("changed", &[]);
-        empty
     }
 
     /// `old` ağaçta nerede duruyorsa yerine `new` konur.
@@ -164,28 +244,6 @@ impl SessionGroup {
             }
         } else if parent == *self.upcast_ref::<gtk::Widget>() {
             self.set_child(Some(new));
-        }
-    }
-
-    /// Odağa giren oturum, odaktaki oturum olur.
-    fn track(&self, page: &TerminalPage) {
-        let focus = gtk::EventControllerFocus::new();
-        focus.connect_enter(glib::clone!(
-            #[weak(rename_to = group)]
-            self,
-            #[weak]
-            page,
-            move |_| group.set_focused(&page)
-        ));
-        page.add_controller(focus);
-    }
-
-    fn set_focused(&self, page: &TerminalPage) {
-        let changed = self.imp().focused.borrow().upgrade().as_ref() != Some(page);
-        self.imp().focused.replace(page.downgrade());
-        self.update_focus_marks();
-        if changed {
-            self.emit_by_name::<()>("changed", &[]);
         }
     }
 
@@ -256,4 +314,20 @@ fn first_page(widget: &gtk::Widget) -> Option<TerminalPage> {
     let mut out = Vec::new();
     collect(widget, &mut out);
     out.into_iter().next()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Edge;
+
+    #[test]
+    fn nearest_edge() {
+        assert_eq!(Edge::nearest(10.0, 50.0, 100.0, 100.0), Edge::Left);
+        assert_eq!(Edge::nearest(90.0, 50.0, 100.0, 100.0), Edge::Right);
+        assert_eq!(Edge::nearest(50.0, 5.0, 100.0, 100.0), Edge::Top);
+        assert_eq!(Edge::nearest(50.0, 95.0, 100.0, 100.0), Edge::Bottom);
+        // Geniş bölmede oranlar karşılaştırılır, piksel değil.
+        assert_eq!(Edge::nearest(150.0, 90.0, 1000.0, 100.0), Edge::Bottom);
+        assert_eq!(Edge::nearest(100.0, 60.0, 1000.0, 100.0), Edge::Left);
+    }
 }

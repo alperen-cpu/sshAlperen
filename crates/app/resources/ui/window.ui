@@ -84,7 +84,25 @@
               </object>
             </child>
             <property name="content">
-              <object class="AdwTabView" id="tab_view"/>
+              <!-- Sekmeyi başlıktan tutup buraya sürüklemek ekranı böler
+                   (ADR 0009): drop_preview, bırakılınca oturumun geleceği
+                   yeri gösterir. -->
+              <object class="GtkOverlay" id="tabs_overlay">
+                <property name="child">
+                  <object class="AdwTabView" id="tab_view"/>
+                </property>
+                <child type="overlay">
+                  <object class="GtkBox" id="drop_preview">
+                    <property name="visible">false</property>
+                    <property name="can-target">false</property>
+                    <property name="halign">start</property>
+                    <property name="valign">start</property>
+                    <style>
+                      <class name="drop-preview"/>
+                    </style>
+                  </object>
+                </child>
+              </object>
             </property>
           </object>
         </property>

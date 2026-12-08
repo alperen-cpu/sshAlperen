@@ -25,6 +25,10 @@ Gereken en düşük sürümler: GTK 4.18, libadwaita 1.8, VTE 0.80 (Ubuntu 26.04
 | Ctrl+Shift+W | Bölmeyi kapat (tek bölmeyse sekmeyi) |
 | Ctrl+Shift+E | Ekranı sağa böl (aynı oturum yeni bölmede) |
 | Ctrl+Shift+O | Ekranı alta böl |
+
+Bir oturum sekmesini başlığından tutup açık oturumun üstüne sürükle:
+bırakacağın kenar (sağ, sol, üst, alt) önizlenir; bırakınca iki oturum aynı
+sekmede yan yana / alt alta olur.
 | Ctrl+Shift+R | Yeniden bağlan (bağlantı koptuysa Enter da olur) |
 | Ctrl+Shift+C / V | Kopyala / yapıştır |
 | Ctrl+, | Tercihler |

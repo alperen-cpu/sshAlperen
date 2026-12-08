@@ -14,12 +14,12 @@ use adw::prelude::*;
 use adw::subclass::prelude::*;
 use domain::askpass::AskpassPlan;
 use domain::{Credential, HostKey, IdentityFile, SessionSpec, SessionState, VaultData};
-use gtk::{gio, glib};
+use gtk::{gdk, gio, glib};
 
 use super::home::HomePage;
 use super::host_card::os_icon_name;
 use super::preferences::PreferencesDialog;
-use super::session_group::SessionGroup;
+use super::session_group::{Edge, SessionGroup};
 use super::terminal_page::TerminalPage;
 use super::vault_ui;
 use crate::actions::win;
@@ -55,6 +55,13 @@ mod imp {
         pub toast_overlay: TemplateChild<adw::ToastOverlay>,
         #[template_child]
         pub tab_view: TemplateChild<adw::TabView>,
+        #[template_child]
+        pub tabs_overlay: TemplateChild<gtk::Overlay>,
+        #[template_child]
+        pub drop_preview: TemplateChild<gtk::Box>,
+        /// Görünmeyen sekme görünümü: libadwaita'nın "yeni pencere" istediği
+        /// sekmeler buraya alınır (bkz. `setup_tab_drop`).
+        pub parking: OnceCell<adw::TabView>,
 
         pub context: OnceCell<Rc<AppContext>>,
         pub home: OnceCell<HomePage>,
@@ -100,6 +107,7 @@ impl Window {
         let win: Self = glib::Object::builder().property("application", app).build();
         let _ = win.imp().context.set(ctx);
         win.setup_tabs();
+        win.setup_tab_drop();
         win.setup_home();
         win.setup_actions();
         win.follow_settings();
@@ -202,6 +210,164 @@ impl Window {
                 win.update_split_actions();
             }
         ));
+    }
+
+    // --- Sekmeyi sürükleyip ekranı bölme (ADR 0009) ---
+
+    /// Sekme başlığından tutulup içerik alanına sürüklenen oturum sekmesi,
+    /// seçili sekmedeki bölmenin bırakılan kenarına taşınır.
+    ///
+    /// libadwaita sürükleme başlayınca sekmeyi görünümden ayırır ve sayfaların
+    /// hedef olmasını kapatır; bu yüzden hedef, görünümü saran `tabs_overlay`
+    /// üzerindedir ve görünümün kendi hedefinden önce (capture) çalışır.
+    /// Sekme bar dışına bırakılınca libadwaita onu yeni pencereye koymak
+    /// ister (`create-window`): sekme görünmeyen bir park görünümüne alınır;
+    /// boşaldıysa (bölmeleri taşındıysa) kapatılır, değilse yerine döner.
+    fn setup_tab_drop(&self) {
+        let imp = self.imp();
+        let target = gtk::DropTarget::new(adw::TabPage::static_type(), gdk::DragAction::MOVE);
+        target.set_preload(true);
+        target.set_propagation_phase(gtk::PropagationPhase::Capture);
+        target.connect_motion(glib::clone!(
+            #[weak(rename_to = win)]
+            self,
+            #[upgrade_or]
+            gdk::DragAction::empty(),
+            move |target, x, y| {
+                if win
+                    .dragged_group(target)
+                    .is_some_and(|g| win.drop_spot(&g, x, y).is_some())
+                    || target.value().is_none() && win.drop_spot_any(x, y).is_some()
+                {
+                    gdk::DragAction::MOVE
+                } else {
+                    win.imp().drop_preview.set_visible(false);
+                    gdk::DragAction::empty()
+                }
+            }
+        ));
+        target.connect_leave(glib::clone!(
+            #[weak(rename_to = win)]
+            self,
+            move |_| win.imp().drop_preview.set_visible(false)
+        ));
+        target.connect_drop(glib::clone!(
+            #[weak(rename_to = win)]
+            self,
+            #[upgrade_or]
+            false,
+            move |target, _, x, y| {
+                win.imp().drop_preview.set_visible(false);
+                let Some(source) = win.dragged_group(target) else {
+                    return false;
+                };
+                let spot = win.drop_spot(&source, x, y);
+                win.imp().drop_preview.set_visible(false);
+                let Some((group, pane, edge)) = spot else {
+                    return false;
+                };
+                let Some(part) = source.take_all() else {
+                    return false;
+                };
+                group.insert(&pane, &part, edge);
+                glib::idle_add_local_once(move || {
+                    group.grab_focus();
+                });
+                true
+            }
+        ));
+        imp.tabs_overlay.add_controller(target);
+
+        let parking = adw::TabView::new();
+        parking.connect_page_attached(glib::clone!(
+            #[weak(rename_to = win)]
+            self,
+            move |parking, tab, _| {
+                let (parking, tab) = (parking.clone(), tab.clone());
+                glib::idle_add_local_once(glib::clone!(
+                    #[weak]
+                    win,
+                    move || win.unpark(&parking, &tab)
+                ));
+            }
+        ));
+        imp.tab_view.connect_create_window(glib::clone!(
+            #[weak(rename_to = win)]
+            self,
+            #[upgrade_or_default]
+            move |_| win.imp().parking.get().cloned()
+        ));
+        let _ = imp.parking.set(parking);
+    }
+
+    /// Park görünümüne düşen sekme: bölmeleri taşındıysa kapatılır, değilse
+    /// pencerenin sonuna geri konur.
+    fn unpark(&self, parking: &adw::TabView, tab: &adw::TabPage) {
+        let empty = tab
+            .child()
+            .downcast::<SessionGroup>()
+            .is_ok_and(|g| g.pages().is_empty());
+        if empty {
+            parking.close_page(tab);
+        } else {
+            let tab_view = &self.imp().tab_view;
+            parking.transfer_page(tab, tab_view, tab_view.n_pages());
+            tab_view.set_selected_page(tab);
+        }
+    }
+
+    /// Sürüklenen sekme bir oturum sekmesiyse onun grubu.
+    fn dragged_group(&self, target: &gtk::DropTarget) -> Option<SessionGroup> {
+        target
+            .value()?
+            .get::<adw::TabPage>()
+            .ok()?
+            .child()
+            .downcast()
+            .ok()
+    }
+
+    /// `(x, y)` (`tabs_overlay`a göre) seçili sekmedeki hangi bölmenin hangi
+    /// kenarı? Önizlemeyi de oraya taşır. Kaynak sekmenin kendisine bırakılamaz.
+    fn drop_spot(
+        &self,
+        source: &SessionGroup,
+        x: f64,
+        y: f64,
+    ) -> Option<(SessionGroup, TerminalPage, Edge)> {
+        let spot = self.drop_spot_any(x, y)?;
+        (spot.0 != *source).then_some(spot)
+    }
+
+    fn drop_spot_any(&self, x: f64, y: f64) -> Option<(SessionGroup, TerminalPage, Edge)> {
+        let imp = self.imp();
+        let group = self.current_group()?;
+        let overlay = imp.tabs_overlay.upcast_ref::<gtk::Widget>();
+        let (pane, bounds) = group.pages().into_iter().find_map(|page| {
+            let b = page.compute_bounds(overlay)?;
+            let (px, py) = (x as f32, y as f32);
+            (px >= b.x() && px < b.x() + b.width() && py >= b.y() && py < b.y() + b.height())
+                .then_some((page, b))
+        })?;
+        let (bx, by, bw, bh) = (
+            f64::from(bounds.x()),
+            f64::from(bounds.y()),
+            f64::from(bounds.width()),
+            f64::from(bounds.height()),
+        );
+        let edge = Edge::nearest(x - bx, y - by, bw, bh);
+        let (px, py, pw, ph) = match edge {
+            Edge::Left => (bx, by, bw / 2.0, bh),
+            Edge::Right => (bx + bw / 2.0, by, bw / 2.0, bh),
+            Edge::Top => (bx, by, bw, bh / 2.0),
+            Edge::Bottom => (bx, by + bh / 2.0, bw, bh / 2.0),
+        };
+        let preview = &imp.drop_preview;
+        preview.set_margin_start(px as i32);
+        preview.set_margin_top(py as i32);
+        preview.set_size_request(pw as i32, ph as i32);
+        preview.set_visible(true);
+        Some((group, pane, edge))
     }
 
     fn setup_home(&self) {
@@ -310,7 +476,16 @@ impl Window {
     }
 
     fn group_of(page: &TerminalPage) -> Option<SessionGroup> {
-        page.ancestor(SessionGroup::static_type()).and_downcast()
+        SessionGroup::of(page)
+    }
+
+    /// Grubun bu penceredeki sekmesi. Sürüklenen sekme geçici olarak
+    /// görünümden ayrılır; o sırada `None`.
+    fn tab_of(&self, group: &SessionGroup) -> Option<adw::TabPage> {
+        let tab_view = &self.imp().tab_view;
+        (0..tab_view.n_pages())
+            .map(|i| tab_view.nth_page(i))
+            .find(|tab| tab.child() == *group.upcast_ref::<gtk::Widget>())
     }
 
     /// Seçili sekme bir oturum sekmesiyse onun grubu.
@@ -555,7 +730,9 @@ impl Window {
             }
         };
         self.update_tab(&group);
-        tab_view.set_selected_page(&tab_view.page(&group));
+        if let Some(tab) = self.tab_of(&group) {
+            tab_view.set_selected_page(&tab);
+        }
         page.start();
         page.grab_focus();
         self.schedule_os_probe(&page, control);
@@ -564,11 +741,9 @@ impl Window {
     /// Sekmenin başlığı, simgesi ve durum işareti odaktaki oturumdan gelir;
     /// bölünmüşse başlığa diğer bölmelerin sayısı eklenir.
     fn update_tab(&self, group: &SessionGroup) {
-        let tab_view = &self.imp().tab_view;
-        if group.parent().is_none() {
+        let Some(tab) = self.tab_of(group) else {
             return;
-        }
-        let tab = tab_view.page(group);
+        };
         let pages = group.pages();
         let Some(page) = group.focused() else {
             return;
@@ -683,8 +858,9 @@ impl Window {
     /// Bölmeyi kapatır; son bölmeyse sekmeyi.
     fn remove_pane(&self, group: &SessionGroup, page: &TerminalPage) {
         if group.pages().len() <= 1 {
-            let tab_view = &self.imp().tab_view;
-            tab_view.close_page(&tab_view.page(group));
+            if let Some(tab) = self.tab_of(group) {
+                self.imp().tab_view.close_page(&tab);
+            }
         } else {
             group.remove(page);
         }

@@ -22,6 +22,22 @@ durum işareti).
 - "Sağa/alta böl" odaktaki oturumun tanımını (`SessionSpec`) yeni bölmede
   yeniden açar; "Yan bölmede bağlan" (host kartı) bir hostu en son seçilen
   oturum sekmesinde açar, yoksa yeni sekmede.
+- **Sürükle-bırak:** bir oturum sekmesi başlığından tutulup içerik alanına
+  sürüklenince, imlecin altındaki bölmenin en yakın kenarı (sol/sağ/üst/alt)
+  yarı saydam bir kutuyla önizlenir; bırakınca o sekmenin bütün bölmeleri
+  oraya taşınır ve boşalan sekme kapanır. Süreçler yeniden başlamaz:
+  `TerminalPage`ler yalnızca widget ağacında yer değiştirir.
+  - libadwaita sürükleme başlayınca sekmeyi görünümden ayırır ve sayfaların
+    hedef olmasını kapatır (`is-transferring-page`); bu yüzden bırakma hedefi
+    `AdwTabView`i saran `tabs_overlay`dadır ve görünümün kendi hedefinden
+    önce (capture) çalışır. Seçili sekme oturum değilse (Hostlar) hedef
+    reddeder; libadwaita sekmeyi her zamanki gibi yerine koyar.
+  - Sekme bar dışında bir yere bırakılınca libadwaita `create-window` ister
+    (karşılanmazsa kritik uyarı verir). Çok pencere yok: sekme görünmeyen
+    bir "park" `AdwTabView`ine alınır; boşsa kapatılır, değilse pencerenin
+    sonuna geri taşınır.
+  - Odak takibi `TerminalPage`dedir (grubu her seferinde ağaçta bulur), çünkü
+    bölme gruplar arasında taşınabilir.
 - Odak, sekme başlığı ("web-1 +2"), simge ve durum işareti odaktaki
   oturumdan gelir. Ctrl+Shift+W önce bölmeyi, son bölmede sekmeyi kapatır;
   bağlantı açıksa sorar.

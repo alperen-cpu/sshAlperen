@@ -139,6 +139,21 @@ mod imp {
                 }
             ));
             term.add_controller(keys);
+
+            // Odak alan oturum, içinde bulunduğu bölünmüş ekranın odaktaki
+            // bölmesi olur. Grup her seferinde yeniden bulunur: bölme
+            // sürüklenip başka sekmeye taşınabilir.
+            let focus = gtk::EventControllerFocus::new();
+            focus.connect_enter(glib::clone!(
+                #[weak]
+                obj,
+                move |_| {
+                    if let Some(group) = crate::ui::session_group::SessionGroup::of(&obj) {
+                        group.set_focused(&obj);
+                    }
+                }
+            ));
+            obj.add_controller(focus);
         }
     }
 
