@@ -367,11 +367,11 @@ impl Window {
                 let vault_key = found.as_ref().is_some_and(|(_, c)| c.key.is_some());
                 if !vault_key && let Some(identity) = spec.identity() {
                     let file = gio::File::for_path(expand_home(identity.as_str()));
-                    if crate::model::ssh_keys::too_open(&file).await {
-                        win.toast(
-                            "Anahtar dosyasının izinleri çok açık; ssh onu kullanmayacak. \
-                             Hostu düzenleyip \"Anahtarlığa aktar\" de.",
-                        );
+                    if let Some(problem) = crate::model::ssh_keys::file_problem(&file).await {
+                        win.toast(&format!(
+                            "{}; ssh onu kullanamayacak. Hostu düzenleyip \"Anahtarlığa aktar\" de.",
+                            problem.title()
+                        ));
                     }
                 }
                 let (spec, secrets) = win.session_secrets(spec, found).await;
@@ -406,10 +406,7 @@ impl Window {
             && let Some(dir) = store::runtime::process_dir()
         {
             let path = dir.join(format!("key-{}", glib::uuid_string_random()));
-            let mut text = zeroize::Zeroizing::new(key.private_key.expose().to_string());
-            if !text.ends_with('\n') {
-                text.push('\n');
-            }
+            let text = domain::keygen::normalize_private_key(key.private_key.expose());
             let written = store::secure_fs::create_private_new(&path, text.as_bytes())
                 .map_err(|e| tracing::warn!("geçici anahtar yazılamadı: {e}"))
                 .is_ok();

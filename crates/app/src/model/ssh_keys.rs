@@ -90,8 +90,7 @@ impl KeyTools {
             );
         }
         let (path, temp) = temp_path("imp")?;
-        let mut text = Zeroizing::new(private.expose().trim().to_string());
-        text.push('\n');
+        let text = keygen::normalize_private_key(private.expose());
         store::secure_fs::create_private_new(&temp.0, text.as_bytes())
             .map_err(|e| e.to_string())?;
 
@@ -219,7 +218,7 @@ pub async fn read_key_file(file: &gio::File) -> Result<(Secret, Option<String>),
         .map_err(|e| e.to_string())?;
     let bytes = zeroize::Zeroizing::new(bytes.to_vec());
     let private = std::str::from_utf8(&bytes)
-        .map(Secret::new)
+        .map(|t| Secret::new(keygen::normalize_private_key(t).as_str()))
         .map_err(|_| "Dosya metin değil; SSH özel anahtarı seç".to_string())?;
     let public = match file.parent().zip(file.basename()) {
         Some((dir, name)) => {
@@ -237,21 +236,48 @@ pub async fn read_key_file(file: &gio::File) -> Result<(Secret, Option<String>),
     Ok((private, public))
 }
 
-/// Anahtar dosyasının izinleri ssh için fazla açık mı (grup ya da
-/// başkaları okuyabiliyor)? ssh böyle bir anahtarı kullanmaz. Dosya yoksa
-/// ya da okunamıyorsa `false`.
-pub async fn too_open(file: &gio::File) -> bool {
-    let Ok(info) = file
+/// ssh'nin bir anahtar dosyasını kullanmasını engelleyen sorun.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum KeyFileProblem {
+    /// Grup ya da başkaları okuyabiliyor: ssh anahtarı yok sayar.
+    TooOpen,
+    /// Windows satır sonları (`\r\n`): ssh "error in libcrypto" der.
+    WindowsLineEndings,
+}
+
+impl KeyFileProblem {
+    pub fn title(self) -> &'static str {
+        match self {
+            Self::TooOpen => "Anahtar dosyasının izinleri çok açık",
+            Self::WindowsLineEndings => "Anahtar dosyası Windows biçiminde",
+        }
+    }
+}
+
+/// Anahtar dosyasında ssh'nin onu kullanmasını engelleyen bir sorun var mı?
+/// Dosya yoksa ya da okunamıyorsa `None` (onu ssh kendisi söyler).
+pub async fn file_problem(file: &gio::File) -> Option<KeyFileProblem> {
+    let info = file
         .query_info_future(
-            gio::FILE_ATTRIBUTE_UNIX_MODE,
+            &format!(
+                "{},{}",
+                gio::FILE_ATTRIBUTE_UNIX_MODE,
+                gio::FILE_ATTRIBUTE_STANDARD_SIZE
+            ),
             gio::FileQueryInfoFlags::NONE,
             glib::Priority::DEFAULT,
         )
         .await
-    else {
-        return false;
-    };
-    info.attribute_uint32(gio::FILE_ATTRIBUTE_UNIX_MODE) & 0o077 != 0
+        .ok()?;
+    if info.attribute_uint32(gio::FILE_ATTRIBUTE_UNIX_MODE) & 0o077 != 0 {
+        return Some(KeyFileProblem::TooOpen);
+    }
+    if usize::try_from(info.size()).map_or(true, |s| s > keygen::MAX_KEY_LEN) {
+        return None;
+    }
+    let (bytes, _) = file.load_contents_future().await.ok()?;
+    let bytes = Zeroizing::new(bytes.to_vec());
+    keygen::has_carriage_returns(&bytes).then_some(KeyFileProblem::WindowsLineEndings)
 }
 
 #[cfg(test)]
@@ -287,11 +313,15 @@ mod tests {
                 let private = t.generate(&label).await.unwrap();
                 assert!(private.expose().contains("BEGIN OPENSSH PRIVATE KEY"));
                 let info = t.inspect(&private, None, None).await.unwrap();
-                let fp = info.fingerprint.unwrap();
+                let fp = info.fingerprint.clone().unwrap();
                 assert_eq!(fp.algorithm, "ED25519");
                 assert!(fp.fingerprint.starts_with("SHA256:"));
                 assert!(!info.encrypted);
                 assert!(info.public_key.unwrap().ends_with(" deneme anahtarı"));
+                // Windows'tan gelmiş (\r\n) anahtar da okunur.
+                let crlf = Secret::new(private.expose().replace('\n', "\r\n").as_str());
+                let info = t.inspect(&crlf, None, None).await.unwrap();
+                assert_eq!(info.fingerprint.unwrap(), fp);
                 assert!(
                     t.inspect(&Secret::new("merhaba"), None, None)
                         .await
@@ -345,7 +375,7 @@ mod tests {
     }
 
     #[test]
-    fn detects_too_open_key_files() {
+    fn detects_key_file_problems() {
         use std::os::unix::fs::PermissionsExt;
         let _guard = crate::model::MAIN_CONTEXT_LOCK
             .lock()
@@ -353,17 +383,26 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("sshalperen-perm-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let path = dir.join("k");
-        std::fs::write(&path, "x").unwrap();
         let ctx = glib::MainContext::new();
-        let check = |mode: u32| {
+        let check = |text: &str, mode: u32| {
+            // Bir önceki durum salt okunur bırakmış olabilir.
+            let _ = std::fs::remove_file(&path);
+            std::fs::write(&path, text).unwrap();
             std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode)).unwrap();
-            ctx.block_on(too_open(&gio::File::for_path(&path)))
+            ctx.block_on(file_problem(&gio::File::for_path(&path)))
         };
-        assert!(check(0o664));
-        assert!(check(0o640));
-        assert!(!check(0o600));
-        assert!(!check(0o400));
+        assert_eq!(check("x\n", 0o664), Some(KeyFileProblem::TooOpen));
+        assert_eq!(check("x\r\n", 0o640), Some(KeyFileProblem::TooOpen));
+        assert_eq!(check("x\n", 0o600), None);
+        assert_eq!(check("x\n", 0o400), None);
+        assert_eq!(
+            check("x\r\n", 0o600),
+            Some(KeyFileProblem::WindowsLineEndings)
+        );
         std::fs::remove_dir_all(&dir).unwrap();
-        assert!(!ctx.block_on(too_open(&gio::File::for_path(&path))));
+        assert_eq!(
+            ctx.block_on(file_problem(&gio::File::for_path(&path))),
+            None
+        );
     }
 }

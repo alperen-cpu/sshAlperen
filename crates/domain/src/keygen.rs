@@ -100,6 +100,31 @@ pub fn looks_like_private_key(text: &str) -> bool {
     t.len() <= MAX_KEY_LEN && t.starts_with("-----BEGIN ") && t.contains("PRIVATE KEY-----")
 }
 
+/// Özel anahtar metnini ssh'nin okuyabileceği biçime getirir: Windows satır
+/// sonları (`\r\n`) ve tek `\r`ler `\n` olur, baştaki ve sondaki boşluk
+/// atılır, sona tek satır sonu eklenir. (Windows'tan gelen anahtarı ssh
+/// "error in libcrypto" diyerek okumaz.)
+pub fn normalize_private_key(text: &str) -> zeroize::Zeroizing<String> {
+    let mut out = zeroize::Zeroizing::new(String::with_capacity(text.len() + 1));
+    let mut chars = text.trim().chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '\r' {
+            if chars.peek() != Some(&'\n') {
+                out.push('\n');
+            }
+        } else {
+            out.push(c);
+        }
+    }
+    out.push('\n');
+    out
+}
+
+/// Metinde Windows satır sonu var mı?
+pub fn has_carriage_returns(text: &[u8]) -> bool {
+    text.contains(&b'\r')
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -167,5 +192,18 @@ mod tests {
         ));
         assert!(looks_like_private_key("-----BEGIN RSA PRIVATE KEY-----\n"));
         assert!(!looks_like_private_key("ssh-ed25519 AAAA"));
+    }
+
+    #[test]
+    fn windows_line_endings_are_normalized() {
+        let crlf =
+            "-----BEGIN OPENSSH PRIVATE KEY-----\r\nabc\r\n-----END OPENSSH PRIVATE KEY-----\r\n";
+        let lf = "-----BEGIN OPENSSH PRIVATE KEY-----\nabc\n-----END OPENSSH PRIVATE KEY-----\n";
+        assert_eq!(normalize_private_key(crlf).as_str(), lf);
+        assert_eq!(normalize_private_key(lf).as_str(), lf);
+        assert_eq!(normalize_private_key(lf.trim_end()).as_str(), lf);
+        assert_eq!(normalize_private_key("a\rb").as_str(), "a\nb\n");
+        assert!(has_carriage_returns(crlf.as_bytes()));
+        assert!(!has_carriage_returns(lf.as_bytes()));
     }
 }

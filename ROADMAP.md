@@ -40,6 +40,7 @@ iş "ileride" diye koda yarım bırakılmaz; buraya yazılır.
 - [x] Anahtar parolası: anahtarlıkta ve düzenleme panelinde (anahtar dosyası için de)
 - [x] Host düzenleme Termius gibi sağdan açılan panel
 - [x] İzinleri açık anahtar dosyası uyarısı; tek tıkla anahtarlığa aktarma
+- [x] Windows satır sonlu (\r\n) anahtar: içe aktarırken düzeltilir; düzenleme panelinde ve bağlanırken uyarı
 - [x] Bilinmeyen host anahtarı onayı pencerede, parmak izi kopyalanabilir (ADR 0008)
 - [x] Terminalde seçilen metin panoya kopyalanır; bağlantı bitince "Çıktıyı kopyala"
 - [ ] Kasa: otomatik kilitleme (isteğe bağlı ayar), dışa aktarma/yedek

@@ -359,24 +359,36 @@ impl HostEditor {
     /// "Anahtarlığa aktar" önerilir, değilse `chmod 600` anlatılır.
     async fn check_permissions(&self) {
         let imp = self.imp();
-        let open = match self.identity_file() {
-            Some(file) => ssh_keys::too_open(&file).await,
-            None => false,
+        let problem = match self.identity_file() {
+            Some(file) => ssh_keys::file_problem(&file).await,
+            None => None,
         };
         let row = &imp.key_warning_row;
-        row.set_visible(open);
-        if !open {
+        row.set_visible(problem.is_some());
+        let Some(problem) = problem else {
             return;
-        }
+        };
         let unlocked = self.vault().is_unlocked();
         imp.key_import_button.set_visible(unlocked);
         imp.key_import_button.set_sensitive(true);
-        row.set_subtitle(if unlocked {
-            "ssh başkalarının okuyabildiği anahtarı kullanmaz. Anahtarlığa aktarırsan \
-             uygulama anahtarı güvenle verir (parolası varsa önce aşağıya yaz)."
-        } else {
-            "ssh başkalarının okuyabildiği anahtarı kullanmaz. Terminalde \
-             «chmod 600 dosya» ile düzelt ya da kasanın kilidini açıp anahtarlığa aktar."
+        row.set_title(problem.title());
+        row.set_subtitle(match (problem, unlocked) {
+            (ssh_keys::KeyFileProblem::TooOpen, true) => {
+                "ssh başkalarının okuyabildiği anahtarı kullanmaz. Anahtarlığa aktarırsan \
+                 uygulama anahtarı güvenle verir (parolası varsa önce aşağıya yaz)."
+            }
+            (ssh_keys::KeyFileProblem::TooOpen, false) => {
+                "ssh başkalarının okuyabildiği anahtarı kullanmaz. Terminalde \
+                 «chmod 600 dosya» ile düzelt ya da kasanın kilidini açıp anahtarlığa aktar."
+            }
+            (ssh_keys::KeyFileProblem::WindowsLineEndings, true) => {
+                "Satır sonları Windows biçiminde (\\r\\n); ssh bu dosyayı okuyamaz. \
+                 Anahtarlığa aktarırsan uygulama düzeltir (parolası varsa önce aşağıya yaz)."
+            }
+            (ssh_keys::KeyFileProblem::WindowsLineEndings, false) => {
+                "Satır sonları Windows biçiminde (\\r\\n); ssh bu dosyayı okuyamaz. \
+                 Kasanın kilidini açıp anahtarlığa aktar ya da «dos2unix dosya» ile düzelt."
+            }
         });
     }
 

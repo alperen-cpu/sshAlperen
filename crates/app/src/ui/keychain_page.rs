@@ -324,8 +324,12 @@ impl KeychainPage {
                 text,
                 move |_, _| {
                     let buffer = text.buffer();
-                    let secret =
-                        Secret::new(buffer.text(&buffer.start_iter(), &buffer.end_iter(), false));
+                    let text = zeroize::Zeroizing::new(
+                        buffer
+                            .text(&buffer.start_iter(), &buffer.end_iter(), false)
+                            .to_string(),
+                    );
+                    let secret = Secret::new(domain::keygen::normalize_private_key(&text).as_str());
                     buffer.set_text("");
                     glib::spawn_future_local(async move {
                         page.ask_label_and_passphrase("", secret, None).await;
