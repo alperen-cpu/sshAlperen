@@ -18,6 +18,7 @@ pub mod os;
 pub mod session;
 pub mod settings;
 pub mod sftp;
+pub mod update;
 pub mod validate;
 pub mod vault;
 

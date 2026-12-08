@@ -14,6 +14,7 @@ mod settings_service;
 pub mod sftp;
 mod signals;
 pub mod ssh_keys;
+pub mod updates;
 mod vault_service;
 
 pub use host_object::HostObject;

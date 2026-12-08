@@ -13,6 +13,7 @@ domain.workspace = true
 futures-channel.workspace = true
 gtk.workspace = true
 rustix.workspace = true
+soup3.workspace = true
 zeroize.workspace = true
 ssh-config.workspace = true
 store.workspace = true

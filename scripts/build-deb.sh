@@ -33,7 +33,8 @@ Depends: libgtk-4-1 (>= 4.18), libadwaita-1-0 (>= 1.8), libvte-2.91-gtk4-0 (>= 0
 Homepage: https://github.com/alperen-cpu/sshAlperen
 Description: Güvenlik öncelikli SSH istemcisi
  OpenSSH üzerinde çalışan, ~/.ssh/config'i okuyan, gruplar, etiketler ve
- sekmeler sunan masaüstü SSH istemcisi. Parola ya da anahtar saklamaz.
+ sekmeler, bölünmüş ekran ve SFTP sunan masaüstü SSH istemcisi. Parolalar
+ ve anahtarlar yalnızca şifreli kasada durur.
 CTRL
 
 OUT="target/sshalperen_${VERSION}_${ARCH}.deb"

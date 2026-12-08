@@ -78,6 +78,18 @@
             </child>
           </object>
         </child>
+
+        <child>
+          <object class="AdwPreferencesGroup">
+            <property name="title">Güncellemeler</property>
+            <child>
+              <object class="AdwSwitchRow" id="check_updates_row">
+                <property name="title">Yeni sürümleri denetle</property>
+                <property name="subtitle">Açılışta ve günde bir kez GitHub'a son sürüm sorulur; başka bilgi gönderilmez</property>
+              </object>
+            </child>
+          </object>
+        </child>
       </object>
     </child>
   </template>

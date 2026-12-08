@@ -39,6 +39,8 @@ mod imp {
         pub font_dialog: TemplateChild<gtk::FontDialog>,
         #[template_child]
         pub scrollback_row: TemplateChild<adw::SpinRow>,
+        #[template_child]
+        pub check_updates_row: TemplateChild<adw::SwitchRow>,
 
         pub service: OnceCell<SettingsService>,
     }
@@ -132,6 +134,8 @@ impl PreferencesDialog {
             .set_range(0.0, f64::from(TerminalSettings::MAX_SCROLLBACK));
         imp.scrollback_row
             .set_value(f64::from(settings.terminal.scrollback_lines));
+
+        imp.check_updates_row.set_active(settings.updates.check);
     }
 
     fn connect_handlers(&self) {
@@ -159,6 +163,15 @@ impl PreferencesDialog {
             #[weak(rename_to = dialog)]
             self,
             move |_| dialog.store_font()
+        ));
+
+        imp.check_updates_row.connect_active_notify(glib::clone!(
+            #[weak(rename_to = dialog)]
+            self,
+            move |row| {
+                let check = row.is_active();
+                dialog.service().update(|s| s.updates.check = check);
+            }
         ));
 
         imp.scrollback_row.connect_value_notify(glib::clone!(

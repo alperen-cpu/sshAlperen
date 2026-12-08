@@ -50,7 +50,7 @@ source "$ROOT/scripts/fixture.sh"
 make_fixture "$WORK"
 
 echo "→ Uygulama başlatılıyor (geçici ev dizini)"
-HOME="$WORK" XDG_CONFIG_HOME="$WORK/.config" SSHALPEREN_LOG=info SSHALPEREN_SMOKE=1 ADW_DISABLE_PORTAL=1 GTK_USE_PORTAL=0 \
+HOME="$WORK" XDG_CONFIG_HOME="$WORK/.config" SSHALPEREN_LOG=info SSHALPEREN_SMOKE=1 SSHALPEREN_UPDATE_BASE=http://127.0.0.1:9 ADW_DISABLE_PORTAL=1 GTK_USE_PORTAL=0 \
   "$BIN" >"$WORK/log" 2>&1 &
 PID=$!
 
@@ -77,6 +77,7 @@ ACTIONS=(
   "edit-host|[<'c:db'>]"
   "edit-host|[<'s:1'>]"
   "keychain|[]"
+  "check-updates|[]"
 )
 for spec in "${ACTIONS[@]}"; do
   action="${spec%%|*}"; param="${spec#*|}"

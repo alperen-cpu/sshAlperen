@@ -72,6 +72,12 @@
                 </property>
               </object>
             </child>
+            <!-- Yeni sürüm bildirimi ve güncelleme durumu (ADR 0012). -->
+            <child type="top">
+              <object class="AdwBanner" id="update_banner">
+                <property name="revealed">false</property>
+              </object>
+            </child>
             <property name="content">
               <!-- Sekmeyi başlıktan tutup buraya sürüklemek ekranı böler
                    (ADR 0009): drop_preview, bırakılınca oturumun geleceği
@@ -119,6 +125,10 @@
       <item>
         <attribute name="label">Tercihler</attribute>
         <attribute name="action">win.preferences</attribute>
+      </item>
+      <item>
+        <attribute name="label">Güncellemeleri denetle</attribute>
+        <attribute name="action">win.check-updates</attribute>
       </item>
     </section>
   </menu>

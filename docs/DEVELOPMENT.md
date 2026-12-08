@@ -58,6 +58,25 @@ gerçek dosyana dokunmamak için `make run-clean` kullan: ayarlar
   `sudo apt install ./target/sshalperen_*.deb`.
 - Kurulu sürüm ile `make run` yan yana çalışır (ayrı uygulama kimliği).
 
+## Sürüm yayımlama (ADR 0012)
+
+1. `Cargo.toml`daki `workspace.package.version` değerini artır, commit'le.
+2. `make publish`: ağaç temiz mi, etiket var mı denetler; `.deb` ve tek
+   dosyalık programı `target/dist/<sürüm>/` altına koyar, her birini imzalar
+   ve doğrular, `v<sürüm>` etiketini gönderir, `gh release create` ile
+   yayımlar. Notlar için `RELEASE_NOTES=dosya.md make publish`; verilmezse
+   GitHub otomatik üretir.
+
+İmza anahtarı: `~/.config/sshalperen-release/release_ed25519` (depoda değil).
+Ortak anahtarı `data/release-signing.pub`. **Yedekle**: kaybolursa yayımlanmış
+programlar yeni sürümleri kurmaz, kullanıcılar bir kez elle güncellemek
+zorunda kalır. Parola eklemek için `ssh-keygen -p -f <dosya>`.
+
+Güncellemeyi yerelde denemek için (yalnızca geliştirme derlemesi):
+`SSHALPEREN_UPDATE_BASE=http://127.0.0.1:8765` denetimi
+`<adres>/latest.json` ve `<adres>/download/v<sürüm>/<dosya>` yollarına
+yönlendirir.
+
 ## Günlükler
 
 `SSHALPEREN_LOG` düzeyi seçer (`make run` varsayılanı `debug`):

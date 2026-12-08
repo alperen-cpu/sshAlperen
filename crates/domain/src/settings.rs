@@ -13,6 +13,7 @@ pub struct Settings {
     pub schema_version: u32,
     pub appearance: Appearance,
     pub terminal: TerminalSettings,
+    pub updates: UpdateSettings,
 }
 
 impl Settings {
@@ -39,7 +40,22 @@ impl Default for Settings {
             schema_version: Self::CURRENT_VERSION,
             appearance: Appearance::default(),
             terminal: TerminalSettings::default(),
+            updates: UpdateSettings::default(),
         }
+    }
+}
+
+/// Yeni sürüm denetimi (ADR 0012).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct UpdateSettings {
+    /// Açılışta ve günde bir GitHub'a son sürüm sorulur.
+    pub check: bool,
+}
+
+impl Default for UpdateSettings {
+    fn default() -> Self {
+        Self { check: true }
     }
 }
 

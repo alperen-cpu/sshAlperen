@@ -1,6 +1,8 @@
 //! Uygulama nesnesi: kısayolların kaydı ve pencerenin oluşturulması.
 
+use std::path::PathBuf;
 use std::rc::Rc;
+use std::sync::OnceLock;
 
 use adw::prelude::*;
 use domain::settings::ColorScheme;
@@ -9,6 +11,18 @@ use gtk::{gio, glib};
 use crate::context::AppContext;
 use crate::ui::Window;
 use crate::{APP_ID, DEVEL, RESOURCE_BASE, actions};
+
+/// Güncellemeden sonra "Yeniden başlat": uygulama kapanınca bu program
+/// yeniden çalıştırılır (`main`).
+static RESTART: OnceLock<PathBuf> = OnceLock::new();
+
+pub fn request_restart(program: PathBuf) {
+    let _ = RESTART.set(program);
+}
+
+pub fn restart_program() -> Option<&'static PathBuf> {
+    RESTART.get()
+}
 
 pub fn run() -> glib::ExitCode {
     let app = adw::Application::builder()

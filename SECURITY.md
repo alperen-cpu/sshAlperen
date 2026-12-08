@@ -28,6 +28,8 @@ erişim, kullanıcının config dosyaları.
 | Kasadan çıkarılan anahtarın diskte kalması | Geçici dosya `$XDG_RUNTIME_DIR` (bellekte) altında `0600`; sekme/uygulama kapanınca, çökmeden sonra açılışta silinir (ADR 0008) |
 | SFTP'de kötü niyetli sunucu (`../` içeren ad, dev paket, bağlantı döngüsü) | Paket boyu ve kayıt sayısı sınırlı; yerele yazılacak ad `/`, `.`, `..`, NUL içeremez (atlanır); gösterilen adlarda denetim karakterleri temizlenir; bağlantılı dizinler izlenmez, derinlik sınırlı; indirilen dosya `0600` geçici adla yazılıp bitince taşınır, özel izin bitleri (setuid vb.) uygulanmaz (ADR 0011) |
 | SFTP bağlantısında parola sorusu | Terminal yok: kasanın cevaplamadığı sorular uygulama penceresinde sorulur, cevap yalnızca o soruya gider ve saklanmaz; askpass yardımcısı terminale düşmez (ADR 0011) |
+| Sahte güncelleme (ele geçirilmiş GitHub hesabı/sürüm sayfası, araya giren saldırgan) | Her dosya `ssh-keygen -Y sign` ile imzalı; ortak anahtar programa gömülü, doğrulama sistemdeki `ssh-keygen -Y verify` ile (ad alanı `sshalperen-release`). İmza tutmazsa hiçbir şey kurulmaz. Dosya adresi yalnızca bu deponun `releases/download/v<sürüm>/` yolu olabilir; yanıt ve indirme boyutu sınırlı (ADR 0012) |
+| Güncellemenin programı bozması/yarım kalması | Kullanıcı kurulumunda aynı dizinde geçici dosya + `fsync` + `rename`; bağlantı ya da başkasına ait dosya değiştirilmez. `.deb` kurulumunda `pkexec apt-get` (yönetici onayı sistem penceresinde) (ADR 0012) |
 | Uzak sunucudan gelen kötü niyetli terminal kaçış dizileri | Terminal motoru VTE (GNOME Terminal ile aynı, sürekli bakımı yapılan kod) |
 | Tedarik zinciri | Sabitlenmiş `Cargo.lock`, `cargo-deny` (açıklar, lisanslar, yalnızca crates.io), `cargo-audit`; ikisi de `make check` içinde |
 | Bellek güvenliği | Rust; çekirdek crate'lerde `#![forbid(unsafe_code)]` |
@@ -55,7 +57,9 @@ kendisindeki açıklar (Ubuntu güncellemeleriyle kapanır).
 5. Telemetri yoktur. Uygulama, kullanıcının açtığı SSH bağlantıları dışında
    ağa çıkmaz. Tek istisna, açık bir bağlantının hostuna yapılan etkileşimsiz
    işletim sistemi algılamasıdır (sabit komut; oturumun kendi bağlantısı
-   paylaşılır, olmazsa `BatchMode`; ADR 0006).
+   paylaşılır, olmazsa `BatchMode`; ADR 0006) ve GitHub'a yapılan sürüm
+   denetimidir (yalnızca `User-Agent: sshAlperen/<sürüm>` gider; tercihlerden
+   kapatılabilir; indirilen güncelleme imzası doğrulanmadan kurulmaz; ADR 0012).
 6. Günlüklere terminal içeriği, parola, anahtar yazılmaz.
 7. `unsafe` yalnızca gtk-rs makrolarının ürettiği bağlama kodunda bulunur
    (`app` crate'i); elle `unsafe` yazılmaz.

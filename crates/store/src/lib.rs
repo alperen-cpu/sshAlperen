@@ -13,6 +13,7 @@
 
 mod document;
 mod error;
+pub mod install;
 pub mod paths;
 pub mod runtime;
 pub mod secure_fs;

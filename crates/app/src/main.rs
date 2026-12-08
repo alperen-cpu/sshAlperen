@@ -49,7 +49,14 @@ fn run_app() -> glib::ExitCode {
         tracing::error!("arayüz kaynakları yüklenemedi: {e}");
         return glib::ExitCode::FAILURE;
     }
-    application::run()
+    let code = application::run();
+    if let Some(program) = application::restart_program() {
+        // Güncellenmiş program aynı yolda; bu süreç onunla değiştirilir.
+        use std::os::unix::process::CommandExt;
+        let error = std::process::Command::new(program).exec();
+        tracing::error!("yeniden başlatılamadı: {error}");
+    }
+    code
 }
 
 /// Günlükler stderr'e gider; düzey `SSHALPEREN_LOG` ile seçilir (ör. `debug`).

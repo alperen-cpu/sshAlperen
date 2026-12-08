@@ -58,6 +58,8 @@ iş "ileride" diye koda yarım bırakılmaz; buraya yazılır.
 - [x] İşletim sistemi algılama her zaman açık (tercihlerdeki anahtar kaldırıldı)
 - [x] AlmaLinux, Rocky, Arch, Alpine için kendi simgeleri (Simple Icons)
 - [x] Masaüstü dosyası ve simge; `make install`, `.deb` paketi
+- [x] Sürüm denetimi ve tek tıkla güncelleme: GitHub Releases, imzalı dosyalar, `.deb` ya da `~/.local` kurulumu, yeniden başlatma (ADR 0012); `make publish`
+- [ ] Güncelleme: sürüm notlarını Markdown olarak gösterme; delta/arka planda indirme
 
 ## Faz 3: Dosya ve ağ araçları
 

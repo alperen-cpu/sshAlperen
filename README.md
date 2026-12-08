@@ -25,6 +25,8 @@ yazıldı; Termius'un düzenini GNOME masaüstüne taşır.
   aktarma. Ana parola istenirse GNOME Anahtarlığı'nda hatırlanır.
 - **Güvenli onaylar:** bilinmeyen sunucunun parmak izi pencerede gösterilir;
   `known_hosts` denetimi hiçbir zaman gevşetilmez.
+- **Güncelleme:** yeni sürüm çıkınca pencerenin üstünde haber verir; tek
+  tıkla indirir, imzasını doğrular, kurar ve yeniden başlatır.
 - Açık/koyu tema sistemi izler; yazı tipi ve kaydırma geçmişi ayarlanabilir.
 
 ## Kurulum
@@ -36,7 +38,10 @@ make install          # ~/.local altına kurar (sudo gerekmez), uygulama menüs�
 make deb && sudo apt install ./target/sshalperen_*.deb
 ```
 
-Kurmadan denemek için: `cargo run --release`. Kaldırmak için: `make uninstall`
+Hazır paket: [Sürümler](https://github.com/alperen-cpu/sshAlperen/releases)
+sayfasından `.deb` dosyası. Sonraki sürümleri uygulama kendisi kurar
+(`.deb` kurulumunda yönetici parolası sorulur; `~/.local` kurulumunda
+sorulmaz). Kurmadan denemek için: `cargo run --release`. Kaldırmak için: `make uninstall`
 (ayarlar, hostlar ve kasa kalır).
 
 Gereken en düşük sürümler: GTK 4.18, libadwaita 1.8, VTE 0.80 (Ubuntu 26.04).
@@ -119,6 +124,9 @@ color_scheme = "system"   # system | light | dark
 [terminal]
 font = "JetBrains Mono 11"
 scrollback_lines = 10000
+
+[updates]
+check = true              # açılışta ve günde bir yeni sürümü denetle
 ```
 
 | Dosya | İçerik |
@@ -138,6 +146,7 @@ make tools   # bir kez: bacon, cargo-audit, cargo-deny
 make         # tüm komutlar
 make run     # geliştirme sürümünü çalıştır (kurulu sürümle yan yana)
 make check   # iş bitince: biçim + lint + test + duman testi + güvenlik denetimi
+make publish # sürüm yayımla: paketle, imzala, GitHub'a yükle
 ```
 
 Ayrıntılar: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md). Kod yazmadan önce oku:

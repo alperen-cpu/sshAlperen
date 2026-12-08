@@ -8,7 +8,7 @@ CARGO ?= cargo
 DEV_CONFIG := $(CURDIR)/target/dev-config
 LOG ?= debug
 
-.PHONY: help run run-clean inspect watch release fmt lint test keyring-test smoke screenshot check audit install uninstall deb deny tools clean
+.PHONY: help run run-clean inspect watch release fmt lint test keyring-test smoke screenshot check audit install uninstall deb deny tools clean publish
 
 help: ## Komutları listele
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) \
@@ -52,6 +52,9 @@ uninstall: ## Kullanıcı kurulumunu kaldır (ayarlar ve hosts.toml kalır)
 		$(PREFIX)/share/applications/$(APP_ID).desktop \
 		$(PREFIX)/share/icons/hicolor/scalable/apps/$(APP_ID).svg
 	-update-desktop-database -q $(PREFIX)/share/applications
+
+publish: ## Sürüm yayımla: imzalı .deb ve program, v<sürüm> etiketi, GitHub Release (ADR 0012)
+	scripts/release.sh
 
 deb: ## .deb paketi: target/sshalperen_<sürüm>_<mimari>.deb
 	scripts/build-deb.sh

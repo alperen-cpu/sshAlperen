@@ -71,6 +71,7 @@ src/
     ssh_keys.rs          ssh-keygen ile anahtar üretme/okuma (Anahtarlık)
     sftp.rs              SFTP v3 istemcisi: `ssh -s sftp` sürecinin borularında (ADR 0011)
     files.rs             yerel (gio) ve uzak (SFTP) dosya işlemleri tek arayüzde; aktarımlar
+    updates.rs           sürüm denetimi, indirme, imza doğrulama, kurulum (ADR 0012)
   devtools.rs          yalnızca geliştirme sürümü: ekran görüntüsü (make screenshot)
   ui/                  widget'lar; her biri GObject alt sınıfı
     window.rs            sekmeler, oturumlar, eylemler, bildirimler
@@ -155,7 +156,8 @@ data/                  (depo kökünde) .desktop dosyası ve uygulama simgesi: m
 | `~/.config/sshalperen/settings.toml` (`0600`) | Ayarlar | `SettingsStore` |
 | `~/.config/sshalperen/hosts.toml` (`0600`) | Gruplar; config hostlarının favori/grup/etiketleri (host adına bağlı); uygulamada kayıtlı hostlar (ADR 0005); gizlenen (aktarılmış) config hostları | `LibraryStore` |
 | `~/.config/sshalperen/vault.bin` (`0600`) | Şifreli kasa: parolalar, SSH anahtarları (ADR 0007) | `store::vault` |
-| `$XDG_RUNTIME_DIR/sshalperen/<pid>/` (`0700`, bellekte) | Paylaşım soketleri, askpass soketi, geçici anahtarlar; kapanışta silinir | `store::runtime` |
+| `$XDG_RUNTIME_DIR/sshalperen/<pid>/` (`0700`, bellekte) | Paylaşım soketleri, askpass soketi, geçici anahtarlar, indirilen güncellemeler; kapanışta silinir | `store::runtime` |
+| `~/.local/bin/sshalperen` | Kullanıcı kurulumunda program; güncellemede atomik değiştirilir (ADR 0012) | `store::install` |
 
 ## Test stratejisi
 

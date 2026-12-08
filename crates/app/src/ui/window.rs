@@ -33,7 +33,7 @@ use crate::actions::win;
 use crate::context::AppContext;
 use crate::model::sftp::SftpClient;
 use crate::model::ssh_keys::KeyTools;
-use crate::model::{HostObject, askpass, os_probe};
+use crate::model::{HostObject, askpass, os_probe, updates};
 
 /// Yeni oturumun yeri.
 #[derive(Debug, Clone)]
@@ -69,6 +69,13 @@ mod imp {
         pub titlebar: TemplateChild<gtk::Box>,
         #[template_child]
         pub drop_preview: TemplateChild<gtk::Box>,
+        #[template_child]
+        pub update_banner: TemplateChild<adw::Banner>,
+        /// Bildirilen yeni sürüm (ADR 0012).
+        pub update_release: std::cell::RefCell<Option<domain::update::Release>>,
+        /// İndirme/kurulum sürüyor ya da bitti (yeniden başlatma bekleniyor).
+        pub update_busy: Cell<bool>,
+        pub update_done: Cell<bool>,
         /// Görünmeyen sekme görünümü: libadwaita'nın "yeni pencere" istediği
         /// sekmeler buraya alınır (bkz. `setup_tab_drop`).
         pub parking: OnceCell<adw::TabView>,
@@ -128,6 +135,7 @@ impl Window {
         win.watch_ssh_config();
         win.setup_host_key_prompt();
         win.setup_askpass_prompt();
+        win.setup_updates();
         for warning in &win.ctx().startup_warnings {
             win.toast(warning);
         }
@@ -194,6 +202,216 @@ impl Window {
                 }
             })
         }));
+    }
+
+    // --- Güncellemeler (ADR 0012) ---
+
+    /// Açılıştan kısa süre sonra ve günde bir son sürüm sorulur (ayar
+    /// açıksa). Banner düğmesi güncellemeyi başlatır.
+    fn setup_updates(&self) {
+        const FIRST: Duration = Duration::from_secs(8);
+        const EVERY: Duration = Duration::from_secs(24 * 60 * 60);
+        self.imp()
+            .update_banner
+            .connect_button_clicked(glib::clone!(
+                #[weak(rename_to = win)]
+                self,
+                move |_| win.on_update_button()
+            ));
+        let auto = glib::clone!(
+            #[weak(rename_to = win)]
+            self,
+            move || {
+                if win.ctx().settings.get().updates.check {
+                    win.check_updates(false);
+                }
+            }
+        );
+        let first = auto.clone();
+        glib::timeout_add_local_once(FIRST, first);
+        glib::timeout_add_local(EVERY, move || {
+            auto();
+            glib::ControlFlow::Continue
+        });
+    }
+
+    /// `manual`: menüden; sonuç ne olursa bildirilir.
+    fn check_updates(&self, manual: bool) {
+        if self.imp().update_busy.get() || self.imp().update_done.get() {
+            return;
+        }
+        glib::spawn_future_local(glib::clone!(
+            #[weak(rename_to = win)]
+            self,
+            async move {
+                match updates::check().await {
+                    Ok(Some(release)) => win.show_update(release),
+                    Ok(None) if manual => {
+                        win.toast(&format!("sshAlperen güncel ({})", updates::CURRENT));
+                    }
+                    Ok(None) => {}
+                    Err(e) if manual => win.toast(&format!("Sürüm denetlenemedi: {e}")),
+                    Err(e) => tracing::info!("sürüm denetlenemedi: {e}"),
+                }
+            }
+        ));
+    }
+
+    fn show_update(&self, release: domain::update::Release) {
+        let banner = &self.imp().update_banner;
+        let can_install = release
+            .files_for(updates::install_kind(), updates::arch())
+            .is_some();
+        banner.set_title(&format!(
+            "sshAlperen {} çıktı (bu sürüm {})",
+            release.version,
+            updates::CURRENT
+        ));
+        banner.set_button_label(Some(if can_install {
+            "Güncelle"
+        } else {
+            "Sürüm sayfası"
+        }));
+        banner.set_revealed(true);
+        self.imp().update_release.replace(Some(release));
+    }
+
+    fn on_update_button(&self) {
+        let imp = self.imp();
+        if imp.update_done.get() {
+            return self.restart();
+        }
+        if imp.update_busy.get() {
+            return;
+        }
+        let Some(release) = imp.update_release.borrow().clone() else {
+            return;
+        };
+        let kind = updates::install_kind();
+        if release.files_for(kind, updates::arch()).is_none() {
+            let reason = match kind {
+                domain::update::InstallKind::Unsupported => {
+                    "Bu kurulum (kaynaktan çalışıyor) kendiliğinden güncellenemez"
+                }
+                _ => "Bu mimari için paket yok",
+            };
+            self.toast(reason);
+            gtk::UriLauncher::new(&release.page_url()).launch(
+                Some(self),
+                gio::Cancellable::NONE,
+                |_| {},
+            );
+            return;
+        }
+        let notes = if release.notes.is_empty() {
+            String::new()
+        } else {
+            format!("\n\n{}", release.notes)
+        };
+        let how = match kind {
+            domain::update::InstallKind::Deb => {
+                "Paket kurulurken sistem yönetici parolasını soracak."
+            }
+            _ => "Program ~/.local/bin altında yenisiyle değiştirilecek.",
+        };
+        let dialog = adw::AlertDialog::builder()
+            .heading(format!("sshAlperen {} kurulsun mu?", release.version))
+            .body(format!(
+                "{how} İndirilen dosyanın imzası doğrulanmadan hiçbir şey kurulmaz.{notes}"
+            ))
+            .default_response("install")
+            .close_response("cancel")
+            .build();
+        dialog.add_responses(&[("cancel", "Vazgeç"), ("install", "Güncelle")]);
+        dialog.set_response_appearance("install", adw::ResponseAppearance::Suggested);
+        dialog.connect_response(
+            Some("install"),
+            glib::clone!(
+                #[weak(rename_to = win)]
+                self,
+                move |_, _| win.install_update(release.clone())
+            ),
+        );
+        dialog.present(Some(self));
+    }
+
+    fn install_update(&self, release: domain::update::Release) {
+        let imp = self.imp();
+        imp.update_busy.set(true);
+        let banner = imp.update_banner.clone();
+        banner.set_button_label(None);
+        banner.set_title(&format!("sshAlperen {} indiriliyor…", release.version));
+        let programs = self.ctx().programs.clone();
+        glib::spawn_future_local(glib::clone!(
+            #[weak(rename_to = win)]
+            self,
+            async move {
+                let version = release.version;
+                let result = updates::install(&release, &programs, |f| {
+                    banner.set_title(&format!(
+                        "sshAlperen {version} indiriliyor… %{}",
+                        (f * 100.0).round() as u32
+                    ));
+                    if f >= 1.0 {
+                        banner.set_title(&format!("sshAlperen {version} kuruluyor…"));
+                    }
+                })
+                .await;
+                let imp = win.imp();
+                imp.update_busy.set(false);
+                match result {
+                    Ok(()) => {
+                        imp.update_done.set(true);
+                        banner.set_title(&format!(
+                            "sshAlperen {version} kuruldu; yeniden başlatınca açılır"
+                        ));
+                        banner.set_button_label(Some("Yeniden başlat"));
+                    }
+                    Err(e) => {
+                        win.toast(&format!("Güncellenemedi: {e}"));
+                        win.show_update(release);
+                    }
+                }
+            }
+        ));
+    }
+
+    /// Pencere kapanır (açık bağlantı varsa sorulur); uygulama kapanınca
+    /// yeni program başlatılır.
+    fn restart(&self) {
+        let program = match updates::install_kind() {
+            domain::update::InstallKind::Deb => std::path::PathBuf::from("/usr/bin/sshalperen"),
+            _ => glib::home_dir().join(".local/bin/sshalperen"),
+        };
+        let live = self.live_session_count();
+        let transfers = self.imp().sftp.get().map_or(0, SftpPage::running_transfers);
+        if live == 0 && transfers == 0 {
+            crate::application::request_restart(program);
+            self.imp().allow_close.set(true);
+            self.close();
+            return;
+        }
+        let dialog = adw::AlertDialog::builder()
+            .heading("Yeniden başlatılsın mı?")
+            .body(format!("{live} bağlantı ve {transfers} aktarım kapanacak."))
+            .default_response("restart")
+            .close_response("cancel")
+            .build();
+        dialog.add_responses(&[("cancel", "Vazgeç"), ("restart", "Yeniden başlat")]);
+        dialog.set_response_appearance("restart", adw::ResponseAppearance::Destructive);
+        dialog.connect_response(
+            Some("restart"),
+            glib::clone!(
+                #[weak(rename_to = win)]
+                self,
+                move |_, _| {
+                    crate::application::request_restart(program.clone());
+                    win.imp().allow_close.set(true);
+                    win.close();
+                }
+            ),
+        );
+        dialog.present(Some(self));
     }
 
     fn ctx(&self) -> &AppContext {
@@ -1358,6 +1576,9 @@ impl Window {
                         w.home().edit_host(Some(key));
                     }
                 })
+                .build(),
+            gio::ActionEntry::builder(win::CHECK_UPDATES)
+                .activate(|w: &Self, _, _| w.check_updates(true))
                 .build(),
             gio::ActionEntry::builder(win::RELOAD_HOSTS)
                 .activate(|w: &Self, _, _| w.reload_hosts())
