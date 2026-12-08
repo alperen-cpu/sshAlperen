@@ -88,6 +88,11 @@ değişince `make keyring-test` de çalıştır: test, geçici bir ev dizininde 
 `gnome-keyring-daemon`ını açar; gerçek anahtarlığına yazmaz. `make check`
 içinde değildir (D-Bus oturumu ve anahtarlık servisi ister).
 
+SFTP istemcisi ve aktarım testleri (`model::sftp`, `model::files`) gerçek
+OpenSSH sunucusunu, ağ olmadan doğrudan çalıştırır:
+`/usr/lib/openssh/sftp-server` (`openssh-sftp-server` paketi). Yoksa uzak
+kısımları atlanır.
+
 ## Git
 
 - Depo SHA-256 nesne biçimini kullanıyor. GitHub bunu saklıyor ve

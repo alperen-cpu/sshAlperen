@@ -103,6 +103,14 @@ impl Attrs {
         }
     }
 
+    /// Yalnızca değiştirilme zamanı (aktarımdan sonra korumak için).
+    pub fn with_mtime(mtime: u32) -> Self {
+        Self {
+            mtime: Some(mtime),
+            ..Self::default()
+        }
+    }
+
     fn encode(&self, out: &mut Vec<u8>) {
         let mut flags = 0;
         if self.size.is_some() {
@@ -111,12 +119,21 @@ impl Attrs {
         if self.permissions.is_some() {
             flags |= ATTR_PERMISSIONS;
         }
+        if self.mtime.is_some() {
+            flags |= ATTR_ACMODTIME;
+        }
         put_u32(out, flags);
         if let Some(size) = self.size {
             put_u64(out, size);
         }
         if let Some(p) = self.permissions {
             put_u32(out, p);
+        }
+        // SFTP v3 erişim ve değiştirilme zamanını birlikte ister; erişim
+        // zamanı bilinmediği için aynısı verilir.
+        if let Some(t) = self.mtime {
+            put_u32(out, t);
+            put_u32(out, t);
         }
     }
 
@@ -572,6 +589,16 @@ mod tests {
         .encode(1);
         // pflags WRITE|CREAT|TRUNC, attrs: yalnızca izinler (0644).
         assert!(body(&open).ends_with(&[0, 0, 0, 0x1a, 0, 0, 0, 4, 0, 0, 1, 0xa4]));
+    }
+
+    #[test]
+    fn encodes_mtime_as_acmodtime() {
+        let p = Request::SetStat {
+            path: b"/a".to_vec(),
+            attrs: Attrs::with_mtime(0x0102_0304),
+        }
+        .encode(1);
+        assert!(body(&p).ends_with(&[0, 0, 0, 8, 1, 2, 3, 4, 1, 2, 3, 4]));
     }
 
     #[test]

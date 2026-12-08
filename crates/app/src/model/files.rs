@@ -9,6 +9,9 @@
 //! beklenmedik yere inme olmasın); bağlantılı dosyalar hedefin içeriğiyle
 //! kopyalanır.
 //!
+//! Dosya ve klasörlerin değiştirilme zamanı korunur (izin vermeyen sunucuda
+//! sessizce atlanır).
+//!
 //! Yerelde indirilen dosya önce gizli bir `.ad.sshalperen-part` dosyasına
 //! (`0600`) yazılır, bitince izinleri ayarlanıp asıl adına taşınır; yarıda
 //! kalan aktarım yarım dosya bırakmaz.
@@ -323,6 +326,25 @@ impl Location {
         Ok(())
     }
 
+    /// Değiştirilme zamanını ayarlar; bağlantı izlenmez (yerelde).
+    async fn set_mtime(&self, path: &[u8], mtime: i64) -> Result<()> {
+        match self {
+            Location::Local => {
+                let file = local_file(path);
+                let flags = gio::FileQueryInfoFlags::NOFOLLOW_SYMLINKS;
+                let secs = u64::try_from(mtime).map_err(|_| "Geçersiz zaman".to_string())?;
+                file.set_attribute_uint64("time::modified", secs, flags, gio::Cancellable::NONE)
+                    .map_err(err)?;
+                file.set_attribute_uint32("time::modified-usec", 0, flags, gio::Cancellable::NONE)
+                    .map_err(err)
+            }
+            Location::Remote(c) => {
+                let secs = u32::try_from(mtime).map_err(|_| "Geçersiz zaman".to_string())?;
+                c.set_mtime(path, secs).await.map_err(err)
+            }
+        }
+    }
+
     async fn remove_file(&self, path: &[u8]) -> Result<()> {
         match self {
             Location::Local => local_file(path)
@@ -619,12 +641,16 @@ impl Writer {
 /// Aktarımın adımları; dizinler önce oluşturulur.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Step {
-    Mkdir(Vec<u8>),
+    Mkdir {
+        to: Vec<u8>,
+        mtime: Option<i64>,
+    },
     Copy {
         from: Vec<u8>,
         to: Vec<u8>,
         size: u64,
         mode: u32,
+        mtime: Option<i64>,
     },
 }
 
@@ -660,7 +686,10 @@ async fn make_plan(
         let to = sftp::join(&to_dir, name.as_bytes());
         match entry.kind {
             EntryKind::Dir if !entry.link && depth < MAX_DEPTH => {
-                plan.steps.push(Step::Mkdir(to.clone()));
+                plan.steps.push(Step::Mkdir {
+                    to: to.clone(),
+                    mtime: entry.mtime,
+                });
                 let mut children = src.list(&from).await?;
                 children.sort_by(|a, b| a.name.cmp(&b.name));
                 for child in children.into_iter().rev() {
@@ -674,6 +703,7 @@ async fn make_plan(
                     to,
                     size: entry.size,
                     mode: entry.mode.unwrap_or(0o644),
+                    mtime: entry.mtime,
                 });
             }
             _ => plan.skipped += 1,
@@ -884,12 +914,13 @@ impl Transfer {
                 );
             }
             let result = match step {
-                Step::Mkdir(path) => dst.ensure_dir(path).await,
+                Step::Mkdir { to, .. } => dst.ensure_dir(to).await,
                 Step::Copy {
                     from,
                     to,
                     size: _,
                     mode,
+                    mtime,
                 } => {
                     let progress = |n: u64| {
                         done_bytes += n;
@@ -910,7 +941,14 @@ impl Transfer {
                             );
                         }
                     };
-                    copy_file(src, from, dst, to, *mode, progress, &self.imp().cancel).await
+                    let copied =
+                        copy_file(src, from, dst, to, *mode, progress, &self.imp().cancel).await;
+                    if copied.is_ok()
+                        && let Some(t) = mtime
+                    {
+                        keep_mtime(dst, to, *t).await;
+                    }
+                    copied
                 }
             };
             if let Err(e) = result {
@@ -924,11 +962,24 @@ impl Transfer {
                 return self.update(e, self.fraction(), TransferState::Failed);
             }
         }
+        // Klasörlerin zamanı en son, içten dışa: içine yazmak zamanı değiştirir.
+        for step in plan.steps.iter().rev() {
+            if let Step::Mkdir { to, mtime: Some(t) } = step {
+                keep_mtime(dst, to, *t).await;
+            }
+        }
         let mut status = format!("Tamamlandı · {}", glib::format_size(plan.total));
         if plan.skipped > 0 {
             status.push_str(&format!(" · {} öğe atlandı", plan.skipped));
         }
         self.update(status, 1.0, TransferState::Done);
+    }
+}
+
+/// Zaman korunamazsa (sunucu izin vermedi) aktarım yine başarılıdır.
+async fn keep_mtime(dst: &Location, path: &[u8], mtime: i64) {
+    if let Err(e) = dst.set_mtime(path, mtime).await {
+        tracing::debug!("değiştirilme zamanı korunamadı: {e}");
     }
 }
 
@@ -1004,6 +1055,13 @@ mod tests {
         std::fs::write(src.path().join("proje/alt/buyuk.bin"), &big).unwrap();
         std::fs::write(src.path().join("proje/kucuk.txt"), b"merhaba").unwrap();
         std::os::unix::fs::symlink("/", src.path().join("proje/kok")).unwrap();
+        let old = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_600_000_000);
+        let set_old = |p: &std::path::Path| {
+            std::fs::File::open(p).unwrap().set_modified(old).unwrap();
+        };
+        set_old(&src.path().join("proje/alt/buyuk.bin"));
+        set_old(&src.path().join("proje/alt"));
+        let mtime = |p: std::path::PathBuf| std::fs::metadata(p).unwrap().modified().unwrap();
 
         let remote = std::path::Path::new("/usr/lib/openssh/sftp-server").exists();
         block_on(async {
@@ -1028,6 +1086,8 @@ mod tests {
                 big
             );
             assert!(!dst.path().join("proje/kok").exists());
+            assert_eq!(mtime(dst.path().join("proje/alt/buyuk.bin")), old);
+            assert_eq!(mtime(dst.path().join("proje/alt")), old);
 
             if !remote {
                 return;
@@ -1074,6 +1134,9 @@ mod tests {
                 std::fs::read(down.path().join("proje/kucuk.txt")).unwrap(),
                 b"merhaba"
             );
+            assert_eq!(mtime(up.path().join("proje/alt/buyuk.bin")), old);
+            assert_eq!(mtime(down.path().join("proje/alt/buyuk.bin")), old);
+            assert_eq!(mtime(down.path().join("proje/alt")), old);
             // Yarım dosya kalmadı.
             let leftovers: Vec<_> = std::fs::read_dir(down.path().join("proje"))
                 .unwrap()

@@ -381,10 +381,11 @@ impl SftpClient {
         .await
     }
 
-    pub async fn set_mode(&self, path: &[u8], mode: u32) -> Result<()> {
+    /// Değiştirilme zamanını ayarlar (erişim zamanı da aynı olur).
+    pub async fn set_mtime(&self, path: &[u8], mtime: u32) -> Result<()> {
         self.status(&Request::SetStat {
             path: path.to_vec(),
-            attrs: Attrs::with_mode(mode),
+            attrs: Attrs::with_mtime(mtime),
         })
         .await
     }

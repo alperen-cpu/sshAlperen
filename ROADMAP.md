@@ -63,7 +63,8 @@ iş "ileride" diye koda yarım bırakılmaz; buraya yazılır.
 
 - [ ] ControlMaster ile sekmeler arası bağlantı paylaşımı (oturum içi paylaşım algılama için var: ADR 0006)
 - [x] Çift panelli SFTP sekmesi (Hostlar'ın yanında): yerel ya da host, sürükle-bırak, dosya yöneticisinden bırakma, aktarım listesi, çakışma sorusu (ADR 0011)
-- [ ] SFTP: değiştirilme zamanını koruma, dosyayı yerelde açıp düzenleme, terminal oturumuyla bağlantı paylaşımı, sütuna göre sıralama
+- [x] SFTP: değiştirilme zamanı korunur (dosya ve klasör)
+- [ ] SFTP: dosyayı yerelde açıp düzenleme, terminal oturumuyla bağlantı paylaşımı, sütuna göre sıralama
 - [ ] Kayıtlı port yönlendirme kuralları (L/R/D)
 - [ ] Snippet'ler
 

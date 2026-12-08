@@ -1,26 +1,103 @@
 # sshAlperen
 
-Ubuntu için hafif, yerel (GTK4 + libadwaita) bir SSH istemcisi. Rust ile yazıldı.
+Ubuntu için hafif, yerel (GTK4 + libadwaita) bir SSH istemcisi. Rust ile
+yazıldı; Termius'un düzenini GNOME masaüstüne taşır.
 
 - **Hızlı:** Electron/WebView yok. Terminal motoru VTE (GNOME Terminal'in motoru).
-- **Güvenilir:** SSH işini sistemdeki OpenSSH yapar; uygulama kendi kripto
-  kodunu içermez, parola saklamaz.
-- **Senin ayarların:** Hostlar `~/.ssh/config` dosyandan okunur.
+- **Güvenilir:** SSH işini sistemdeki OpenSSH yapar; uygulama kendi SSH ya da
+  şifreleme kodunu yazmaz. Parolalar ve anahtarlar yalnızca şifreli kasada durur.
+- **Senin ayarların:** `~/.ssh/config` dosyandaki hostlar olduğu gibi listelenir
+  (dosyaya hiç yazılmaz); istersen hostları uygulamanın içinde de tutarsın.
+
+## Özellikler
+
+- **Hostlar:** `~/.ssh/config` hostları ve uygulamada eklenen hostlar tek
+  ızgarada. Favoriler, gruplar, etiketler, arama; kartları sürükleyerek gruba
+  ya da favorilere taşıma. Ekleme ve düzenleme sağdan açılan panelde.
+  Sunucunun işletim sistemi bağlanınca algılanır, kartta simgesiyle görünür.
+- **Oturumlar:** sekmeler, bölünmüş ekran (sağa/alta), sekmeyi açık oturumun
+  kenarına sürükleyerek bölme (önizlemeli), bölmeyi sürükleyip yeniden ayrı
+  sekme yapma. Bağlantı koparsa Enter ile yeniden bağlanma.
+- **SFTP:** iki panelli dosya aktarımı; yerel bilgisayar ya da herhangi bir
+  host, sürükle-bırak (dosya yöneticisinden de), aktarım listesi.
+- **Kasa ve anahtarlık:** parolalar ve SSH anahtarları ana parolayla
+  şifrelenmiş kasada; Ed25519 anahtar üretme, dosyadan ya da metinden içe
+  aktarma. Ana parola istenirse GNOME Anahtarlığı'nda hatırlanır.
+- **Güvenli onaylar:** bilinmeyen sunucunun parmak izi pencerede gösterilir;
+  `known_hosts` denetimi hiçbir zaman gevşetilmez.
+- Açık/koyu tema sistemi izler; yazı tipi ve kaydırma geçmişi ayarlanabilir.
 
 ## Kurulum
 
 ```bash
 sudo apt install libgtk-4-dev libadwaita-1-dev libvte-2.91-gtk4-dev build-essential pkg-config
-cargo run --release
+make install          # ~/.local altına kurar (sudo gerekmez), uygulama menüsüne ekler
+# ya da
+make deb && sudo apt install ./target/sshalperen_*.deb
 ```
 
+Kurmadan denemek için: `cargo run --release`. Kaldırmak için: `make uninstall`
+(ayarlar, hostlar ve kasa kalır).
+
 Gereken en düşük sürümler: GTK 4.18, libadwaita 1.8, VTE 0.80 (Ubuntu 26.04).
+Sistemde OpenSSH istemcisi (`ssh`, `ssh-keygen`) kurulu olmalı.
+
+## Kullanım
+
+### Hostlar ve bağlanma
+
+Kartı tıkla ya da arama kutusuna (Ctrl+Shift+K) yaz: Enter ilk eşleşen hosta,
+eşleşme yoksa yazılan `[user@]host[:port]` adresine bağlanır. Kartın sağ tık
+menüsünde "Yan bölmede bağlan", düzenleme, favori ve gruba taşıma var.
+
+Yeni host (Ctrl+Shift+N) adres, kullanıcı, port, anahtar dosyası ve atlama
+sunucusuyla uygulamada saklanır. Config hostlarının bağlantı ayarları salt
+okunurdur; "Uygulamaya aktar" ile kopyalanıp tamamen düzenlenebilir.
+
+### Kasa ve anahtarlık
+
+İlk kez parola ya da anahtar kaydederken bir ana parola belirlenir. Kasa
+açılışta bir kez sorulur; "Bu bilgisayarda hatırla" açıksa sonraki açılışlarda
+GNOME Anahtarlığı'ndan kendiliğinden açılır (Anahtarlık menüsünden
+unutulabilir). Ana parola unutulursa kasadakiler kurtarılamaz.
+
+Kasadaki parola ya da anahtar ssh'ye komut satırıyla değil, uygulamanın
+askpass köprüsüyle ve yalnızca doğru hostun sorusuna verilir. Anahtar
+dosyasının izinleri fazla açıksa ya da dosya Windows satır sonlu (`\r\n`) ise
+uyarı çıkar; "Anahtarlığa aktar" düzeltilmiş hâlini kasaya alır.
+
+### Bölünmüş ekran
+
+Bir oturum sekmesini başlığından tutup açık oturumun üstüne sürükle:
+bırakacağın kenar (sağ, sol, üst, alt) önizlenir; bırakınca iki oturum aynı
+sekmede yan yana / alt alta olur. Bölmenin üstündeki şeridi tutup sekme
+çubuğuna bırakırsan bölme yeniden ayrı sekme olur; başka bir bölmenin
+kenarına bırakırsan oraya taşınır. Komutlar ☰ menüsünde ve kısayollarda da var.
+
+### SFTP
+
+Hostlar'ın yanındaki SFTP sekmesinde iki panel vardır. Her panelin üstündeki
+yer düğmesinden yerel bilgisayar ya da bir host (config ya da uygulamada
+kayıtlı) seçilir. Bağlantı terminal oturumuyla aynı ayarlarla (anahtar,
+atlama sunucusu, kasadaki parola) kurulur; parola gibi sorular pencerede
+sorulur.
+
+- Öğeleri bir panelden diğerine sürükle ya da dosya yöneticisinden bırak;
+  klasörler içindekilerle aktarılır. Hedefte aynı ad varsa "Üzerine yaz /
+  Atla / Vazgeç" diye sorulur.
+- Değiştirilme zamanı ve izinler korunur (setuid gibi özel bitler hariç).
+- Sağ tık: karşı panele kopyala, yeniden adlandır (F2), sil (Delete), yeni
+  klasör, yenile (F5). Alt+↑ üst dizin, Ctrl+H gizli dosyalar. Yol çubuğuna
+  yol yazıp Enter ile gidilir.
+- Alttaki "Aktarımlar" listesi ilerlemeyi ve hızı gösterir; aktarım iptal
+  edilebilir, yarım kalan dosya silinir.
 
 ## Kısayollar
 
 | Tuş | İşlev |
 |---|---|
 | Ctrl+Shift+K | Host ara / hızlı bağlan |
+| Ctrl+Shift+N | Yeni host |
 | Ctrl+Shift+T | Yerel terminal sekmesi |
 | Ctrl+Shift+W | Bölmeyi kapat (tek bölmeyse sekmeyi) |
 | Ctrl+Shift+E | Ekranı sağa böl (aynı oturum yeni bölmede) |
@@ -29,31 +106,7 @@ Gereken en düşük sürümler: GTK 4.18, libadwaita 1.8, VTE 0.80 (Ubuntu 26.04
 | Ctrl+Shift+C / V | Kopyala / yapıştır |
 | Ctrl+, | Tercihler |
 
-Bir oturum sekmesini başlığından tutup açık oturumun üstüne sürükle:
-bırakacağın kenar (sağ, sol, üst, alt) önizlenir; bırakınca iki oturum aynı
-sekmede yan yana / alt alta olur. Bölünmüş ekranda bölmenin üstündeki
-şeridi tutup sekme çubuğuna bırakırsan bölme yeniden ayrı sekme olur; başka
-bir bölmenin kenarına bırakırsan oraya taşınır. Bölme komutları ☰ menüsünde
-de var.
-
-## SFTP
-
-Hostlar'ın yanındaki SFTP sekmesinde iki panel vardır. Her panelin üstündeki
-yer düğmesinden yerel bilgisayar ya da bir host (config ya da uygulamada
-kayıtlı) seçilir; bağlantı terminal oturumuyla aynı ayarlarla (anahtar,
-atlama sunucusu, kasadaki parola) kurulur, sorular pencerede sorulur.
-
-- Öğeleri bir panelden diğerine sürükle ya da dosya yöneticisinden bırak;
-  klasörler içindekilerle aktarılır. Hedefte aynı ad varsa sorulur.
-- Sağ tık: karşı panele kopyala, yeniden adlandır (F2), sil (Delete), yeni
-  klasör, yenile (F5). Alt+↑ üst dizin, Ctrl+H gizli dosyalar.
-- Alttaki "Aktarımlar" listesi ilerlemeyi ve hızı gösterir; aktarım iptal
-  edilebilir, yarım kalan dosya silinir.
-
-Arama kutusunda Enter: ilk eşleşen host'a, eşleşme yoksa yazılan
-`[user@]host[:port]` adresine bağlanır.
-
-## Ayarlar
+## Ayarlar ve dosyalar
 
 Tercihler penceresinden (Ctrl+, ya da ☰ menüsü) değiştirilir; değişiklikler
 hemen uygulanır ve `~/.config/sshalperen/settings.toml` dosyasına kaydedilir.
@@ -68,18 +121,30 @@ font = "JetBrains Mono 11"
 scrollback_lines = 10000
 ```
 
+| Dosya | İçerik |
+|---|---|
+| `~/.ssh/config` | Hostların (salt okunur) |
+| `~/.config/sshalperen/settings.toml` | Ayarlar |
+| `~/.config/sshalperen/hosts.toml` | Uygulamada eklenen hostlar; favori, grup, etiket |
+| `~/.config/sshalperen/vault.bin` | Şifreli kasa: parolalar ve anahtarlar |
+
+Dizin `0700`, dosyalar `0600`; başkasının yazabildiği dosya kullanılmaz.
+Ayrıntılı tehdit modeli: [SECURITY.md](SECURITY.md).
+
 ## Geliştirme
 
 ```bash
 make tools   # bir kez: bacon, cargo-audit, cargo-deny
 make         # tüm komutlar
-make run     # geliştirme sürümünü çalıştır
-make check   # iş bitince: biçim + lint + test + güvenlik denetimi
+make run     # geliştirme sürümünü çalıştır (kurulu sürümle yan yana)
+make check   # iş bitince: biçim + lint + test + duman testi + güvenlik denetimi
 ```
 
-Ayrıntılar: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md). Kod yazmadan önce oku: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md),
-[SECURITY.md](SECURITY.md), [ROADMAP.md](ROADMAP.md), [docs/adr/](docs/adr/).
+Ayrıntılar: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md). Kod yazmadan önce oku:
+[docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [SECURITY.md](SECURITY.md),
+[ROADMAP.md](ROADMAP.md), [docs/adr/](docs/adr/).
 
 ## Lisans
 
-GPL-3.0-or-later
+GPL-3.0-or-later. Üçüncü taraf simgeler ve lisansları:
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
