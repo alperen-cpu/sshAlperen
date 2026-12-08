@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SFTP sekmesi (ADR 0011): iki dosya paneli (ui/file-pane.ui) ve altta
+     aktarımlar. Davranış: src/ui/sftp_page.rs. -->
+<interface>
+  <requires lib="gtk" version="4.0"/>
+  <requires lib="Adw" version="1.0"/>
+  <template class="SshAlperenSftpPage" parent="AdwBin">
+    <property name="child">
+      <object class="GtkBox">
+        <property name="orientation">vertical</property>
+        <style>
+          <class name="sftp-page"/>
+        </style>
+        <child>
+          <object class="GtkPaned" id="panes">
+            <property name="vexpand">true</property>
+            <property name="shrink-start-child">false</property>
+            <property name="shrink-end-child">false</property>
+            <property name="wide-handle">true</property>
+            <property name="start-child">
+              <object class="SshAlperenFilePane" id="left"/>
+            </property>
+            <property name="end-child">
+              <object class="SshAlperenFilePane" id="right"/>
+            </property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkBox">
+            <property name="orientation">vertical</property>
+            <style>
+              <class name="transfers"/>
+            </style>
+            <child>
+              <object class="GtkBox">
+                <property name="spacing">6</property>
+                <style>
+                  <class name="transfers-bar"/>
+                </style>
+                <child>
+                  <object class="GtkToggleButton" id="transfers_toggle">
+                    <style>
+                      <class name="flat"/>
+                    </style>
+                    <property name="child">
+                      <object class="GtkBox">
+                        <property name="spacing">8</property>
+                        <child>
+                          <object class="GtkImage">
+                            <property name="icon-name">network-transmit-receive-symbolic</property>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkLabel" id="transfers_label">
+                            <property name="label">Aktarımlar</property>
+                          </object>
+                        </child>
+                      </object>
+                    </property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkLabel" id="transfers_hint">
+                    <property name="hexpand">true</property>
+                    <property name="xalign">0</property>
+                    <property name="ellipsize">end</property>
+                    <property name="label">Dosyaları bir panelden diğerine sürükle ya da dosya yöneticisinden bırak</property>
+                    <style>
+                      <class name="dim-label"/>
+                      <class name="caption"/>
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="clear_button">
+                    <property name="label">Bitenleri temizle</property>
+                    <property name="sensitive">false</property>
+                    <property name="hexpand">true</property>
+                    <property name="halign">end</property>
+                    <style>
+                      <class name="flat"/>
+                    </style>
+                  </object>
+                </child>
+              </object>
+            </child>
+            <child>
+              <object class="GtkRevealer" id="transfers_revealer">
+                <property name="reveal-child" bind-source="transfers_toggle" bind-property="active" bind-flags="sync-create|bidirectional"/>
+                <property name="child">
+                  <object class="GtkScrolledWindow">
+                    <property name="hscrollbar-policy">never</property>
+                    <property name="propagate-natural-height">true</property>
+                    <property name="max-content-height">220</property>
+                    <property name="child">
+                      <object class="GtkListBox" id="transfers_list">
+                        <property name="selection-mode">none</property>
+                        <style>
+                          <class name="transfer-list"/>
+                        </style>
+                      </object>
+                    </property>
+                  </object>
+                </property>
+              </object>
+            </child>
+          </object>
+        </child>
+      </object>
+    </property>
+  </template>
+</interface>

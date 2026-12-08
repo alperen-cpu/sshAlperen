@@ -25,7 +25,7 @@ ya da dosya sistemine bağlı değildir. Hiçbir crate `app`e bağlı değildir.
 
 | Crate | Sorumluluk | İçermez |
 |---|---|---|
-| `domain` | Doğrulanmış tipler (`HostAlias`, `Hostname`…), `SessionSpec` ve komut satırı üretimi, oturum durum makinesi, ayar modeli | IO, GTK, süreç başlatma |
+| `domain` | Doğrulanmış tipler (`HostAlias`, `Hostname`…), `SessionSpec` ve komut satırı üretimi, oturum durum makinesi, ayar modeli, SFTP paket kodlaması | IO, GTK, süreç başlatma |
 | `ssh-config` | `~/.ssh/config` okuma (OpenSSH kurallarıyla); yalnızca okur | Yazma, ağ |
 | `store` | Uygulamanın kendi dosyaları: güvenli dizin/dosya, atomik yazma, ayar kalıcılığı | Parola/anahtar saklama |
 | `app` | Pencere, bileşenler, eylemler; olayları `domain`e iletip sonucu gösterir | İş kuralı |
@@ -33,7 +33,8 @@ ya da dosya sistemine bağlı değildir. Hiçbir crate `app`e bağlı değildir.
 ## Temel kurallar
 
 1. **Komut satırı yalnızca `domain`de üretilir:** oturumlar
-   `domain::SessionSpec` (`command`, `probe_command`, `resolve_command`),
+   `domain::SessionSpec` (`command`, `probe_command`, `resolve_command`,
+   `sftp_command`),
    anahtar işleri `domain::keygen`. Başka hiçbir yerde argv birleştirilmez,
    kabuk (`sh -c`) kullanılmaz.
 2. **Dışarıdan gelen metin önce doğrulanır.** Config, arama kutusu ve ayar
@@ -68,6 +69,8 @@ src/
     vault_service.rs     şifreli kasanın tek sahibi: kilit aç/kilitle, değişiklik (ADR 0007)
     askpass.rs           askpass soketi: kasadaki parolayı doğru soruya verir (ADR 0008)
     ssh_keys.rs          ssh-keygen ile anahtar üretme/okuma (Anahtarlık)
+    sftp.rs              SFTP v3 istemcisi: `ssh -s sftp` sürecinin borularında (ADR 0011)
+    files.rs             yerel (gio) ve uzak (SFTP) dosya işlemleri tek arayüzde; aktarımlar
   devtools.rs          yalnızca geliştirme sürümü: ekran görüntüsü (make screenshot)
   ui/                  widget'lar; her biri GObject alt sınıfı
     window.rs            sekmeler, oturumlar, eylemler, bildirimler
@@ -81,6 +84,8 @@ src/
     vault_ui.rs          kasa oluştur / kilidi aç / ana parolayı değiştir pencereleri
     dialogs.rs           ortak soru pencereleri (ad sor, onay al)
     session_group.rs     oturum sekmesi: bölünmüş ekran (iç içe Paned'ler; ADR 0009)
+    sftp_page.rs         sabit "SFTP" sekmesi: iki dosya paneli, aktarım listesi (ADR 0011)
+    file_pane.rs         SFTP'deki tek panel: yer seçimi, yol çubuğu, dosya listesi
     terminal_page.rs     tek oturum: VTE + oturum durumu
     preferences.rs       tercihler penceresi
     palette.rs           terminal renkleri
@@ -103,7 +108,7 @@ data/                  (depo kökünde) .desktop dosyası ve uygulama simgesi: m
 └─────────────┴─────────────────────────────────────────────────┘
 ```
 
-- İlk sekme sabittir (pinned) ve kapatılamaz; oturumlar yanında açılır.
+- İlk iki sekme (Hostlar, SFTP) sabittir (pinned) ve kapatılamaz; oturumlar yanında açılır.
 - **Yeni bölüm** (port yönlendirme, snippet'ler…): `home.ui`de
   `section_list`e satır, `content_stack`e sayfa; sayfa kendi `ui/<ad>.rs`
   dosyasında. Boş yer tutucu bölüm eklenmez; bölüm, özelliğiyle birlikte gelir.

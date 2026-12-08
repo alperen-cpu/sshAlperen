@@ -1,0 +1,1115 @@
+//! SFTP ekranındaki dosya paneli (ADR 0011). Düzen `resources/ui/file-pane.ui`.
+//!
+//! Panel ya yerel diski ya da bir hostu gösterir (`model::files::Location`).
+//! Host seçilince bağlantıyı `SftpPage`in verdiği bağlayıcı kurar (kasa ve
+//! askpass penceresi oradan). Dosya işlemleri (yeni klasör, yeniden
+//! adlandırma, silme) burada; aktarımlar sayfanın işidir: panel yalnızca
+//! "buraya bırakıldı" (`transfer-requested`, `files-dropped`) ve "karşıya
+//! kopyala" (`copy-to-other`) sinyallerini verir.
+
+use std::cell::{Cell, OnceCell, RefCell};
+use std::future::Future;
+use std::pin::Pin;
+use std::rc::Rc;
+use std::sync::OnceLock;
+
+use adw::prelude::*;
+use adw::subclass::prelude::*;
+use domain::sftp;
+use domain::{HostItem, SessionSpec};
+use gtk::glib::subclass::Signal;
+use gtk::{gdk, gio, glib};
+
+use super::dialogs;
+use super::host_card::os_icon_name;
+use crate::model::files::{Entry, EntryKind, EntryObject, Location};
+use crate::model::sftp::SftpClient;
+
+type ConnectFn = dyn Fn(SessionSpec) -> Pin<Box<dyn Future<Output = Result<SftpClient, String>>>>;
+
+/// Bir hostla SFTP bağlantısı kuran işlev (pencere verir).
+#[derive(Clone)]
+pub struct Connector(pub Rc<ConnectFn>);
+
+impl std::fmt::Debug for Connector {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Connector")
+    }
+}
+
+/// Panelin seçilen yeri.
+#[derive(Debug, Clone)]
+pub enum Target {
+    Local,
+    Host(Box<HostItem>),
+}
+
+mod imp {
+    use super::*;
+
+    #[derive(Debug, Default, gtk::CompositeTemplate)]
+    #[template(resource = "/io/github/alperen_cpu/SshAlperen/ui/file-pane.ui")]
+    pub struct FilePane {
+        #[template_child]
+        pub location_icon: TemplateChild<gtk::Image>,
+        #[template_child]
+        pub location_label: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub hidden_toggle: TemplateChild<gtk::ToggleButton>,
+        #[template_child]
+        pub path_entry: TemplateChild<gtk::Entry>,
+        #[template_child]
+        pub stack: TemplateChild<gtk::Stack>,
+        #[template_child]
+        pub chooser_search: TemplateChild<gtk::SearchEntry>,
+        #[template_child]
+        pub chooser_list: TemplateChild<gtk::ListBox>,
+        #[template_child]
+        pub loading_label: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub error_page: TemplateChild<adw::StatusPage>,
+        #[template_child]
+        pub files_scroll: TemplateChild<gtk::ScrolledWindow>,
+        #[template_child]
+        pub column_view: TemplateChild<gtk::ColumnView>,
+        #[template_child]
+        pub status_label: TemplateChild<gtk::Label>,
+
+        pub connector: RefCell<Option<Connector>>,
+        pub hosts: RefCell<Vec<HostItem>>,
+        pub target: RefCell<Option<Target>>,
+        pub location: RefCell<Option<Location>>,
+        pub dir: RefCell<Vec<u8>>,
+        pub entries: RefCell<Vec<Entry>>,
+        pub model: OnceCell<gio::ListStore>,
+        pub selection: OnceCell<gtk::MultiSelection>,
+        pub menu: OnceCell<gtk::PopoverMenu>,
+        /// Eski bir yüklemenin sonucu yenisinin üstüne yazmasın.
+        pub generation: Cell<u64>,
+    }
+
+    #[glib::object_subclass]
+    impl ObjectSubclass for FilePane {
+        const NAME: &'static str = "SshAlperenFilePane";
+        type Type = super::FilePane;
+        type ParentType = adw::Bin;
+
+        fn class_init(klass: &mut Self::Class) {
+            klass.bind_template();
+            klass.install_action("pane.choose", None, |p, _, _| p.toggle_chooser());
+            klass.install_action("pane.retry", None, |p, _, _| p.retry());
+            klass.install_action("pane.up", None, |p, _, _| p.go_up());
+            klass.install_action("pane.home", None, |p, _, _| p.go_home());
+            klass.install_action("pane.refresh", None, |p, _, _| p.reload());
+            klass.install_action("pane.new-folder", None, |p, _, _| p.ask_new_folder());
+            klass.install_action("pane.open", None, |p, _, _| p.open_selected());
+            klass.install_action("pane.rename", None, |p, _, _| p.ask_rename());
+            klass.install_action("pane.delete", None, |p, _, _| p.ask_delete());
+            klass.install_action("pane.copy-other", None, |p, _, _| {
+                p.emit_by_name::<()>("copy-to-other", &[]);
+            });
+            klass.install_action("pane.toggle-hidden", None, |p, _, _| {
+                let toggle = &p.imp().hidden_toggle;
+                toggle.set_active(!toggle.is_active());
+            });
+            let none = gdk::ModifierType::empty();
+            klass.add_binding_action(gdk::Key::F5, none, "pane.refresh");
+            klass.add_binding_action(gdk::Key::F2, none, "pane.rename");
+            klass.add_binding_action(gdk::Key::Delete, none, "pane.delete");
+            klass.add_binding_action(gdk::Key::Up, gdk::ModifierType::ALT_MASK, "pane.up");
+            klass.add_binding_action(
+                gdk::Key::h,
+                gdk::ModifierType::CONTROL_MASK,
+                "pane.toggle-hidden",
+            );
+        }
+
+        fn instance_init(obj: &glib::subclass::InitializingObject<Self>) {
+            obj.init_template();
+        }
+    }
+
+    impl ObjectImpl for FilePane {
+        fn signals() -> &'static [Signal] {
+            static SIGNALS: OnceLock<Vec<Signal>> = OnceLock::new();
+            SIGNALS.get_or_init(|| {
+                vec![
+                    // Başka panelin seçili öğeleri buraya bırakıldı.
+                    Signal::builder("transfer-requested")
+                        .param_types([super::FilePane::static_type()])
+                        .build(),
+                    // Dosya yöneticisinden dosyalar bırakıldı.
+                    Signal::builder("files-dropped")
+                        .param_types([gdk::FileList::static_type()])
+                        .build(),
+                    Signal::builder("copy-to-other").build(),
+                    // İçerik ya da gösterilen dizin değişti.
+                    Signal::builder("changed").build(),
+                    Signal::builder("toast")
+                        .param_types([String::static_type()])
+                        .build(),
+                ]
+            })
+        }
+
+        fn constructed(&self) {
+            self.parent_constructed();
+            let obj = self.obj();
+            obj.setup_list();
+            obj.setup_chooser();
+            obj.setup_path_entry();
+            obj.setup_drop();
+            obj.update_actions();
+            self.hidden_toggle.connect_toggled(glib::clone!(
+                #[weak]
+                obj,
+                move |_| obj.populate()
+            ));
+        }
+
+        fn dispose(&self) {
+            if let Some(menu) = self.menu.get() {
+                menu.unparent();
+            }
+            self.dispose_template();
+        }
+    }
+
+    impl WidgetImpl for FilePane {}
+    impl BinImpl for FilePane {}
+}
+
+glib::wrapper! {
+    pub struct FilePane(ObjectSubclass<imp::FilePane>)
+        @extends adw::Bin, gtk::Widget,
+        @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
+}
+
+impl Default for FilePane {
+    fn default() -> Self {
+        glib::Object::new()
+    }
+}
+
+impl FilePane {
+    pub fn set_connector(&self, connector: Connector) {
+        self.imp().connector.replace(Some(connector));
+    }
+
+    /// Seçilebilecek hostlar (config + kayıtlı).
+    pub fn set_hosts(&self, hosts: Vec<HostItem>) {
+        self.imp().hosts.replace(hosts);
+        self.rebuild_chooser();
+    }
+
+    pub fn location(&self) -> Option<Location> {
+        self.imp().location.borrow().clone()
+    }
+
+    pub fn dir(&self) -> Vec<u8> {
+        self.imp().dir.borrow().clone()
+    }
+
+    /// Dosyalar gösteriliyor (yer açık ve dizin yüklendi).
+    pub fn is_ready(&self) -> bool {
+        self.location().is_some()
+            && self.imp().stack.visible_child_name().as_deref() == Some("files")
+    }
+
+    /// Yerin kısa adı (aktarım listesinde).
+    pub fn location_name(&self) -> String {
+        self.imp().location_label.text().to_string()
+    }
+
+    /// Seçili öğeler.
+    pub fn selected_entries(&self) -> Vec<Entry> {
+        let (Some(selection), Some(model)) = (self.imp().selection.get(), self.imp().model.get())
+        else {
+            return Vec::new();
+        };
+        let set = selection.selection();
+        (0..set.size())
+            .filter_map(|i| model.item(set.nth(i as u32)).and_downcast::<EntryObject>())
+            .map(|o| o.entry().clone())
+            .collect()
+    }
+
+    /// Yerel bilgisayarı açar (sayfa açılışında sol panel).
+    pub fn open_local(&self) {
+        self.open_target(Target::Local);
+    }
+
+    /// Yer seçme listesini gösterir (sayfa açılışında sağ panel).
+    pub fn show_chooser(&self) {
+        let imp = self.imp();
+        imp.stack.set_visible_child_name("chooser");
+        imp.path_entry.set_sensitive(false);
+        self.update_actions();
+        self.update_status();
+    }
+
+    pub fn connect_transfer_requested<F: Fn(&Self, &FilePane) + 'static>(&self, f: F) {
+        self.connect_local("transfer-requested", false, move |args| {
+            let pane = args[0].get::<Self>().ok()?;
+            let source = args[1].get::<FilePane>().ok()?;
+            f(&pane, &source);
+            None
+        });
+    }
+
+    pub fn connect_files_dropped<F: Fn(&Self, &gdk::FileList) + 'static>(&self, f: F) {
+        self.connect_local("files-dropped", false, move |args| {
+            let pane = args[0].get::<Self>().ok()?;
+            let files = args[1].get::<gdk::FileList>().ok()?;
+            f(&pane, &files);
+            None
+        });
+    }
+
+    pub fn connect_copy_to_other<F: Fn(&Self) + 'static>(&self, f: F) {
+        self.connect_local("copy-to-other", false, move |args| {
+            f(&args[0].get::<Self>().ok()?);
+            None
+        });
+    }
+
+    pub fn connect_changed<F: Fn(&Self) + 'static>(&self, f: F) {
+        self.connect_local("changed", false, move |args| {
+            f(&args[0].get::<Self>().ok()?);
+            None
+        });
+    }
+
+    pub fn connect_toast<F: Fn(&Self, &str) + 'static>(&self, f: F) {
+        self.connect_local("toast", false, move |args| {
+            let pane = args[0].get::<Self>().ok()?;
+            let msg = args[1].get::<String>().ok()?;
+            f(&pane, &msg);
+            None
+        });
+    }
+
+    fn toast(&self, msg: &str) {
+        self.emit_by_name::<()>("toast", &[&msg.to_string()]);
+    }
+
+    // --- Yer seçimi ---
+
+    fn setup_chooser(&self) {
+        let imp = self.imp();
+        imp.chooser_search.connect_search_changed(glib::clone!(
+            #[weak(rename_to = pane)]
+            self,
+            move |_| pane.rebuild_chooser()
+        ));
+        imp.chooser_search.connect_activate(glib::clone!(
+            #[weak(rename_to = pane)]
+            self,
+            move |_| {
+                if let Some(row) = pane.imp().chooser_list.row_at_index(0) {
+                    row.activate();
+                }
+            }
+        ));
+        self.rebuild_chooser();
+    }
+
+    fn rebuild_chooser(&self) {
+        let imp = self.imp();
+        let list = &imp.chooser_list;
+        list.remove_all();
+        let query = imp.chooser_search.text().to_string();
+        let row = |title: &str, subtitle: &str, icon: &str| {
+            let row = adw::ActionRow::builder()
+                .title(glib::markup_escape_text(title).as_str())
+                .subtitle(glib::markup_escape_text(subtitle).as_str())
+                .activatable(true)
+                .build();
+            row.add_prefix(&gtk::Image::from_icon_name(icon));
+            row.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
+            row
+        };
+        if query.trim().is_empty() || "yerel bilgisayar".contains(&query.trim().to_lowercase()) {
+            let local = row(
+                "Yerel bilgisayar",
+                &glib::home_dir().display().to_string(),
+                "computer-symbolic",
+            );
+            local.connect_activated(glib::clone!(
+                #[weak(rename_to = pane)]
+                self,
+                move |_| pane.open_target(Target::Local)
+            ));
+            list.append(&local);
+        }
+        let mut hosts: Vec<HostItem> = imp
+            .hosts
+            .borrow()
+            .iter()
+            .filter(|h| h.matches(&query))
+            .cloned()
+            .collect();
+        hosts.sort_by_key(|h| h.label.to_lowercase());
+        for host in hosts {
+            let icon = host
+                .meta
+                .os()
+                .map(os_icon_name)
+                .unwrap_or_else(|| "network-server-symbolic".into());
+            let r = row(&host.label, &host.subtitle, &icon);
+            r.connect_activated(glib::clone!(
+                #[weak(rename_to = pane)]
+                self,
+                move |_| pane.open_target(Target::Host(Box::new(host.clone())))
+            ));
+            list.append(&r);
+        }
+    }
+
+    /// Yer düğmesi: seçme listesini açar; açıksa (ve bir yer açıksa) kapatır.
+    fn toggle_chooser(&self) {
+        let imp = self.imp();
+        let on_chooser = imp.stack.visible_child_name().as_deref() == Some("chooser");
+        if on_chooser && imp.location.borrow().is_some() {
+            imp.stack.set_visible_child_name("files");
+            imp.path_entry.set_sensitive(true);
+            self.update_actions();
+            self.update_status();
+            return;
+        }
+        self.show_chooser();
+        imp.chooser_search.set_text("");
+        imp.chooser_search.grab_focus();
+    }
+
+    fn open_target(&self, target: Target) {
+        let imp = self.imp();
+        // Eski bağlantı bırakılır (başka panel kullanmıyorsa kapanır).
+        imp.location.replace(None);
+        imp.entries.borrow_mut().clear();
+        if let Some(model) = imp.model.get() {
+            model.remove_all();
+        }
+        imp.target.replace(Some(target.clone()));
+        let (label, icon) = match &target {
+            Target::Local => (
+                "Yerel bilgisayar".to_string(),
+                "computer-symbolic".to_string(),
+            ),
+            Target::Host(h) => (
+                h.label.clone(),
+                h.meta
+                    .os()
+                    .map(os_icon_name)
+                    .unwrap_or_else(|| "network-server-symbolic".into()),
+            ),
+        };
+        imp.location_label.set_label(&label);
+        imp.location_icon.set_icon_name(Some(&icon));
+        match target {
+            Target::Local => self.set_location(Location::Local),
+            Target::Host(host) => {
+                let Some(connector) = imp.connector.borrow().clone() else {
+                    return;
+                };
+                let generation = self.next_generation();
+                self.show_loading(&format!("“{}” sunucusuna bağlanılıyor…", host.label));
+                glib::spawn_future_local(glib::clone!(
+                    #[weak(rename_to = pane)]
+                    self,
+                    async move {
+                        let result = (connector.0)(host.session()).await;
+                        if pane.imp().generation.get() != generation {
+                            return;
+                        }
+                        match result {
+                            Ok(client) => {
+                                client.connect_closed(glib::clone!(
+                                    #[weak]
+                                    pane,
+                                    move |e| pane.on_disconnected(&e.to_string())
+                                ));
+                                pane.set_location(Location::Remote(client));
+                            }
+                            Err(e) => pane.show_error("Bağlanılamadı", &e),
+                        }
+                    }
+                ));
+            }
+        }
+    }
+
+    fn on_disconnected(&self, message: &str) {
+        let imp = self.imp();
+        if imp.location.borrow().is_none() {
+            return;
+        }
+        imp.location.replace(None);
+        self.show_error("Bağlantı koptu", message);
+    }
+
+    fn set_location(&self, location: Location) {
+        self.imp().location.replace(Some(location.clone()));
+        let generation = self.next_generation();
+        glib::spawn_future_local(glib::clone!(
+            #[weak(rename_to = pane)]
+            self,
+            async move {
+                match location.home().await {
+                    Ok(home) if pane.imp().generation.get() == generation => {
+                        pane.navigate(home);
+                    }
+                    Ok(_) => {}
+                    Err(e) => pane.show_error("Açılamadı", &e),
+                }
+            }
+        ));
+    }
+
+    // --- Gezinme ---
+
+    fn next_generation(&self) -> u64 {
+        let g = self.imp().generation.get() + 1;
+        self.imp().generation.set(g);
+        g
+    }
+
+    fn show_loading(&self, text: &str) {
+        let imp = self.imp();
+        imp.loading_label.set_label(text);
+        imp.stack.set_visible_child_name("loading");
+        imp.path_entry.set_sensitive(false);
+        self.update_actions();
+        imp.status_label.set_label("");
+    }
+
+    fn show_error(&self, title: &str, message: &str) {
+        let imp = self.imp();
+        imp.error_page.set_title(title);
+        imp.error_page
+            .set_description(Some(&glib::markup_escape_text(message)));
+        imp.stack.set_visible_child_name("error");
+        imp.path_entry
+            .set_sensitive(imp.location.borrow().is_some());
+        self.update_actions();
+        imp.status_label.set_label("");
+    }
+
+    /// Dizini yükler. Yükleme başka bir yüklemeyle geçersizleşirse sonucu
+    /// atılır.
+    pub fn navigate(&self, dir: Vec<u8>) {
+        let Some(location) = self.location() else {
+            return;
+        };
+        let generation = self.next_generation();
+        glib::spawn_future_local(glib::clone!(
+            #[weak(rename_to = pane)]
+            self,
+            async move {
+                let result = location.list(&dir).await;
+                let imp = pane.imp();
+                if imp.generation.get() != generation {
+                    return;
+                }
+                match result {
+                    Ok(entries) => {
+                        let changed_dir = *imp.dir.borrow() != dir;
+                        imp.path_entry.set_text(&sftp::display_name(&dir));
+                        imp.dir.replace(dir);
+                        imp.entries.replace(entries);
+                        imp.stack.set_visible_child_name("files");
+                        imp.path_entry.set_sensitive(true);
+                        pane.populate();
+                        if changed_dir && imp.model.get().is_some_and(|m| m.n_items() > 0) {
+                            imp.column_view.scroll_to(
+                                0,
+                                None::<&gtk::ColumnViewColumn>,
+                                gtk::ListScrollFlags::NONE,
+                                None,
+                            );
+                        }
+                    }
+                    Err(e) => {
+                        // Yer açık kalır; yol çubuğundan düzeltilebilir.
+                        pane.show_error("Dizin okunamadı", &e);
+                        imp.path_entry.set_text(&sftp::display_name(&dir));
+                        imp.dir.replace(dir);
+                    }
+                }
+            }
+        ));
+    }
+
+    /// Yazılan yola gider (sunucu ya da gio mutlak yola çevirir).
+    fn setup_path_entry(&self) {
+        self.imp().path_entry.connect_activate(glib::clone!(
+            #[weak(rename_to = pane)]
+            self,
+            move |entry| {
+                let Some(location) = pane.location() else {
+                    return;
+                };
+                let text = entry.text().trim().to_string();
+                if text.is_empty() {
+                    return;
+                }
+                let typed = if location.is_local()
+                    && let Some(rest) = text.strip_prefix("~")
+                {
+                    format!("{}{rest}", glib::home_dir().display())
+                } else {
+                    text
+                };
+                glib::spawn_future_local(glib::clone!(
+                    #[weak]
+                    pane,
+                    async move {
+                        match location.resolve(typed.as_bytes()).await {
+                            Ok(dir) => pane.navigate(dir),
+                            Err(e) => {
+                                pane.imp().path_entry.error_bell();
+                                pane.toast(&format!("Gidilemedi: {e}"));
+                            }
+                        }
+                    }
+                ));
+            }
+        ));
+    }
+
+    fn go_up(&self) {
+        let dir = self.dir();
+        if self.location().is_some() && dir != b"/" {
+            self.navigate(sftp::parent(&dir));
+        }
+    }
+
+    fn go_home(&self) {
+        let Some(location) = self.location() else {
+            return;
+        };
+        glib::spawn_future_local(glib::clone!(
+            #[weak(rename_to = pane)]
+            self,
+            async move {
+                match location.home().await {
+                    Ok(home) => pane.navigate(home),
+                    Err(e) => pane.toast(&e),
+                }
+            }
+        ));
+    }
+
+    /// Yenile: bağlantı koptuysa yeniden bağlanır.
+    pub fn reload(&self) {
+        if self.location().is_some() {
+            self.navigate(self.dir());
+        }
+    }
+
+    fn retry(&self) {
+        if self.location().is_some() {
+            return self.reload();
+        }
+        if let Some(target) = self.imp().target.borrow().clone() {
+            self.open_target(target);
+        }
+    }
+
+    fn open_selected(&self) {
+        if let [entry] = self.selected_entries().as_slice()
+            && entry.kind == EntryKind::Dir
+        {
+            self.navigate(sftp::join(&self.dir(), &entry.name));
+        }
+    }
+
+    // --- Liste ---
+
+    fn setup_list(&self) {
+        let imp = self.imp();
+        let model = gio::ListStore::new::<EntryObject>();
+        let selection = gtk::MultiSelection::new(Some(model.clone()));
+        imp.column_view.set_model(Some(&selection));
+        selection.connect_selection_changed(glib::clone!(
+            #[weak(rename_to = pane)]
+            self,
+            move |_, _, _| {
+                pane.update_actions();
+                pane.update_status();
+            }
+        ));
+        let _ = imp.model.set(model);
+        let _ = imp.selection.set(selection);
+
+        let name = self.column("Ad", |entry| {
+            let icon = match (entry.kind, entry.link) {
+                (EntryKind::Dir, false) => "folder-symbolic",
+                (EntryKind::Dir, true) => "folder-remote-symbolic",
+                (_, true) => "emblem-symbolic-link-symbolic",
+                _ => "text-x-generic-symbolic",
+            };
+            (entry.display_name(), Some(icon))
+        });
+        name.set_expand(true);
+        name.set_resizable(true);
+        let size = self.column("Boyut", |entry| {
+            let text = match entry.kind {
+                EntryKind::File => glib::format_size(entry.size).to_string(),
+                _ => "—".to_string(),
+            };
+            (text, None)
+        });
+        size.set_fixed_width(110);
+        let date = self.column("Değiştirilme", |entry| {
+            let text = entry
+                .mtime
+                .and_then(|t| glib::DateTime::from_unix_local(t).ok())
+                .and_then(|d| d.format("%d.%m.%Y %H:%M").ok())
+                .map(|s| s.to_string())
+                .unwrap_or_default();
+            (text, None)
+        });
+        date.set_fixed_width(150);
+        for column in [&name, &size, &date] {
+            imp.column_view.append_column(column);
+        }
+        imp.column_view.connect_activate(glib::clone!(
+            #[weak(rename_to = pane)]
+            self,
+            move |_, position| {
+                let entry = pane
+                    .imp()
+                    .model
+                    .get()
+                    .and_then(|m| m.item(position))
+                    .and_downcast::<EntryObject>()
+                    .map(|o| o.entry().clone());
+                if let Some(entry) = entry
+                    && entry.kind == EntryKind::Dir
+                {
+                    pane.navigate(sftp::join(&pane.dir(), &entry.name));
+                }
+            }
+        ));
+
+        // Sağ tık menüsü: satırda o öğe, boş alanda dizin işlemleri.
+        let menu = gtk::PopoverMenu::from_model(Some(&context_menu()));
+        menu.set_parent(self);
+        menu.set_has_arrow(false);
+        menu.set_halign(gtk::Align::Start);
+        let _ = imp.menu.set(menu);
+        let click = gtk::GestureClick::builder()
+            .button(gdk::BUTTON_SECONDARY)
+            .build();
+        click.connect_pressed(glib::clone!(
+            #[weak(rename_to = pane)]
+            self,
+            move |gesture, _, x, y| {
+                gesture.set_state(gtk::EventSequenceState::Claimed);
+                if let Some(selection) = pane.imp().selection.get() {
+                    selection.unselect_all();
+                }
+                pane.popup_menu(pane.imp().files_scroll.upcast_ref(), x, y);
+            }
+        ));
+        imp.files_scroll.add_controller(click);
+    }
+
+    /// Bir sütun: metin (ve isteğe bağlı simge). Her hücrede sağ tık ve
+    /// sürükleme o satırı seçer.
+    fn column(
+        &self,
+        title: &str,
+        text: impl Fn(&Entry) -> (String, Option<&'static str>) + 'static,
+    ) -> gtk::ColumnViewColumn {
+        let factory = gtk::SignalListItemFactory::new();
+        factory.connect_setup(glib::clone!(
+            #[weak(rename_to = pane)]
+            self,
+            move |_, item| {
+                let Some(item) = item.downcast_ref::<gtk::ListItem>() else {
+                    return;
+                };
+                let cell = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+                let icon = gtk::Image::new();
+                icon.set_visible(false);
+                let label = gtk::Label::builder()
+                    .xalign(0.0)
+                    .ellipsize(gtk::pango::EllipsizeMode::Middle)
+                    .hexpand(true)
+                    .build();
+                cell.append(&icon);
+                cell.append(&label);
+                pane.row_controllers(&cell, item);
+                item.set_child(Some(&cell));
+            }
+        ));
+        let text = Rc::new(text);
+        factory.connect_bind(move |_, item| {
+            let Some(item) = item.downcast_ref::<gtk::ListItem>() else {
+                return;
+            };
+            let (Some(obj), Some(cell)) = (
+                item.item().and_downcast::<EntryObject>(),
+                item.child().and_downcast::<gtk::Box>(),
+            ) else {
+                return;
+            };
+            let (value, icon_name) = text(obj.entry());
+            if let Some(icon) = cell.first_child().and_downcast::<gtk::Image>() {
+                icon.set_visible(icon_name.is_some());
+                icon.set_icon_name(icon_name);
+            }
+            if let Some(label) = cell.last_child().and_downcast::<gtk::Label>() {
+                label.set_label(&value);
+                label.set_tooltip_text(icon_name.is_some().then_some(value.as_str()));
+            }
+        });
+        gtk::ColumnViewColumn::new(Some(title), Some(factory))
+    }
+
+    fn row_controllers(&self, cell: &gtk::Box, item: &gtk::ListItem) {
+        let click = gtk::GestureClick::builder()
+            .button(gdk::BUTTON_SECONDARY)
+            .build();
+        click.connect_pressed(glib::clone!(
+            #[weak(rename_to = pane)]
+            self,
+            #[weak]
+            item,
+            #[weak]
+            cell,
+            move |gesture, _, x, y| {
+                gesture.set_state(gtk::EventSequenceState::Claimed);
+                pane.select_position(item.position());
+                pane.popup_menu(cell.upcast_ref(), x, y);
+            }
+        ));
+        cell.add_controller(click);
+
+        let drag = gtk::DragSource::builder()
+            .actions(gdk::DragAction::COPY)
+            .build();
+        drag.connect_prepare(glib::clone!(
+            #[weak(rename_to = pane)]
+            self,
+            #[weak]
+            item,
+            #[upgrade_or]
+            None,
+            move |_, _, _| {
+                pane.select_position(item.position());
+                pane.location()?;
+                Some(gdk::ContentProvider::for_value(&pane.to_value()))
+            }
+        ));
+        drag.connect_drag_begin(glib::clone!(
+            #[weak]
+            cell,
+            move |source, _| {
+                let icon = gtk::WidgetPaintable::new(Some(&cell));
+                source.set_icon(Some(&icon), 0, 0);
+            }
+        ));
+        cell.add_controller(drag);
+    }
+
+    /// Öğe seçili değilse yalnızca onu seçer (seçiliyse çoklu seçim kalır).
+    fn select_position(&self, position: u32) {
+        if let Some(selection) = self.imp().selection.get()
+            && position != gtk::INVALID_LIST_POSITION
+            && !selection.is_selected(position)
+        {
+            selection.select_item(position, true);
+        }
+    }
+
+    fn popup_menu(&self, widget: &gtk::Widget, x: f64, y: f64) {
+        let Some(menu) = self.imp().menu.get() else {
+            return;
+        };
+        if self.location().is_none() {
+            return;
+        }
+        let point = widget
+            .compute_point(self, &gtk::graphene::Point::new(x as f32, y as f32))
+            .unwrap_or_else(|| gtk::graphene::Point::new(x as f32, y as f32));
+        menu.set_pointing_to(Some(&gdk::Rectangle::new(
+            point.x() as i32,
+            point.y() as i32,
+            1,
+            1,
+        )));
+        menu.popup();
+    }
+
+    /// Listeyi süzer (gizli dosyalar) ve sıralar: önce dizinler, sonra ad.
+    fn populate(&self) {
+        let imp = self.imp();
+        let Some(model) = imp.model.get() else {
+            return;
+        };
+        let show_hidden = imp.hidden_toggle.is_active();
+        let mut entries: Vec<Entry> = imp
+            .entries
+            .borrow()
+            .iter()
+            .filter(|e| show_hidden || !e.name.starts_with(b"."))
+            .cloned()
+            .collect();
+        entries.sort_by_cached_key(|e| (e.kind != EntryKind::Dir, e.display_name().to_lowercase()));
+        let objects: Vec<EntryObject> = entries.into_iter().map(EntryObject::new).collect();
+        model.splice(0, model.n_items(), &objects);
+        self.update_actions();
+        self.update_status();
+    }
+
+    fn update_status(&self) {
+        let imp = self.imp();
+        if imp.stack.visible_child_name().as_deref() != Some("files") {
+            imp.status_label.set_label("");
+            return;
+        }
+        let Some(model) = imp.model.get() else {
+            return;
+        };
+        let shown: Vec<Entry> = (0..model.n_items())
+            .filter_map(|i| model.item(i).and_downcast::<EntryObject>())
+            .map(|o| o.entry().clone())
+            .collect();
+        let dirs = shown.iter().filter(|e| e.kind == EntryKind::Dir).count();
+        let files = shown.len() - dirs;
+        let hidden = imp.entries.borrow().len() - shown.len();
+        let selected = self.selected_entries().len();
+        let mut text = format!("{dirs} klasör, {files} dosya");
+        if hidden > 0 {
+            text.push_str(&format!(" ({hidden} gizli)"));
+        }
+        if selected > 0 {
+            text.push_str(&format!(" · {selected} seçili"));
+        }
+        imp.status_label.set_label(&text);
+    }
+
+    fn update_actions(&self) {
+        let ready = self.is_ready();
+        let selected = if ready {
+            self.selected_entries()
+        } else {
+            Vec::new()
+        };
+        let one_dir = matches!(selected.as_slice(), [e] if e.kind == EntryKind::Dir);
+        let selected = selected.len();
+        for (name, enabled) in [
+            ("pane.up", ready),
+            ("pane.home", ready),
+            ("pane.refresh", ready || self.location().is_some()),
+            ("pane.new-folder", ready),
+            ("pane.open", one_dir),
+            ("pane.rename", selected == 1),
+            ("pane.delete", selected > 0),
+            ("pane.copy-other", selected > 0),
+        ] {
+            self.action_set_enabled(name, enabled);
+        }
+    }
+
+    // --- Dosya işlemleri ---
+
+    fn ask_new_folder(&self) {
+        let Some(location) = self.location().filter(|_| self.is_ready()) else {
+            return;
+        };
+        let dir = self.dir();
+        dialogs::ask_name(
+            self,
+            "Yeni klasör",
+            "",
+            "Oluştur",
+            "",
+            |name| sftp::safe_local_name(name.trim().as_bytes()).is_some(),
+            glib::clone!(
+                #[weak(rename_to = pane)]
+                self,
+                move |name| {
+                    let path = sftp::join(&dir, name.trim().as_bytes());
+                    let location = location.clone();
+                    glib::spawn_future_local(glib::clone!(
+                        #[weak]
+                        pane,
+                        async move {
+                            match location.mkdir(&path).await {
+                                Ok(()) => pane.after_change(),
+                                Err(e) => pane.toast(&format!("Klasör oluşturulamadı: {e}")),
+                            }
+                        }
+                    ));
+                }
+            ),
+        );
+    }
+
+    fn ask_rename(&self) {
+        let Some(location) = self.location() else {
+            return;
+        };
+        let entries = self.selected_entries();
+        let [entry] = entries.as_slice() else {
+            return;
+        };
+        let entry = entry.clone();
+        let dir = self.dir();
+        let old = entry.display_name();
+        let initial = old.clone();
+        dialogs::ask_name(
+            self,
+            "Yeniden adlandır",
+            "",
+            "Adlandır",
+            &initial,
+            move |name| {
+                let name = name.trim();
+                name != old && sftp::safe_local_name(name.as_bytes()).is_some()
+            },
+            glib::clone!(
+                #[weak(rename_to = pane)]
+                self,
+                move |name| {
+                    let from = sftp::join(&dir, &entry.name);
+                    let to = sftp::join(&dir, name.trim().as_bytes());
+                    let location = location.clone();
+                    glib::spawn_future_local(glib::clone!(
+                        #[weak]
+                        pane,
+                        async move {
+                            match location.rename(&from, &to).await {
+                                Ok(()) => pane.after_change(),
+                                Err(e) => pane.toast(&format!("Adlandırılamadı: {e}")),
+                            }
+                        }
+                    ));
+                }
+            ),
+        );
+    }
+
+    fn ask_delete(&self) {
+        let Some(location) = self.location() else {
+            return;
+        };
+        let entries = self.selected_entries();
+        if entries.is_empty() {
+            return;
+        }
+        let body = match entries.as_slice() {
+            [one] if one.is_real_dir() => format!(
+                "“{}” klasörü içindekilerle birlikte silinecek. Bu geri alınamaz.",
+                one.display_name()
+            ),
+            [one] => format!("“{}” silinecek. Bu geri alınamaz.", one.display_name()),
+            many => format!("{} öğe silinecek. Bu geri alınamaz.", many.len()),
+        };
+        let dir = self.dir();
+        dialogs::confirm(
+            self,
+            "Silinsin mi?",
+            &body,
+            "Sil",
+            glib::clone!(
+                #[weak(rename_to = pane)]
+                self,
+                move || {
+                    let (location, dir, entries) = (location.clone(), dir.clone(), entries.clone());
+                    glib::spawn_future_local(glib::clone!(
+                        #[weak]
+                        pane,
+                        async move {
+                            for entry in &entries {
+                                if let Err(e) =
+                                    location.delete(&sftp::join(&dir, &entry.name)).await
+                                {
+                                    pane.toast(&format!(
+                                        "“{}” silinemedi: {e}",
+                                        entry.display_name()
+                                    ));
+                                    break;
+                                }
+                            }
+                            pane.after_change();
+                        }
+                    ));
+                }
+            ),
+        );
+    }
+
+    /// İçerik değişti: yenilenir, aynı yeri gösteren panel de yenilensin.
+    fn after_change(&self) {
+        self.reload();
+        self.emit_by_name::<()>("changed", &[]);
+    }
+
+    // --- Bırakma ---
+
+    fn setup_drop(&self) {
+        let target = gtk::DropTarget::new(glib::Type::INVALID, gdk::DragAction::COPY);
+        target.set_types(&[FilePane::static_type(), gdk::FileList::static_type()]);
+        target.connect_accept(glib::clone!(
+            #[weak(rename_to = pane)]
+            self,
+            #[upgrade_or]
+            false,
+            move |_, drop| {
+                // Kendi seçimini kendine bırakma kabul edilmez.
+                let own = drop.drag().is_some_and(|d| {
+                    d.content()
+                        .value(FilePane::static_type())
+                        .ok()
+                        .and_then(|v| v.get::<FilePane>().ok())
+                        .is_some_and(|p| p == pane)
+                });
+                pane.is_ready() && !own
+            }
+        ));
+        target.connect_drop(glib::clone!(
+            #[weak(rename_to = pane)]
+            self,
+            #[upgrade_or]
+            false,
+            move |_, value, _, _| {
+                if let Ok(source) = value.get::<FilePane>() {
+                    if source == pane {
+                        return false;
+                    }
+                    pane.emit_by_name::<()>("transfer-requested", &[&source]);
+                    return true;
+                }
+                if let Ok(files) = value.get::<gdk::FileList>() {
+                    pane.emit_by_name::<()>("files-dropped", &[&files]);
+                    return true;
+                }
+                false
+            }
+        ));
+        self.imp().files_scroll.add_controller(target);
+    }
+}
+
+/// Sağ tık menüsü; devre dışı eylemler soluk görünür.
+fn context_menu() -> gio::Menu {
+    let menu = gio::Menu::new();
+    let open = gio::Menu::new();
+    open.append(Some("Aç"), Some("pane.open"));
+    open.append(Some("Karşı panele kopyala"), Some("pane.copy-other"));
+    menu.append_section(None, &open);
+    let edit = gio::Menu::new();
+    edit.append(Some("Yeniden adlandır…"), Some("pane.rename"));
+    edit.append(Some("Sil…"), Some("pane.delete"));
+    menu.append_section(None, &edit);
+    let dir = gio::Menu::new();
+    dir.append(Some("Yeni klasör…"), Some("pane.new-folder"));
+    dir.append(Some("Yenile"), Some("pane.refresh"));
+    menu.append_section(None, &dir);
+    menu
+}

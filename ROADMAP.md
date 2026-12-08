@@ -51,6 +51,8 @@ iş "ileride" diye koda yarım bırakılmaz; buraya yazılır.
 - [x] Sekmeyi sürükleyip açık oturumun kenarına bırakarak bölme, önizlemeli
 - [x] Bölmeyi sürükleyip ayrı sekme yapma ya da başka bölmenin kenarına taşıma
 - [x] Kasa ana parolası isteğe bağlı GNOME Anahtarlığı'nda hatırlanır (ADR 0010)
+- [x] Açılışta kasa anahtarlıktan açılırken bağlanılırsa oturum bekler (kasasız başlayıp "Permission denied" vermez)
+- [x] "Ekranı böl" düğmesi kaldırıldı; bölme öğeleri ☰ menüsünde
 - [ ] Bölmeler arasında klavyeyle gezinme; bölme düzenini hatırlama
 - [x] Anahtar ekleme/düzenleme sağdan açılan panelde (açılır pencere yok)
 - [x] İşletim sistemi algılama her zaman açık (tercihlerdeki anahtar kaldırıldı)
@@ -60,7 +62,8 @@ iş "ileride" diye koda yarım bırakılmaz; buraya yazılır.
 ## Faz 3: Dosya ve ağ araçları
 
 - [ ] ControlMaster ile sekmeler arası bağlantı paylaşımı (oturum içi paylaşım algılama için var: ADR 0006)
-- [ ] Çift panelli SFTP tarayıcısı
+- [x] Çift panelli SFTP sekmesi (Hostlar'ın yanında): yerel ya da host, sürükle-bırak, dosya yöneticisinden bırakma, aktarım listesi, çakışma sorusu (ADR 0011)
+- [ ] SFTP: değiştirilme zamanını koruma, dosyayı yerelde açıp düzenleme, terminal oturumuyla bağlantı paylaşımı, sütuna göre sıralama
 - [ ] Kayıtlı port yönlendirme kuralları (L/R/D)
 - [ ] Snippet'ler
 

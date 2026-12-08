@@ -313,6 +313,68 @@ button:drop(active) {
   background-color: alpha(#0078d4, 0.12);
 }
 
+/* --- SFTP (ADR 0011) --- */
+
+.file-pane-toolbar {
+  padding: 6px 8px 0;
+}
+
+.location-button {
+  padding: 4px 10px;
+}
+
+.path-entry {
+  margin: 6px 8px;
+}
+
+.location-chooser {
+  padding: 4px 8px 12px;
+}
+
+.file-list {
+  background-color: var(--ls-surface);
+}
+
+/* Başka panelden ya da dosya yöneticisinden sürüklenen öğe üstteyken. */
+.file-pane scrolledwindow:drop(active) {
+  box-shadow: inset 0 0 0 2px var(--ls-accent);
+  border-radius: 8px;
+}
+
+.file-pane-status {
+  padding: 4px 10px;
+}
+
+.sftp-page paned > separator {
+  background-color: var(--ls-line);
+}
+
+.transfers {
+  background-color: var(--ls-surface-2);
+  box-shadow: inset 0 1px var(--ls-line);
+}
+
+.transfers-bar {
+  padding: 4px 8px;
+}
+
+.transfer-list {
+  background-color: transparent;
+}
+
+.transfer-row {
+  padding: 8px 14px;
+}
+
+.transfer-row.failed label.caption:last-child,
+.transfer-row.failed progressbar {
+  color: var(--ls-error);
+}
+
+.transfer-row.done progressbar > trough > progress {
+  background-color: var(--ls-accent);
+}
+
 /* --- Renkler (koyu) --- */
 
 @media (prefers-color-scheme: dark) {

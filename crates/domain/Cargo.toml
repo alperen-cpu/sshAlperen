@@ -12,6 +12,10 @@ serde.workspace = true
 thiserror.workspace = true
 zeroize.workspace = true
 
+[features]
+# Yalnızca testler: başka crate'lerin testleri sabit bir komut çalıştırabilsin.
+testing = []
+
 [dev-dependencies]
 toml.workspace = true
 

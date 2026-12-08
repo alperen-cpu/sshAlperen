@@ -10,6 +10,7 @@ publish.workspace = true
 [dependencies]
 adw.workspace = true
 domain.workspace = true
+futures-channel.workspace = true
 gtk.workspace = true
 rustix.workspace = true
 zeroize.workspace = true
@@ -19,6 +20,10 @@ tracing.workspace = true
 tracing-subscriber.workspace = true
 vte4.workspace = true
 oo7 = { version = "0.7", default-features = false, features = ["async-std", "native_crypto"] }
+
+[dev-dependencies]
+domain = { workspace = true, features = ["testing"] }
+tempfile.workspace = true
 
 [build-dependencies]
 glib-build-tools.workspace = true

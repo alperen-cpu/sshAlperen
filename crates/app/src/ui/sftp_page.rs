@@ -1,0 +1,512 @@
+//! SFTP sekmesi (ADR 0011). Düzen `resources/ui/sftp-page.ui`.
+//!
+//! İki dosya paneli (`FilePane`) yan yanadır; solda yerel bilgisayar açılır,
+//! sağda host seçilir (ikisi de değiştirilebilir: yerel↔yerel, host↔host da
+//! olur). Bir panelden diğerine sürüklenen ya da dosya yöneticisinden
+//! bırakılan öğeler aktarılır; hedefte aynı adla öğe varsa önce sorulur.
+//! Aktarımlar altta ilerlemeleriyle listelenir ve iptal edilebilir.
+
+use std::cell::OnceCell;
+use std::collections::BTreeMap;
+use std::os::unix::ffi::OsStrExt;
+use std::sync::OnceLock;
+
+use adw::prelude::*;
+use adw::subclass::prelude::*;
+use domain::HostItem;
+use domain::sftp;
+use gtk::glib::subclass::Signal;
+use gtk::{gdk, gio, glib};
+
+use super::file_pane::{Connector, FilePane};
+use crate::model::files::{Direction, Entry, Location, Transfer, TransferState};
+
+mod imp {
+    use super::*;
+
+    #[derive(Debug, Default, gtk::CompositeTemplate)]
+    #[template(resource = "/io/github/alperen_cpu/SshAlperen/ui/sftp-page.ui")]
+    pub struct SftpPage {
+        #[template_child]
+        pub left: TemplateChild<FilePane>,
+        #[template_child]
+        pub right: TemplateChild<FilePane>,
+        #[template_child]
+        pub transfers_toggle: TemplateChild<gtk::ToggleButton>,
+        #[template_child]
+        pub transfers_label: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub transfers_hint: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub clear_button: TemplateChild<gtk::Button>,
+        #[template_child]
+        pub transfers_list: TemplateChild<gtk::ListBox>,
+
+        pub transfers: OnceCell<gio::ListStore>,
+    }
+
+    #[glib::object_subclass]
+    impl ObjectSubclass for SftpPage {
+        const NAME: &'static str = "SshAlperenSftpPage";
+        type Type = super::SftpPage;
+        type ParentType = adw::Bin;
+
+        fn class_init(klass: &mut Self::Class) {
+            FilePane::ensure_type();
+            klass.bind_template();
+        }
+
+        fn instance_init(obj: &glib::subclass::InitializingObject<Self>) {
+            obj.init_template();
+        }
+    }
+
+    impl ObjectImpl for SftpPage {
+        fn signals() -> &'static [Signal] {
+            static SIGNALS: OnceLock<Vec<Signal>> = OnceLock::new();
+            SIGNALS.get_or_init(|| {
+                vec![
+                    Signal::builder("toast")
+                        .param_types([String::static_type()])
+                        .build(),
+                ]
+            })
+        }
+
+        fn constructed(&self) {
+            self.parent_constructed();
+            let obj = self.obj();
+            obj.setup_transfers();
+            obj.setup_panes();
+        }
+    }
+
+    impl WidgetImpl for SftpPage {}
+    impl BinImpl for SftpPage {}
+}
+
+glib::wrapper! {
+    pub struct SftpPage(ObjectSubclass<imp::SftpPage>)
+        @extends adw::Bin, gtk::Widget,
+        @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
+}
+
+impl Default for SftpPage {
+    fn default() -> Self {
+        glib::Object::new()
+    }
+}
+
+impl SftpPage {
+    pub fn new(connector: Connector) -> Self {
+        let page = Self::default();
+        for pane in page.panes() {
+            pane.set_connector(connector.clone());
+        }
+        page.imp().left.open_local();
+        page.imp().right.show_chooser();
+        page
+    }
+
+    pub fn set_hosts(&self, hosts: Vec<HostItem>) {
+        for pane in self.panes() {
+            pane.set_hosts(hosts.clone());
+        }
+    }
+
+    /// Sürmekte olan aktarım sayısı (pencere kapanırken sorulur).
+    pub fn running_transfers(&self) -> usize {
+        self.transfer_list()
+            .iter()
+            .filter(|t| t.state() == TransferState::Running)
+            .count()
+    }
+
+    pub fn connect_toast<F: Fn(&Self, &str) + 'static>(&self, f: F) {
+        self.connect_local("toast", false, move |args| {
+            let page = args[0].get::<Self>().ok()?;
+            let msg = args[1].get::<String>().ok()?;
+            f(&page, &msg);
+            None
+        });
+    }
+
+    fn toast(&self, msg: &str) {
+        self.emit_by_name::<()>("toast", &[&msg.to_string()]);
+    }
+
+    fn panes(&self) -> [FilePane; 2] {
+        [self.imp().left.get(), self.imp().right.get()]
+    }
+
+    fn other(&self, pane: &FilePane) -> FilePane {
+        let [left, right] = self.panes();
+        if *pane == left { right } else { left }
+    }
+
+    fn setup_panes(&self) {
+        for pane in self.panes() {
+            pane.connect_transfer_requested(glib::clone!(
+                #[weak(rename_to = page)]
+                self,
+                move |dst, src| page.transfer_from_pane(src, dst)
+            ));
+            pane.connect_copy_to_other(glib::clone!(
+                #[weak(rename_to = page)]
+                self,
+                move |src| {
+                    let dst = page.other(src);
+                    if !dst.is_ready() {
+                        page.toast("Önce karşı panelde bir yer aç");
+                        return;
+                    }
+                    page.transfer_from_pane(src, &dst);
+                }
+            ));
+            pane.connect_files_dropped(glib::clone!(
+                #[weak(rename_to = page)]
+                self,
+                move |dst, files| page.transfer_dropped_files(files, dst)
+            ));
+            pane.connect_changed(glib::clone!(
+                #[weak(rename_to = page)]
+                self,
+                move |pane| page.refresh_showing(pane.location().as_ref(), &pane.dir(), Some(pane))
+            ));
+            pane.connect_toast(glib::clone!(
+                #[weak(rename_to = page)]
+                self,
+                move |_, msg| page.toast(msg)
+            ));
+        }
+    }
+
+    /// Aynı yeri ve dizini gösteren paneller yenilenir.
+    fn refresh_showing(&self, location: Option<&Location>, dir: &[u8], except: Option<&FilePane>) {
+        for pane in self.panes() {
+            if Some(&pane) != except && pane.location().as_ref() == location && pane.dir() == dir {
+                pane.reload();
+            }
+        }
+    }
+
+    // --- Aktarım ---
+
+    fn transfer_from_pane(&self, src: &FilePane, dst: &FilePane) {
+        let Some(location) = src.location() else {
+            return;
+        };
+        let items = src.selected_entries();
+        if items.is_empty() {
+            return;
+        }
+        self.transfer(location, src.dir(), items, src.location_name(), dst);
+    }
+
+    /// Dosya yöneticisinden bırakılanlar: her üst dizin için ayrı aktarım.
+    fn transfer_dropped_files(&self, files: &gdk::FileList, dst: &FilePane) {
+        let mut by_dir: BTreeMap<Vec<u8>, Vec<Vec<u8>>> = BTreeMap::new();
+        for file in files.files() {
+            let Some(path) = file.path() else {
+                continue;
+            };
+            let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else {
+                continue;
+            };
+            by_dir
+                .entry(parent.as_os_str().as_bytes().to_vec())
+                .or_default()
+                .push(name.as_bytes().to_vec());
+        }
+        if by_dir.is_empty() {
+            self.toast("Yalnızca yerel dosyalar bırakılabilir");
+            return;
+        }
+        glib::spawn_future_local(glib::clone!(
+            #[weak(rename_to = page)]
+            self,
+            #[weak]
+            dst,
+            async move {
+                for (dir, names) in by_dir {
+                    let mut items = Vec::new();
+                    for name in names {
+                        if let Ok(Some(entry)) =
+                            Location::Local.lookup(&sftp::join(&dir, &name)).await
+                        {
+                            items.push(entry);
+                        }
+                    }
+                    if !items.is_empty() {
+                        page.transfer(Location::Local, dir, items, "Yerel bilgisayar".into(), &dst);
+                    }
+                }
+            }
+        ));
+    }
+
+    fn transfer(
+        &self,
+        src: Location,
+        src_dir: Vec<u8>,
+        items: Vec<Entry>,
+        src_label: String,
+        dst_pane: &FilePane,
+    ) {
+        let Some(dst) = dst_pane.location().filter(|_| dst_pane.is_ready()) else {
+            self.toast("Hedef panelde bir yer açık değil");
+            return;
+        };
+        let dst_dir = dst_pane.dir();
+        if src == dst {
+            if src_dir == dst_dir {
+                self.toast("Kaynak ve hedef aynı dizin");
+                return;
+            }
+            // Dizin kendi içine kopyalanamaz.
+            let into_itself = items.iter().any(|e| {
+                let path = sftp::join(&src_dir, &e.name);
+                dst_dir == path || dst_dir.starts_with(&sftp::join(&path, b""))
+            });
+            if into_itself {
+                self.toast("Klasör kendi içine kopyalanamaz");
+                return;
+            }
+        }
+        let dst_label = dst_pane.location_name();
+        glib::spawn_future_local(glib::clone!(
+            #[weak(rename_to = page)]
+            self,
+            async move {
+                let mut existing = Vec::new();
+                for item in &items {
+                    if let Ok(Some(_)) = dst.lookup(&sftp::join(&dst_dir, &item.name)).await {
+                        existing.push(item.name.clone());
+                    }
+                }
+                let items = if existing.is_empty() {
+                    items
+                } else {
+                    match page.ask_conflict(&existing).await {
+                        Conflict::Cancel => return,
+                        Conflict::Overwrite => items,
+                        Conflict::Skip => items
+                            .into_iter()
+                            .filter(|i| !existing.contains(&i.name))
+                            .collect(),
+                    }
+                };
+                if items.is_empty() {
+                    return;
+                }
+                let refresh_dst = dst.clone();
+                let refresh_dir = dst_dir.clone();
+                let weak = page.downgrade();
+                let transfer = Transfer::start(
+                    src,
+                    src_dir,
+                    items,
+                    dst,
+                    dst_dir,
+                    (src_label, dst_label),
+                    move |t| {
+                        if let Some(page) = weak.upgrade() {
+                            page.refresh_showing(Some(&refresh_dst), &refresh_dir, None);
+                            if t.state() == TransferState::Failed {
+                                page.toast(&format!("Aktarım başarısız: {}", t.status()));
+                            }
+                        }
+                    },
+                );
+                page.add_transfer(&transfer);
+            }
+        ));
+    }
+
+    async fn ask_conflict(&self, existing: &[Vec<u8>]) -> Conflict {
+        let body = match existing {
+            [one] => format!("Hedefte “{}” zaten var.", sftp::display_name(one)),
+            many => format!("Hedefte bu adlarla {} öğe zaten var.", many.len()),
+        };
+        let dialog = adw::AlertDialog::builder()
+            .heading("Üzerine yazılsın mı?")
+            .body(body)
+            .default_response("skip")
+            .close_response("cancel")
+            .build();
+        dialog.add_responses(&[
+            ("cancel", "Vazgeç"),
+            ("skip", "Atla"),
+            ("overwrite", "Üzerine yaz"),
+        ]);
+        dialog.set_response_appearance("overwrite", adw::ResponseAppearance::Destructive);
+        match dialog.choose_future(Some(self)).await.as_str() {
+            "overwrite" => Conflict::Overwrite,
+            "skip" => Conflict::Skip,
+            _ => Conflict::Cancel,
+        }
+    }
+
+    // --- Aktarım listesi ---
+
+    fn transfer_list(&self) -> Vec<Transfer> {
+        let Some(store) = self.imp().transfers.get() else {
+            return Vec::new();
+        };
+        (0..store.n_items())
+            .filter_map(|i| store.item(i).and_downcast::<Transfer>())
+            .collect()
+    }
+
+    fn setup_transfers(&self) {
+        let imp = self.imp();
+        let store = gio::ListStore::new::<Transfer>();
+        imp.transfers_list.bind_model(Some(&store), |obj| {
+            let Some(transfer) = obj.downcast_ref::<Transfer>() else {
+                return gtk::ListBoxRow::new().upcast();
+            };
+            transfer_row(transfer).upcast()
+        });
+        let _ = imp.transfers.set(store);
+        imp.clear_button.connect_clicked(glib::clone!(
+            #[weak(rename_to = page)]
+            self,
+            move |_| {
+                let Some(store) = page.imp().transfers.get() else {
+                    return;
+                };
+                store.retain(|obj| {
+                    obj.downcast_ref::<Transfer>()
+                        .is_some_and(|t| t.state() == TransferState::Running)
+                });
+                page.update_summary();
+            }
+        ));
+    }
+
+    fn add_transfer(&self, transfer: &Transfer) {
+        let imp = self.imp();
+        if let Some(store) = imp.transfers.get() {
+            store.insert(0, transfer);
+        }
+        transfer.connect_changed(glib::clone!(
+            #[weak(rename_to = page)]
+            self,
+            move |_| page.update_summary()
+        ));
+        imp.transfers_toggle.set_active(true);
+        self.update_summary();
+    }
+
+    fn update_summary(&self) {
+        let imp = self.imp();
+        let all = self.transfer_list();
+        let running = all
+            .iter()
+            .filter(|t| t.state() == TransferState::Running)
+            .count();
+        imp.transfers_label.set_label(&match (all.len(), running) {
+            (0, _) => "Aktarımlar".to_string(),
+            (_, 0) => format!("Aktarımlar ({})", all.len()),
+            (_, n) => format!("Aktarımlar ({n} sürüyor)"),
+        });
+        imp.transfers_hint.set_visible(all.is_empty());
+        imp.clear_button.set_sensitive(all.len() > running);
+    }
+}
+
+enum Conflict {
+    Cancel,
+    Skip,
+    Overwrite,
+}
+
+/// Aktarım satırı: yön simgesi, ad, kaynak → hedef, ilerleme, durum, iptal.
+fn transfer_row(transfer: &Transfer) -> gtk::ListBoxRow {
+    let icon = gtk::Image::from_icon_name(match transfer.direction() {
+        Direction::Upload => "document-send-symbolic",
+        Direction::Download => "folder-download-symbolic",
+        Direction::Other => "network-transmit-receive-symbolic",
+    });
+    icon.set_valign(gtk::Align::Center);
+    let title = gtk::Label::builder()
+        .label(transfer.title())
+        .xalign(0.0)
+        .ellipsize(gtk::pango::EllipsizeMode::Middle)
+        .css_classes(["heading"])
+        .build();
+    let detail = gtk::Label::builder()
+        .label(transfer.detail())
+        .xalign(0.0)
+        .ellipsize(gtk::pango::EllipsizeMode::End)
+        .hexpand(true)
+        .css_classes(["dim-label", "caption"])
+        .build();
+    let head = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    head.append(&title);
+    head.append(&detail);
+    let progress = gtk::ProgressBar::builder()
+        .valign(gtk::Align::Center)
+        .build();
+    let status = gtk::Label::builder()
+        .xalign(0.0)
+        .ellipsize(gtk::pango::EllipsizeMode::End)
+        .css_classes(["dim-label", "caption", "numeric"])
+        .build();
+    let text = gtk::Box::new(gtk::Orientation::Vertical, 4);
+    text.set_hexpand(true);
+    text.append(&head);
+    text.append(&progress);
+    text.append(&status);
+    let cancel = gtk::Button::builder()
+        .icon_name("process-stop-symbolic")
+        .tooltip_text("İptal et")
+        .valign(gtk::Align::Center)
+        .css_classes(["flat", "circular"])
+        .build();
+    cancel.connect_clicked(glib::clone!(
+        #[weak]
+        transfer,
+        move |_| transfer.cancel()
+    ));
+    let content = gtk::Box::new(gtk::Orientation::Horizontal, 12);
+    content.append(&icon);
+    content.append(&text);
+    content.append(&cancel);
+    let row = gtk::ListBoxRow::builder()
+        .child(&content)
+        .activatable(false)
+        .css_classes(["transfer-row"])
+        .build();
+
+    let update = glib::clone!(
+        #[weak]
+        progress,
+        #[weak]
+        status,
+        #[weak]
+        cancel,
+        #[weak]
+        row,
+        move |t: &Transfer| {
+            progress.set_fraction(t.fraction());
+            status.set_label(&t.status());
+            let state = t.state();
+            cancel.set_visible(state == TransferState::Running);
+            for (class, on) in [
+                ("done", state == TransferState::Done),
+                ("failed", state == TransferState::Failed),
+                ("cancelled", state == TransferState::Cancelled),
+            ] {
+                if on {
+                    row.add_css_class(class);
+                } else {
+                    row.remove_css_class(class);
+                }
+            }
+        }
+    );
+    update(transfer);
+    transfer.connect_changed(update);
+    row
+}

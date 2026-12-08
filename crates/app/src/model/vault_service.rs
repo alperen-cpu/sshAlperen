@@ -9,8 +9,9 @@
 //! bir iş parçacığında yapılır. Değişiklikler hemen kaydedilir (şifreleme
 //! hızlıdır; anahtar zaten türetilmiştir).
 
-use std::cell::{OnceCell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::sync::OnceLock;
+use std::time::Duration;
 
 use domain::{Secret, VaultData};
 use gtk::glib;
@@ -27,6 +28,8 @@ mod imp {
         /// `None`: kasa konumu belirlenemedi (HOME yok); kasa kullanılamaz.
         pub file: OnceCell<Option<VaultFile>>,
         pub unlocked: RefCell<Option<UnlockedVault>>,
+        /// Hatırlanan parolayla kilit açılıyor (anahtarlık + Argon2 sürer).
+        pub unlocking: Cell<bool>,
     }
 
     #[glib::object_subclass]
@@ -166,6 +169,26 @@ impl VaultService {
     /// Hatırlanan ana parolayla kilidi açar. Parola artık tutmuyorsa (ör. başka
     /// yerde değiştirildi) kaydı siler. Açıldıysa `true`.
     pub async fn unlock_remembered(&self) -> bool {
+        self.imp().unlocking.set(true);
+        let opened = self.try_unlock_remembered().await;
+        self.imp().unlocking.set(false);
+        opened
+    }
+
+    /// Hatırlanan parolayla kilit açma sürüyorsa bitmesini bekler (en çok
+    /// birkaç saniye). Açılışta hemen bağlanan oturum kasasız başlamasın.
+    pub async fn settled(&self) {
+        const STEP: Duration = Duration::from_millis(50);
+        const MAX_STEPS: u32 = 300;
+        for _ in 0..MAX_STEPS {
+            if !self.imp().unlocking.get() {
+                return;
+            }
+            glib::timeout_future(STEP).await;
+        }
+    }
+
+    async fn try_unlock_remembered(&self) -> bool {
         let Some(path) = self.path() else {
             return false;
         };

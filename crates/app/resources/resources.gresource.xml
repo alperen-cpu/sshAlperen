@@ -11,6 +11,8 @@
     <file compressed="true" preprocess="xml-stripblanks">ui/key-card.ui</file>
     <file compressed="true" preprocess="xml-stripblanks">ui/keychain-page.ui</file>
     <file compressed="true" preprocess="xml-stripblanks">ui/key-editor.ui</file>
+    <file compressed="true" preprocess="xml-stripblanks">ui/file-pane.ui</file>
+    <file compressed="true" preprocess="xml-stripblanks">ui/sftp-page.ui</file>
     <file compressed="true">style.css</file>
     <!-- Anahtar simgesi: projeye ait. -->
     <file preprocess="xml-stripblanks">icons/scalable/actions/sshalperen-key-symbolic.svg</file>

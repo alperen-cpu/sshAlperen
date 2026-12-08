@@ -26,6 +26,8 @@ erişim, kullanıcının config dosyaları.
 | Parolanın yanlış hosta verilmesi (atlama sunucusu, benzer adlı host) | Soru `ssh -G` ile çözülen `user@host` ile **tam** eşleşmeli; her cevap bir kez; eşleşmeyen sorular kullanıcıya terminalde sorulur (ADR 0008) |
 | Parolanın `ps`/ortam/günlükte görünmesi | Parola ortamda ve komut satırında yoktur; yalnızca belirteç vardır. Askpass soketi `0700` dizinde, bağlananın kullanıcı kimliği denetlenir; sorular ve cevaplar günlüğe yazılmaz |
 | Kasadan çıkarılan anahtarın diskte kalması | Geçici dosya `$XDG_RUNTIME_DIR` (bellekte) altında `0600`; sekme/uygulama kapanınca, çökmeden sonra açılışta silinir (ADR 0008) |
+| SFTP'de kötü niyetli sunucu (`../` içeren ad, dev paket, bağlantı döngüsü) | Paket boyu ve kayıt sayısı sınırlı; yerele yazılacak ad `/`, `.`, `..`, NUL içeremez (atlanır); gösterilen adlarda denetim karakterleri temizlenir; bağlantılı dizinler izlenmez, derinlik sınırlı; indirilen dosya `0600` geçici adla yazılıp bitince taşınır, özel izin bitleri (setuid vb.) uygulanmaz (ADR 0011) |
+| SFTP bağlantısında parola sorusu | Terminal yok: kasanın cevaplamadığı sorular uygulama penceresinde sorulur, cevap yalnızca o soruya gider ve saklanmaz; askpass yardımcısı terminale düşmez (ADR 0011) |
 | Uzak sunucudan gelen kötü niyetli terminal kaçış dizileri | Terminal motoru VTE (GNOME Terminal ile aynı, sürekli bakımı yapılan kod) |
 | Tedarik zinciri | Sabitlenmiş `Cargo.lock`, `cargo-deny` (açıklar, lisanslar, yalnızca crates.io), `cargo-audit`; ikisi de `make check` içinde |
 | Bellek güvenliği | Rust; çekirdek crate'lerde `#![forbid(unsafe_code)]` |
@@ -53,7 +55,7 @@ kendisindeki açıklar (Ubuntu güncellemeleriyle kapanır).
 5. Telemetri yoktur. Uygulama, kullanıcının açtığı SSH bağlantıları dışında
    ağa çıkmaz. Tek istisna, açık bir bağlantının hostuna yapılan etkileşimsiz
    işletim sistemi algılamasıdır (sabit komut; oturumun kendi bağlantısı
-   paylaşılır, olmazsa `BatchMode`; tercihlerden kapatılabilir; ADR 0006).
+   paylaşılır, olmazsa `BatchMode`; ADR 0006).
 6. Günlüklere terminal içeriği, parola, anahtar yazılmaz.
 7. `unsafe` yalnızca gtk-rs makrolarının ürettiği bağlama kodunda bulunur
    (`app` crate'i); elle `unsafe` yazılmaz.

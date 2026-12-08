@@ -301,6 +301,31 @@ impl SessionSpec {
         }
     }
 
+    /// SFTP alt sistemi (ADR 0011): `ssh … -s -- host sftp`. Yönlendirmeler
+    /// kapalıdır (OpenSSH `sftp` komutunun yaptığı gibi); kimlik doğrulama ve
+    /// host anahtarı denetimi terminal oturumundakiyle aynıdır. Yerel kabukta
+    /// `None`.
+    pub fn sftp_command(&self, programs: &Programs) -> Option<CommandLine> {
+        match self {
+            SessionSpec::Ssh { .. } => {
+                let mut extra: Vec<String> = Vec::new();
+                for opt in [
+                    "ForwardX11=no",
+                    "ForwardAgent=no",
+                    "PermitLocalCommand=no",
+                    "ClearAllForwardings=yes",
+                    "ConnectTimeout=15",
+                    "ServerAliveInterval=30",
+                ] {
+                    extra.extend(["-o".to_string(), opt.to_string()]);
+                }
+                extra.push("-s".to_string());
+                Some(self.ssh_argv(programs, &extra, Some("sftp")))
+            }
+            SessionSpec::LocalShell => None,
+        }
+    }
+
     /// `ssh -G`: bağlanmadan, `~/.ssh/config` uygulanmış son ayarları
     /// yazdırır. Parola sorusundaki kullanıcı ve host adını bilmek için
     /// (ADR 0008); çıktı [`ResolvedTarget::parse`] ile okunur.
@@ -353,6 +378,12 @@ impl SessionSpec {
         }
         CommandLine { argv }
     }
+}
+
+/// Yalnızca testler (`testing` özelliği): sabit bir komut.
+#[cfg(feature = "testing")]
+pub fn test_command(argv: &[&str]) -> CommandLine {
+    CommandLine::new(argv.iter().map(|s| s.to_string()).collect())
 }
 
 /// `ssh -G` çıktısından parola sorusunun hedefi.
@@ -580,6 +611,21 @@ mod tests {
                 .probe_command(&programs(), None)
                 .is_none()
         );
+    }
+
+    #[test]
+    fn sftp_uses_subsystem_without_forwarding() {
+        let spec = SessionSpec::ssh(Destination::parse_address("ali@web:2222").unwrap());
+        let cmd = spec.sftp_command(&programs()).unwrap();
+        let argv = cmd.argv();
+        assert_eq!(argv[0], "/usr/bin/ssh");
+        assert!(argv.contains(&"ClearAllForwardings=yes".to_string()));
+        assert!(argv.contains(&"ForwardAgent=no".to_string()));
+        assert_eq!(
+            &argv[argv.len() - 8..],
+            ["-s", "-l", "ali", "-p", "2222", "--", "web", "sftp"]
+        );
+        assert!(SessionSpec::LocalShell.sftp_command(&programs()).is_none());
     }
 
     #[test]

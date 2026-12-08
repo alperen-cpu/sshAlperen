@@ -1558,6 +1558,7 @@ name = "sshalperen"
 version = "0.1.0"
 dependencies = [
  "domain",
+ "futures-channel",
  "glib-build-tools",
  "gtk4",
  "libadwaita",
@@ -1565,6 +1566,7 @@ dependencies = [
  "rustix",
  "ssh-config",
  "store",
+ "tempfile",
  "tracing",
  "tracing-subscriber",
  "vte4",

@@ -2,6 +2,7 @@
 //! modelleri ve servisler. Widget içermez; `ui` buna bağlıdır, tersi değil.
 
 pub mod askpass;
+pub mod files;
 mod host_object;
 mod hosts_service;
 mod keyring;
@@ -10,6 +11,7 @@ pub mod os_probe;
 mod persisted;
 mod session_request;
 mod settings_service;
+pub mod sftp;
 mod signals;
 pub mod ssh_keys;
 mod vault_service;

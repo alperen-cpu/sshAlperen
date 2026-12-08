@@ -16,6 +16,9 @@ use crate::vault::Secret;
 pub const ENV_SOCKET: &str = "SSHALPEREN_ASKPASS_SOCKET";
 /// Oturumu tanıtan tek kullanımlık olmayan, tahmin edilemez belirteç.
 pub const ENV_TOKEN: &str = "SSHALPEREN_ASKPASS_TOKEN";
+/// Terminali olmayan oturum (SFTP, ADR 0011): her soru uygulamanın
+/// penceresinde sorulur; yardımcı uzun bekler ve terminale düşmez.
+pub const ENV_NO_TTY: &str = "SSHALPEREN_ASKPASS_NO_TTY";
 /// Bir sorunun en fazla uzunluğu (bayt).
 pub const MAX_PROMPT: usize = 4096;
 /// Belirteç uzunluğu sınırı (bayt).

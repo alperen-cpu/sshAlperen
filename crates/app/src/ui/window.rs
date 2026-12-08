@@ -4,6 +4,8 @@
 //! oturumlar) yönetmek, eylemleri bağlamak ve bildirimleri göstermek.
 //! Oturum sekmesi bir `SessionGroup`tur: bölünmüş ekranda birden çok oturum
 //! taşıyabilir; son bölme kapanınca sekme de kapanır.
+//! İkinci sabit sekme SFTP'dir (`SftpPage`, ADR 0011); bağlantısını
+//! oturumlarla aynı kasa/askpass yolundan buradan kurar.
 //! Host listesi ve arama `HomePage`in, ayarlar `SettingsService`in işidir.
 
 use std::cell::{Cell, OnceCell};
@@ -13,19 +15,25 @@ use std::time::Duration;
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use domain::askpass::AskpassPlan;
-use domain::{Credential, HostKey, IdentityFile, SessionSpec, SessionState, VaultData};
+use domain::{
+    Credential, HostEntry, HostItem, HostKey, IdentityFile, Secret, SessionSpec, SessionState,
+    VaultData,
+};
 use gtk::{gdk, gio, glib};
 
+use super::file_pane::Connector;
 use super::home::HomePage;
 use super::host_card::os_icon_name;
 use super::preferences::PreferencesDialog;
 use super::session_group::{Edge, SessionGroup};
+use super::sftp_page::SftpPage;
 use super::terminal_page::TerminalPage;
 use super::vault_ui;
 use crate::actions::win;
 use crate::context::AppContext;
+use crate::model::sftp::SftpClient;
 use crate::model::ssh_keys::KeyTools;
-use crate::model::{askpass, os_probe};
+use crate::model::{HostObject, askpass, os_probe};
 
 /// Yeni oturumun yeri.
 #[derive(Debug, Clone)]
@@ -67,6 +75,7 @@ mod imp {
 
         pub context: OnceCell<Rc<AppContext>>,
         pub home: OnceCell<HomePage>,
+        pub sftp: OnceCell<SftpPage>,
         /// Açık bağlantılar için onay verildi; pencere artık sormadan kapanır.
         pub allow_close: Cell<bool>,
         /// `~/.ssh` izleyicisi; pencere yaşadıkça tutulmalı.
@@ -111,12 +120,14 @@ impl Window {
         win.setup_tabs();
         win.setup_tab_drop();
         win.setup_home();
+        win.setup_sftp();
         win.setup_actions();
         win.follow_settings();
         win.confirm_close_with_live_sessions();
         win.reload_hosts();
         win.watch_ssh_config();
         win.setup_host_key_prompt();
+        win.setup_askpass_prompt();
         for warning in &win.ctx().startup_warnings {
             win.toast(warning);
         }
@@ -162,6 +173,24 @@ impl Window {
                 match win.upgrade() {
                     Some(win) => host_key_dialog(&win, &question).await,
                     None => false,
+                }
+            })
+        }));
+    }
+
+    /// Terminali olmayan bağlantının (SFTP) parola/anahtar parolası sorusu
+    /// bu pencerede sorulur; cevap yalnızca o soruya verilir, saklanmaz.
+    fn setup_askpass_prompt(&self) {
+        let Some(server) = &self.ctx().askpass else {
+            return;
+        };
+        let win = self.downgrade();
+        server.set_prompt_handler(Rc::new(move |prompt| {
+            let win = win.clone();
+            Box::pin(async move {
+                match win.upgrade() {
+                    Some(win) => prompt_dialog(&win, &prompt).await,
+                    None => None,
                 }
             })
         }));
@@ -535,6 +564,94 @@ impl Window {
         let _ = self.imp().home.set(home);
     }
 
+    /// SFTP sekmesi: Hostlar'ın yanında, sabit.
+    fn setup_sftp(&self) {
+        let win = self.downgrade();
+        let page = SftpPage::new(Connector(Rc::new(move |spec| {
+            let win = win.clone();
+            Box::pin(async move {
+                match win.upgrade() {
+                    Some(win) => win.open_sftp(spec).await,
+                    None => Err("Pencere kapandı".to_string()),
+                }
+            })
+        })));
+        page.connect_toast(glib::clone!(
+            #[weak(rename_to = win)]
+            self,
+            move |_, msg| win.toast(msg)
+        ));
+        let tab = self.imp().tab_view.append_pinned(&page);
+        tab.set_title("SFTP");
+        tab.set_icon(Some(&gio::ThemedIcon::new("folder-remote-symbolic")));
+        let _ = self.imp().sftp.set(page);
+
+        // Host listesi (config + kayıtlı) değişince panellerin seçimi de.
+        let ctx = self.ctx();
+        ctx.hosts.model().connect_items_changed(glib::clone!(
+            #[weak(rename_to = win)]
+            self,
+            move |_, _, _, _| win.update_sftp_hosts()
+        ));
+        ctx.library.connect_changed(glib::clone!(
+            #[weak(rename_to = win)]
+            self,
+            move |_| win.update_sftp_hosts()
+        ));
+        self.update_sftp_hosts();
+    }
+
+    fn update_sftp_hosts(&self) {
+        let Some(page) = self.imp().sftp.get() else {
+            return;
+        };
+        let ctx = self.ctx();
+        let model = ctx.hosts.model();
+        let config: Vec<HostEntry> = (0..model.n_items())
+            .filter_map(|i| model.item(i).and_downcast::<HostObject>())
+            .map(|h| h.entry().clone())
+            .collect();
+        let items: Vec<HostItem> = ctx.library.get().items(&config);
+        page.set_hosts(items);
+    }
+
+    /// SFTP bağlantısı: oturumla aynı kasa bilgileri, ama sorular terminal
+    /// yerine pencerede (ADR 0011).
+    async fn open_sftp(&self, spec: SessionSpec) -> Result<SftpClient, String> {
+        let ctx = self.ctx();
+        let vault = ctx.vault.clone();
+        vault.settled().await;
+        let found = spec.host().and_then(|key| {
+            let data = vault.data()?;
+            let credential = data.credential(key)?.clone();
+            Some((data, credential))
+        });
+        let (spec, secrets) = self.session_secrets(spec, found, false).await;
+        let mut cleanups: Vec<Box<dyn FnOnce()>> = Vec::new();
+        if let Some(token) = secrets.token {
+            let askpass = ctx.askpass.clone();
+            cleanups.push(Box::new(move || {
+                if let Some(server) = askpass {
+                    server.unregister(&token);
+                }
+            }));
+        }
+        if let Some(path) = secrets.key_file {
+            cleanups.push(Box::new(move || {
+                let _ = store::secure_fs::remove_private(&path);
+            }));
+        }
+        let Some(command) = spec.sftp_command(&ctx.programs) else {
+            for cleanup in cleanups {
+                cleanup();
+            }
+            return Err("Yerel kabuk için SFTP yok".into());
+        };
+        SftpClient::connect(&command, &secrets.env, cleanups)
+            .await
+            .map_err(|e| e.to_string())
+    }
+
     fn ask_close_tab(&self, page: &adw::TabPage) {
         let dialog = adw::AlertDialog::builder()
             .heading("Bağlantı kapatılsın mı?")
@@ -565,12 +682,18 @@ impl Window {
     fn confirm_close_with_live_sessions(&self) {
         self.connect_close_request(|win| {
             let live = win.live_session_count();
-            if live == 0 || win.imp().allow_close.get() {
+            let transfers = win.imp().sftp.get().map_or(0, SftpPage::running_transfers);
+            if (live == 0 && transfers == 0) || win.imp().allow_close.get() {
                 return glib::Propagation::Proceed;
             }
+            let body = match (live, transfers) {
+                (_, 0) => format!("{live} bağlantı açık; hepsi kapanacak."),
+                (0, t) => format!("{t} dosya aktarımı sürüyor; yarıda kalacak."),
+                (l, t) => format!("{l} bağlantı açık ve {t} dosya aktarımı sürüyor."),
+            };
             let dialog = adw::AlertDialog::builder()
                 .heading("Çıkılsın mı?")
-                .body(format!("{live} bağlantı açık; hepsi kapanacak."))
+                .body(body)
                 .default_response("quit")
                 .close_response("cancel")
                 .build();
@@ -705,16 +828,19 @@ impl Window {
         if matches!(spec, SessionSpec::LocalShell) {
             return self.start_session(spec, SessionSecrets::default(), placement);
         }
-        let ctx = self.ctx();
-        let found = spec.host().and_then(|key| {
-            let data = ctx.vault.data()?;
-            let credential = data.credential(key)?.clone();
-            Some((data, credential))
-        });
         glib::spawn_future_local(glib::clone!(
             #[weak(rename_to = win)]
             self,
             async move {
+                // Açılışta kasa anahtarlıktan açılırken bağlanıldıysa
+                // beklenir; yoksa oturum kasadaki anahtar olmadan başlar.
+                let vault = win.ctx().vault.clone();
+                vault.settled().await;
+                let found = spec.host().and_then(|key| {
+                    let data = vault.data()?;
+                    let credential = data.credential(key)?.clone();
+                    Some((data, credential))
+                });
                 // Kasadan anahtar verilmeyecekse hostun anahtar dosyası
                 // denetlenir: izinleri açıksa ssh onu sessizce yok sayar.
                 let vault_key = found.as_ref().is_some_and(|(_, c)| c.key.is_some());
@@ -727,7 +853,7 @@ impl Window {
                         ));
                     }
                 }
-                let (spec, secrets) = win.session_secrets(spec, found).await;
+                let (spec, secrets) = win.session_secrets(spec, found, true).await;
                 win.start_session(spec, secrets, placement);
             }
         ));
@@ -739,13 +865,21 @@ impl Window {
         &self,
         mut spec: SessionSpec,
         found: Option<(VaultData, Credential)>,
+        tty: bool,
     ) -> (SessionSpec, SessionSecrets) {
         let ctx = self.ctx();
         let mut secrets = SessionSecrets::default();
         let mut plan = AskpassPlan::default();
+        let register = |server: &askpass::AskpassServer, plan| {
+            if tty {
+                server.register(plan)
+            } else {
+                server.register_without_tty(plan)
+            }
+        };
         let Some((data, credential)) = found else {
             if let Some(server) = &ctx.askpass {
-                let (env, token) = server.register(plan);
+                let (env, token) = register(server, plan);
                 secrets.env = env;
                 secrets.token = Some(token);
             }
@@ -798,7 +932,7 @@ impl Window {
         }
 
         if let Some(server) = &ctx.askpass {
-            let (env, token) = server.register(plan);
+            let (env, token) = register(server, plan);
             secrets.env = env;
             secrets.token = Some(token);
         }
@@ -1316,4 +1450,44 @@ async fn host_key_dialog(win: &Window, question: &domain::askpass::HostKeyQuesti
     dialog.add_responses(&[(REJECT, "Vazgeç"), (ACCEPT, "Güven ve bağlan")]);
     dialog.set_response_appearance(ACCEPT, adw::ResponseAppearance::Suggested);
     dialog.choose_future(Some(win)).await == ACCEPT
+}
+
+/// Terminalsiz bağlantının (SFTP) sorusu: parola gizli yazılır. `None`:
+/// vazgeçildi.
+async fn prompt_dialog(win: &Window, prompt: &str) -> Option<Secret> {
+    const OK: &str = "ok";
+    const CANCEL: &str = "cancel";
+    let hide = domain::askpass::hides_input(prompt);
+    let entry: gtk::Widget = if hide {
+        gtk::PasswordEntry::builder()
+            .activates_default(true)
+            .show_peek_icon(true)
+            .build()
+            .upcast()
+    } else {
+        gtk::Entry::builder()
+            .activates_default(true)
+            .build()
+            .upcast()
+    };
+    let dialog = adw::AlertDialog::builder()
+        .heading("Bağlantı soruyor")
+        .body(domain::sftp::display_name(prompt.trim().as_bytes()))
+        .extra_child(&entry)
+        .default_response(OK)
+        .close_response(CANCEL)
+        .build();
+    dialog.add_responses(&[(CANCEL, "Vazgeç"), (OK, "Gönder")]);
+    dialog.set_response_appearance(OK, adw::ResponseAppearance::Suggested);
+    dialog.present(Some(win));
+    entry.grab_focus();
+    let response = dialog.choose_future(Some(win)).await;
+    let text = entry
+        .downcast_ref::<gtk::Editable>()
+        .map(|e| e.text().to_string())
+        .unwrap_or_default();
+    if let Some(editable) = entry.downcast_ref::<gtk::Editable>() {
+        editable.set_text("");
+    }
+    (response == OK).then(|| Secret::new(text))
 }

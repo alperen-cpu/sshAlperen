@@ -11,22 +11,26 @@
 //! yerine uygulamanın onay penceresine gider (`set_host_key_handler`); cevap
 //! yalnızca kullanıcının seçimidir, kasadan verilmez.
 //!
+//! Terminali olmayan oturumlarda (SFTP, ADR 0011) kasanın cevaplamadığı
+//! sorular `set_prompt_handler` ile kurulan pencerede sorulur
+//! (`register_without_tty`).
+//!
 //! Güvenlik: soket yalnızca kullanıcıya açık dizindedir, bağlanan sürecin
 //! kullanıcı kimliği ayrıca denetlenir; belirteç tahmin edilemez; okunan
 //! veri sınırlıdır; hiçbir soru ya da cevap günlüğe yazılmaz.
 
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::future::Future;
 use std::path::PathBuf;
 use std::pin::Pin;
 use std::rc::Rc;
 
 use domain::askpass::{
-    AskpassPlan, ENV_SOCKET, ENV_TOKEN, HOST_KEY_ACCEPT, HOST_KEY_REJECT, HostKeyQuestion,
-    MAX_PROMPT, MAX_TOKEN, REPLY_SECRET, REPLY_TTY,
+    AskpassPlan, ENV_NO_TTY, ENV_SOCKET, ENV_TOKEN, HOST_KEY_ACCEPT, HOST_KEY_REJECT,
+    HostKeyQuestion, MAX_PROMPT, MAX_TOKEN, REPLY_SECRET, REPLY_TTY,
 };
-use domain::{CommandLine, ResolvedTarget};
+use domain::{CommandLine, ResolvedTarget, Secret};
 use gtk::gio::prelude::*;
 use gtk::{gio, glib};
 use zeroize::Zeroizing;
@@ -36,12 +40,23 @@ type Plans = Rc<RefCell<HashMap<String, AskpassPlan>>>;
 /// Host anahtarı sorusunu kullanıcıya soran işlev; `true`: kabul.
 pub type HostKeyHandler = Rc<dyn Fn(HostKeyQuestion) -> Pin<Box<dyn Future<Output = bool>>>>;
 type Handler = Rc<RefCell<Option<HostKeyHandler>>>;
+/// Terminalsiz oturumun sorusunu kullanıcıya soran işlev; `None`: vazgeçildi.
+pub type PromptHandler = Rc<dyn Fn(String) -> Pin<Box<dyn Future<Output = Option<Secret>>>>>;
+
+/// Soruları yanıtlamak için gereken, oturumdan bağımsız durum.
+#[derive(Clone, Default)]
+struct Shared {
+    plans: Plans,
+    host_key: Handler,
+    prompt: Rc<RefCell<Option<PromptHandler>>>,
+    /// Terminali olmayan oturumların belirteçleri.
+    no_tty: Rc<RefCell<HashSet<String>>>,
+}
 
 pub struct AskpassServer {
     path: PathBuf,
     program: PathBuf,
-    plans: Plans,
-    host_key: Handler,
+    shared: Shared,
     _service: gio::SocketService,
 }
 
@@ -72,18 +87,15 @@ impl AskpassServer {
             )
             .map_err(|e| tracing::warn!("askpass soketi açılamadı: {e}"))
             .ok()?;
-        let plans: Plans = Rc::default();
-        let host_key: Handler = Rc::default();
+        let shared = Shared::default();
         service.connect_incoming(glib::clone!(
             #[strong]
-            plans,
-            #[strong]
-            host_key,
+            shared,
             move |_, connection, _| {
                 let connection = connection.clone();
-                let (plans, host_key) = (plans.clone(), host_key.clone());
+                let shared = shared.clone();
                 glib::spawn_future_local(async move {
-                    if let Err(e) = serve(&connection, &plans, &host_key).await {
+                    if let Err(e) = serve(&connection, &shared).await {
                         tracing::debug!("askpass isteği yanıtlanamadı: {e}");
                     }
                     let _ = connection.close_future(glib::Priority::DEFAULT).await;
@@ -95,15 +107,28 @@ impl AskpassServer {
         Some(Self {
             path,
             program,
-            plans,
-            host_key,
+            shared,
             _service: service,
         })
     }
 
     /// Host anahtarı sorularını soracak işlev (pencere kurar).
     pub fn set_host_key_handler(&self, handler: HostKeyHandler) {
-        self.host_key.replace(Some(handler));
+        self.shared.host_key.replace(Some(handler));
+    }
+
+    /// Terminalsiz oturumların sorularını soracak işlev (pencere kurar).
+    pub fn set_prompt_handler(&self, handler: PromptHandler) {
+        self.shared.prompt.replace(Some(handler));
+    }
+
+    /// Terminali olmayan oturumu kaydeder: kasanın cevaplamadığı sorular
+    /// pencerede sorulur, yardımcı terminale düşmez.
+    pub fn register_without_tty(&self, plan: AskpassPlan) -> (Vec<String>, String) {
+        let (mut env, token) = self.register(plan);
+        env.push(format!("{ENV_NO_TTY}=1"));
+        self.shared.no_tty.borrow_mut().insert(token.clone());
+        (env, token)
     }
 
     /// Oturumu kaydeder; oturumun ortam değişkenlerini (`KEY=değer`) ve
@@ -114,7 +139,7 @@ impl AskpassServer {
             glib::uuid_string_random().replace('-', ""),
             glib::uuid_string_random().replace('-', "")
         );
-        self.plans.borrow_mut().insert(token.clone(), plan);
+        self.shared.plans.borrow_mut().insert(token.clone(), plan);
         let env = vec![
             format!("SSH_ASKPASS={}", self.program.display()),
             "SSH_ASKPASS_REQUIRE=force".to_string(),
@@ -126,22 +151,20 @@ impl AskpassServer {
 
     /// Yeniden bağlanırken cevaplar bir kez daha verilebilsin.
     pub fn rearm(&self, token: &str) {
-        if let Some(plan) = self.plans.borrow_mut().get_mut(token) {
+        if let Some(plan) = self.shared.plans.borrow_mut().get_mut(token) {
             plan.rearm();
         }
     }
 
     /// Sekme kapandı: belirteç geçersiz olur, parolalar bellekten silinir.
     pub fn unregister(&self, token: &str) {
-        self.plans.borrow_mut().remove(token);
+        self.shared.plans.borrow_mut().remove(token);
+        self.shared.no_tty.borrow_mut().remove(token);
     }
 }
 
-async fn serve(
-    connection: &gio::SocketConnection,
-    plans: &Plans,
-    host_key: &Handler,
-) -> Result<(), String> {
+async fn serve(connection: &gio::SocketConnection, shared: &Shared) -> Result<(), String> {
+    let plans = &shared.plans;
     let uid = connection
         .socket()
         .credentials()
@@ -156,7 +179,7 @@ async fn serve(
     if !plans.borrow().contains_key(token) {
         return Err("bilinmeyen belirteç".into());
     }
-    let handler = host_key.borrow().clone();
+    let handler = shared.host_key.borrow().clone();
     let reply = match (HostKeyQuestion::parse(prompt), handler) {
         (Some(question), Some(handler)) => {
             let accepted = handler(question).await;
@@ -179,6 +202,20 @@ async fn serve(
                 .get_mut(token)
                 .ok_or("bilinmeyen belirteç")?
                 .answer(prompt);
+            let answer = match answer {
+                Some(secret) => Some(secret),
+                None if shared.no_tty.borrow().contains(token) => {
+                    let handler = shared.prompt.borrow().clone();
+                    match handler {
+                        Some(handler) => handler(prompt.to_string()).await,
+                        None => None,
+                    }
+                }
+                None => None,
+            };
+            if !plans.borrow().contains_key(token) {
+                return Err("oturum kapandı".into());
+            }
             Zeroizing::new(match answer {
                 Some(secret) => {
                     let mut v = vec![REPLY_SECRET];

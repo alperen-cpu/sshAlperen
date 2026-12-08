@@ -25,15 +25,30 @@ Gereken en düşük sürümler: GTK 4.18, libadwaita 1.8, VTE 0.80 (Ubuntu 26.04
 | Ctrl+Shift+W | Bölmeyi kapat (tek bölmeyse sekmeyi) |
 | Ctrl+Shift+E | Ekranı sağa böl (aynı oturum yeni bölmede) |
 | Ctrl+Shift+O | Ekranı alta böl |
+| Ctrl+Shift+R | Yeniden bağlan (bağlantı koptuysa Enter da olur) |
+| Ctrl+Shift+C / V | Kopyala / yapıştır |
+| Ctrl+, | Tercihler |
 
 Bir oturum sekmesini başlığından tutup açık oturumun üstüne sürükle:
 bırakacağın kenar (sağ, sol, üst, alt) önizlenir; bırakınca iki oturum aynı
 sekmede yan yana / alt alta olur. Bölünmüş ekranda bölmenin üstündeki
 şeridi tutup sekme çubuğuna bırakırsan bölme yeniden ayrı sekme olur; başka
-bir bölmenin kenarına bırakırsan oraya taşınır.
-| Ctrl+Shift+R | Yeniden bağlan (bağlantı koptuysa Enter da olur) |
-| Ctrl+Shift+C / V | Kopyala / yapıştır |
-| Ctrl+, | Tercihler |
+bir bölmenin kenarına bırakırsan oraya taşınır. Bölme komutları ☰ menüsünde
+de var.
+
+## SFTP
+
+Hostlar'ın yanındaki SFTP sekmesinde iki panel vardır. Her panelin üstündeki
+yer düğmesinden yerel bilgisayar ya da bir host (config ya da uygulamada
+kayıtlı) seçilir; bağlantı terminal oturumuyla aynı ayarlarla (anahtar,
+atlama sunucusu, kasadaki parola) kurulur, sorular pencerede sorulur.
+
+- Öğeleri bir panelden diğerine sürükle ya da dosya yöneticisinden bırak;
+  klasörler içindekilerle aktarılır. Hedefte aynı ad varsa sorulur.
+- Sağ tık: karşı panele kopyala, yeniden adlandır (F2), sil (Delete), yeni
+  klasör, yenile (F5). Alt+↑ üst dizin, Ctrl+H gizli dosyalar.
+- Alttaki "Aktarımlar" listesi ilerlemeyi ve hızı gösterir; aktarım iptal
+  edilebilir, yarım kalan dosya silinir.
 
 Arama kutusunda Enter: ilk eşleşen host'a, eşleşme yoksa yazılan
 `[user@]host[:port]` adresine bağlanır.

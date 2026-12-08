@@ -2,6 +2,7 @@
 //! düzeni `resources/ui/<ad>.ui` şablonunda.
 
 mod dialogs;
+mod file_pane;
 mod group_card;
 mod home;
 mod host_card;
@@ -12,6 +13,7 @@ mod keychain_page;
 mod palette;
 mod preferences;
 mod session_group;
+mod sftp_page;
 mod terminal_page;
 mod vault_ui;
 mod window;

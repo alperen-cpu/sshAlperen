@@ -17,6 +17,7 @@ pub mod library;
 pub mod os;
 pub mod session;
 pub mod settings;
+pub mod sftp;
 pub mod validate;
 pub mod vault;
 
