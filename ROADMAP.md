@@ -36,7 +36,12 @@ iş "ileride" diye koda yarım bırakılmaz; buraya yazılır.
 - [x] Host kartında parola ve anahtar; ssh'ye askpass köprüsüyle (ADR 0008)
 - [x] Anahtarlık ekranı: Ed25519 üret, dosyadan/metinden içe aktar, genel anahtarı kopyala
 - [x] Config hostunu uygulamaya aktarıp tamamen düzenleme (ADR 0005 eki)
-- [ ] Kasa: otomatik kilitleme (boşta kalınca), dışa aktarma/yedek
+- [x] Kasa yalnızca açılışta sorulur; bağlanırken yeniden sorulmaz (ADR 0007 eki)
+- [x] Anahtar parolası: anahtarlıkta ve düzenleme panelinde (anahtar dosyası için de)
+- [x] Host düzenleme Termius gibi sağdan açılan panel
+- [x] Bilinmeyen host anahtarı onayı pencerede, parmak izi kopyalanabilir (ADR 0008)
+- [x] Terminalde seçilen metin panoya kopyalanır; bağlantı bitince "Çıktıyı kopyala"
+- [ ] Kasa: otomatik kilitleme (isteğe bağlı ayar), dışa aktarma/yedek
 - [ ] Anahtarı sunucuya yükleme (ssh-copy-id gibi)
 - [ ] Kayıtlı hostu "terminalde de kullan" için config satırı olarak kopyalama
 - [x] `~/.ssh/config` değişince listeyi kendiliğinden yenileme (yenile düğmesi kaldırıldı)

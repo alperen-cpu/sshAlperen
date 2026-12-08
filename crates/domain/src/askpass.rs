@@ -123,6 +123,66 @@ impl AskpassPlan {
     }
 }
 
+/// `ssh`nin bilinmeyen host anahtarı sorusu. Uygulama bunu terminal yerine
+/// bir onay penceresinde sorar; cevap yalnızca kullanıcının tıklamasıyla
+/// verilir (host anahtarı denetimi gevşetilmez).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct HostKeyQuestion {
+    /// `ssh`nin yazdığı host (ör. `[10.0.0.5]:2222` ya da `web.example.com`).
+    pub host: Option<String>,
+    /// Anahtar türü (ör. `ED25519`).
+    pub key_type: Option<String>,
+    /// `SHA256:…`
+    pub fingerprint: Option<String>,
+    /// Sorunun tamamı (pencerede de gösterilir).
+    pub text: String,
+}
+
+/// Onaylanınca `ssh`ye verilecek cevaplar.
+pub const HOST_KEY_ACCEPT: &str = "yes";
+pub const HOST_KEY_REJECT: &str = "no";
+
+impl HostKeyQuestion {
+    /// OpenSSH 10 biçimi:
+    /// ```text
+    /// The authenticity of host 'web (10.0.0.5)' can't be established.
+    /// ED25519 key fingerprint is: SHA256:…
+    /// This key is not known by any other names.
+    /// Are you sure you want to continue connecting (yes/no/[fingerprint])?
+    /// ```
+    /// Son satır bu soru değilse `None` (ör. "Please type 'yes'…" ya da başka
+    /// sorular terminale gider).
+    pub fn parse(prompt: &str) -> Option<Self> {
+        let text = prompt.trim();
+        let last = text.lines().last()?.trim();
+        if !last.starts_with("Are you sure you want to continue connecting (yes/no") {
+            return None;
+        }
+        let host = text
+            .split_once("authenticity of host '")
+            .and_then(|(_, rest)| rest.split_once('\''))
+            .map(|(host, _)| host.to_string());
+        let (key_type, fingerprint) = text
+            .lines()
+            .find_map(|line| {
+                let (kind, rest) = line.split_once(" key fingerprint is")?;
+                // Eski sürümler "fingerprint is SHA256:….": sondaki nokta atılır.
+                let fp = rest.trim_start_matches(':').trim().trim_end_matches('.');
+                Some((
+                    Some(kind.trim().to_string()),
+                    (!fp.is_empty()).then(|| fp.to_string()),
+                ))
+            })
+            .unwrap_or((None, None));
+        Some(Self {
+            host,
+            key_type,
+            fingerprint,
+            text: text.to_string(),
+        })
+    }
+}
+
 /// Terminalde sorulurken yazılan gizlensin mi? Parola/anahtar parolası
 /// gizlenir; host anahtarı onayı gibi sorular görünür yazılır.
 pub fn hides_input(prompt: &str) -> bool {
@@ -135,6 +195,32 @@ pub fn hides_input(prompt: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn host_key_question_is_parsed() {
+        let prompt = "The authenticity of host '[127.0.0.1]:22999 ([127.0.0.1]:22999)' can't be established.\n\
+                      ED25519 key fingerprint is: SHA256:4wt6eD5hV7LqF7vH7rgL3xTqCRTCS1SoqlVRZuB/9aY\n\
+                      This key is not known by any other names.\n\
+                      Are you sure you want to continue connecting (yes/no/[fingerprint])? ";
+        let q = HostKeyQuestion::parse(prompt).unwrap();
+        assert_eq!(
+            q.host.as_deref(),
+            Some("[127.0.0.1]:22999 ([127.0.0.1]:22999)")
+        );
+        assert_eq!(q.key_type.as_deref(), Some("ED25519"));
+        assert_eq!(
+            q.fingerprint.as_deref(),
+            Some("SHA256:4wt6eD5hV7LqF7vH7rgL3xTqCRTCS1SoqlVRZuB/9aY")
+        );
+        // Eski biçim ("is SHA256").
+        let old = "ECDSA key fingerprint is SHA256:abc.\nAre you sure you want to continue connecting (yes/no)? ";
+        assert_eq!(
+            HostKeyQuestion::parse(old).unwrap().fingerprint.as_deref(),
+            Some("SHA256:abc")
+        );
+        assert!(HostKeyQuestion::parse("root@web's password: ").is_none());
+        assert!(HostKeyQuestion::parse("Please type 'yes', 'no' or the fingerprint: ").is_none());
+    }
 
     fn plan() -> AskpassPlan {
         AskpassPlan::default()

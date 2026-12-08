@@ -19,3 +19,8 @@ pub use library_service::LibraryService;
 pub use session_request::SessionRequest;
 pub use settings_service::SettingsService;
 pub use vault_service::VaultService;
+
+/// GLib'in varsayılan ana bağlamını kullanan testler aynı anda koşamaz
+/// (`timeout_add_local` bağlamı sahiplenir); bu kilitle sırayla koşarlar.
+#[cfg(test)]
+pub(crate) static MAIN_CONTEXT_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());

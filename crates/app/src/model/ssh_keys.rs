@@ -220,7 +220,9 @@ mod tests {
         {
             return;
         }
-        // Testler paralel koşar: her biri kendi ana bağlamında.
+        let _guard = crate::model::MAIN_CONTEXT_LOCK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let ctx = glib::MainContext::new();
         ctx.with_thread_default(|| {
             ctx.block_on(async {
@@ -268,7 +270,9 @@ mod tests {
         let public = std::fs::read_to_string(path.with_extension("pub")).unwrap();
         std::fs::remove_dir_all(&dir).unwrap();
 
-        // Testler paralel koşar: her biri kendi ana bağlamında.
+        let _guard = crate::model::MAIN_CONTEXT_LOCK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let ctx = glib::MainContext::new();
         ctx.with_thread_default(|| {
             ctx.block_on(async {

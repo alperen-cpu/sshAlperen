@@ -213,6 +213,14 @@ impl SessionSpec {
         }
     }
 
+    /// Oturumun anahtar dosyası (`-i`).
+    pub fn identity(&self) -> Option<&IdentityFile> {
+        match self {
+            SessionSpec::Ssh { identity, .. } => identity.as_ref(),
+            SessionSpec::LocalShell => None,
+        }
+    }
+
     /// Aynı oturum, başka bir anahtar dosyasıyla (kasadan çıkarılan geçici
     /// anahtar). Yerel kabukta değişmez.
     pub fn with_identity(mut self, file: IdentityFile) -> Self {

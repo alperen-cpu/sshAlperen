@@ -66,6 +66,8 @@ mod imp {
         pub shelves_box: TemplateChild<gtk::Box>,
         #[template_child]
         pub empty_page: TemplateChild<adw::StatusPage>,
+        #[template_child]
+        pub editor_split: TemplateChild<adw::OverlaySplitView>,
 
         pub hosts: OnceCell<HostsService>,
         pub library: OnceCell<LibraryService>,
@@ -753,7 +755,26 @@ impl HomePage {
             }
             Some(HostKey::Saved(_)) => return self.toast("Host bulunamadı"),
         };
-        HostEditor::new(self.library(), self.vault(), target).present(Some(self));
+        self.open_editor(target);
+    }
+
+    /// Düzenleme panelini sağdan açar; açık bir panel varsa yerini alır.
+    fn open_editor(&self, target: EditTarget) {
+        let editor = HostEditor::new(self.library(), self.vault(), target);
+        editor.connect_closed(glib::clone!(
+            #[weak(rename_to = page)]
+            self,
+            move |_| page.imp().editor_split.set_show_sidebar(false)
+        ));
+        editor.connect_open_saved(glib::clone!(
+            #[weak(rename_to = page)]
+            self,
+            move |_, id| page.open_editor(EditTarget::Saved(id))
+        ));
+        let split = &self.imp().editor_split;
+        split.set_sidebar(Some(&editor));
+        split.set_show_sidebar(true);
+        editor.focus_first();
     }
 
     fn ask_delete_host(&self, key: HostKey) {

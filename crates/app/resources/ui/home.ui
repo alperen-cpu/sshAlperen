@@ -35,6 +35,18 @@
         </property>
 
         <property name="content">
+          <!-- Host düzenleme paneli: Termius gibi sağdan kayarak açılır,
+               içeriğin üstünde durur; dışına tıklamak ya da Esc kapatır.
+               Panel (HostEditor) koddan konur. -->
+          <object class="AdwOverlaySplitView" id="editor_split">
+            <property name="sidebar-position">end</property>
+            <property name="collapsed">true</property>
+            <property name="show-sidebar">false</property>
+            <property name="enable-show-gesture">false</property>
+            <property name="min-sidebar-width">380</property>
+            <property name="max-sidebar-width">460</property>
+            <property name="sidebar-width-fraction">0.42</property>
+            <property name="content">
           <object class="GtkBox">
             <property name="orientation">vertical</property>
             <child>
@@ -186,6 +198,8 @@
                 </child>
               </object>
             </child>
+          </object>
+            </property>
           </object>
         </property>
       </object>

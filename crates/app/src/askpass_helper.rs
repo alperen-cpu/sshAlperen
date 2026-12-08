@@ -12,7 +12,9 @@ use std::os::unix::net::UnixStream;
 use std::process::ExitCode;
 use std::time::Duration;
 
-use domain::askpass::{ENV_SOCKET, ENV_TOKEN, MAX_PROMPT, REPLY_SECRET, hides_input};
+use domain::askpass::{
+    ENV_SOCKET, ENV_TOKEN, HostKeyQuestion, MAX_PROMPT, REPLY_SECRET, hides_input,
+};
 use zeroize::Zeroizing;
 
 /// Bu süreç askpass olarak mı çalıştırıldı?
@@ -46,9 +48,15 @@ fn ask_app(prompt: &str) -> Option<Zeroizing<String>> {
     let socket = std::env::var_os(ENV_SOCKET)?;
     let token = std::env::var(ENV_TOKEN).ok()?;
     let mut stream = UnixStream::connect(socket).ok()?;
-    let timeout = Some(Duration::from_secs(10));
-    stream.set_read_timeout(timeout).ok()?;
-    stream.set_write_timeout(timeout).ok()?;
+    let timeout = Duration::from_secs(10);
+    // Host anahtarı sorusunda uygulama kullanıcının cevabını bekler.
+    let read_timeout = if HostKeyQuestion::parse(prompt).is_some() {
+        Duration::from_secs(30 * 60)
+    } else {
+        timeout
+    };
+    stream.set_read_timeout(Some(read_timeout)).ok()?;
+    stream.set_write_timeout(Some(timeout)).ok()?;
     stream.write_all(token.as_bytes()).ok()?;
     stream.write_all(b"\n").ok()?;
     stream.write_all(prompt.as_bytes()).ok()?;

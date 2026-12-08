@@ -71,18 +71,6 @@
                           </object>
                         </child>
                         <child>
-                          <object class="GtkButton">
-                            <property name="icon-name">changes-prevent-symbolic</property>
-                            <property name="tooltip-text">Kasayı kilitle</property>
-                            <property name="action-name">keychain.lock</property>
-                            <property name="valign">center</property>
-                            <style>
-                              <class name="flat"/>
-                              <class name="circular"/>
-                            </style>
-                          </object>
-                        </child>
-                        <child>
                           <object class="GtkMenuButton">
                             <property name="icon-name">view-more-symbolic</property>
                             <property name="tooltip-text">Kasa işlemleri</property>

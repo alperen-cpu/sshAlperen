@@ -7,17 +7,24 @@
 //! cevap `domain::askpass::AskpassPlan` kurallarıyla verilir: ya kasadaki
 //! değer ya da "terminalde sor".
 //!
+//! `ssh`nin bilinmeyen host anahtarı sorusu (`HostKeyQuestion`) terminal
+//! yerine uygulamanın onay penceresine gider (`set_host_key_handler`); cevap
+//! yalnızca kullanıcının seçimidir, kasadan verilmez.
+//!
 //! Güvenlik: soket yalnızca kullanıcıya açık dizindedir, bağlanan sürecin
 //! kullanıcı kimliği ayrıca denetlenir; belirteç tahmin edilemez; okunan
 //! veri sınırlıdır; hiçbir soru ya da cevap günlüğe yazılmaz.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::future::Future;
 use std::path::PathBuf;
+use std::pin::Pin;
 use std::rc::Rc;
 
 use domain::askpass::{
-    AskpassPlan, ENV_SOCKET, ENV_TOKEN, MAX_PROMPT, MAX_TOKEN, REPLY_SECRET, REPLY_TTY,
+    AskpassPlan, ENV_SOCKET, ENV_TOKEN, HOST_KEY_ACCEPT, HOST_KEY_REJECT, HostKeyQuestion,
+    MAX_PROMPT, MAX_TOKEN, REPLY_SECRET, REPLY_TTY,
 };
 use domain::{CommandLine, ResolvedTarget};
 use gtk::gio::prelude::*;
@@ -26,12 +33,24 @@ use zeroize::Zeroizing;
 
 type Plans = Rc<RefCell<HashMap<String, AskpassPlan>>>;
 
-#[derive(Debug)]
+/// Host anahtarı sorusunu kullanıcıya soran işlev; `true`: kabul.
+pub type HostKeyHandler = Rc<dyn Fn(HostKeyQuestion) -> Pin<Box<dyn Future<Output = bool>>>>;
+type Handler = Rc<RefCell<Option<HostKeyHandler>>>;
+
 pub struct AskpassServer {
     path: PathBuf,
     program: PathBuf,
     plans: Plans,
+    host_key: Handler,
     _service: gio::SocketService,
+}
+
+impl std::fmt::Debug for AskpassServer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AskpassServer")
+            .field("path", &self.path)
+            .finish_non_exhaustive()
+    }
 }
 
 impl AskpassServer {
@@ -54,14 +73,17 @@ impl AskpassServer {
             .map_err(|e| tracing::warn!("askpass soketi açılamadı: {e}"))
             .ok()?;
         let plans: Plans = Rc::default();
+        let host_key: Handler = Rc::default();
         service.connect_incoming(glib::clone!(
             #[strong]
             plans,
+            #[strong]
+            host_key,
             move |_, connection, _| {
                 let connection = connection.clone();
-                let plans = plans.clone();
+                let (plans, host_key) = (plans.clone(), host_key.clone());
                 glib::spawn_future_local(async move {
-                    if let Err(e) = serve(&connection, &plans).await {
+                    if let Err(e) = serve(&connection, &plans, &host_key).await {
                         tracing::debug!("askpass isteği yanıtlanamadı: {e}");
                     }
                     let _ = connection.close_future(glib::Priority::DEFAULT).await;
@@ -74,8 +96,14 @@ impl AskpassServer {
             path,
             program,
             plans,
+            host_key,
             _service: service,
         })
+    }
+
+    /// Host anahtarı sorularını soracak işlev (pencere kurar).
+    pub fn set_host_key_handler(&self, handler: HostKeyHandler) {
+        self.host_key.replace(Some(handler));
     }
 
     /// Oturumu kaydeder; oturumun ortam değişkenlerini (`KEY=değer`) ve
@@ -109,7 +137,11 @@ impl AskpassServer {
     }
 }
 
-async fn serve(connection: &gio::SocketConnection, plans: &Plans) -> Result<(), String> {
+async fn serve(
+    connection: &gio::SocketConnection,
+    plans: &Plans,
+    host_key: &Handler,
+) -> Result<(), String> {
     let uid = connection
         .socket()
         .credentials()
@@ -121,19 +153,42 @@ async fn serve(connection: &gio::SocketConnection, plans: &Plans) -> Result<(), 
     let request = read_all(connection, MAX_TOKEN + 1 + MAX_PROMPT).await?;
     let text = std::str::from_utf8(&request).map_err(|_| "UTF-8 değil")?;
     let (token, prompt) = text.split_once('\n').ok_or("biçim")?;
-    let answer = plans
-        .borrow_mut()
-        .get_mut(token)
-        .ok_or("bilinmeyen belirteç")?
-        .answer(prompt);
-    let reply = Zeroizing::new(match answer {
-        Some(secret) => {
+    if !plans.borrow().contains_key(token) {
+        return Err("bilinmeyen belirteç".into());
+    }
+    let handler = host_key.borrow().clone();
+    let reply = match (HostKeyQuestion::parse(prompt), handler) {
+        (Some(question), Some(handler)) => {
+            let accepted = handler(question).await;
+            // Pencere açıkken sekme kapandıysa cevap verilmez.
+            if !plans.borrow().contains_key(token) {
+                return Err("oturum kapandı".into());
+            }
+            let answer = if accepted {
+                HOST_KEY_ACCEPT
+            } else {
+                HOST_KEY_REJECT
+            };
             let mut v = vec![REPLY_SECRET];
-            v.extend_from_slice(secret.expose().as_bytes());
-            v
+            v.extend_from_slice(answer.as_bytes());
+            Zeroizing::new(v)
         }
-        None => vec![REPLY_TTY],
-    });
+        _ => {
+            let answer = plans
+                .borrow_mut()
+                .get_mut(token)
+                .ok_or("bilinmeyen belirteç")?
+                .answer(prompt);
+            Zeroizing::new(match answer {
+                Some(secret) => {
+                    let mut v = vec![REPLY_SECRET];
+                    v.extend_from_slice(secret.expose().as_bytes());
+                    v
+                }
+                None => vec![REPLY_TTY],
+            })
+        }
+    };
     connection
         .output_stream()
         .write_all_future(reply.to_vec(), glib::Priority::DEFAULT)
@@ -198,6 +253,9 @@ mod tests {
         if std::env::var_os("XDG_RUNTIME_DIR").is_none() {
             return;
         }
+        let _guard = crate::model::MAIN_CONTEXT_LOCK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let ctx = glib::MainContext::default();
         let server = AskpassServer::start().unwrap();
         let plan = AskpassPlan::default().with_password("root", "web", Secret::new("pw"));

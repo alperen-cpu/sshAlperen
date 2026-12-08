@@ -41,7 +41,15 @@ bağımsız bir ana parolayla korunsun.
   `0600` geçici dosyadır. Anahtar parolası komut satırına yazılmaz (`ps` ile
   görünür), askpass köprüsüyle verilir (ADR 0008).
 - `hosts.toml`a yalnızca gizli olmayan bir işaret yazılır (`vault = true`):
-  bağlanırken kasa kilitliyse kilidi açmayı önermek için.
+  kartta kasada bilgi olduğunu göstermek için.
+- **Ek (kilit açma):** kasa yalnızca uygulama açılışında sorulur. Vazgeçilirse
+  bağlanırken yeniden sorulmaz; oturum kasasız açılır (ssh gerekirse terminalde
+  sorar). Kilidi açmak için yalnızca kullanıcının kendi tıklaması kalır
+  (Anahtarlık, düzenleme paneli). Arayüzde "kilitle" düğmesi yoktur; kasa
+  uygulama kapanınca kilitlenir. Otomatik kilitleme ileride ayarla gelebilir.
+- **Ek (anahtar dosyasının parolası):** hostun diskteki anahtar dosyasının
+  (`IdentityFile`) parolası hostun kasa kaydında (`key_passphrase`) durur;
+  anahtarlıktaki anahtarın parolası anahtarın kendisindedir.
 
 ## Neden ssh-key crate'i değil
 İlk denemede `ssh-key` 0.6 kullanıldı; bağımlılıklarında bilinen açıklar

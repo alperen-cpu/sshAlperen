@@ -3,10 +3,13 @@
 //! Oturumun ne olduğu (`SessionSpec`), nasıl başlatılacağı (`CommandLine`) ve
 //! hangi durumda olduğu (`SessionState`) `domain`de tanımlıdır; bu bileşen
 //! yalnızca VTE olaylarını durum makinesine iletir ve sonucu gösterir.
-//! Bağlantı bitince üstte bir şerit (`AdwBanner`) "Yeniden bağlan" sunar.
+//! Bağlantı bitince üstte bir şerit "Çıktıyı kopyala" ve "Yeniden bağlan"
+//! sunar. Terminalde seçilen metin otomatik olarak panoya kopyalanır.
 
-use std::cell::{OnceCell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
+use std::rc::Rc;
 use std::sync::OnceLock;
+use std::time::Duration;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
@@ -24,7 +27,9 @@ mod imp {
     #[derive(Default)]
     pub struct TerminalPage {
         pub terminal: vte4::Terminal,
-        pub banner: adw::Banner,
+        /// Bağlantı bitince görünen şerit.
+        pub bar: gtk::Revealer,
+        pub bar_label: gtk::Label,
         pub spec: OnceCell<SessionSpec>,
         pub command: OnceCell<CommandLine>,
         /// Sürece eklenen ortam değişkenleri (`KEY=değer`; askpass).
@@ -74,19 +79,35 @@ mod imp {
             term.set_property("pointer-autohide", true);
             palette::follow_style(term);
 
-            self.banner.set_button_label(Some("Yeniden bağlan"));
-            self.banner.connect_button_clicked(glib::clone!(
-                #[weak]
-                obj,
-                move |_| {
-                    obj.restart();
-                    obj.grab_focus();
-                }
-            ));
             let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
-            content.append(&self.banner);
+            content.append(&obj.build_bar());
             content.append(term);
             obj.set_child(Some(&content));
+
+            // Seçilen metin panoya kopyalanır (sürükleme bitince, bir kez).
+            let pending = Rc::new(Cell::new(None::<glib::SourceId>));
+            term.connect_selection_changed(move |term| {
+                if let Some(old) = pending.take() {
+                    old.remove();
+                }
+                if !term.has_selection() {
+                    return;
+                }
+                let inner = pending.clone();
+                pending.set(Some(glib::timeout_add_local_once(
+                    Duration::from_millis(250),
+                    glib::clone!(
+                        #[weak]
+                        term,
+                        move || {
+                            inner.take();
+                            if term.has_selection() {
+                                term.copy_clipboard_format(vte4::Format::Text);
+                            }
+                        }
+                    ),
+                )));
+            });
 
             term.connect_child_exited(glib::clone!(
                 #[weak]
@@ -137,6 +158,58 @@ glib::wrapper! {
 }
 
 impl TerminalPage {
+    /// Bağlantı bitince görünen şerit: durum, çıktıyı kopyala, yeniden bağlan.
+    fn build_bar(&self) -> gtk::Revealer {
+        let imp = self.imp();
+        let label = &imp.bar_label;
+        label.set_hexpand(true);
+        label.set_xalign(0.0);
+        label.set_wrap(true);
+        let copy = gtk::Button::builder()
+            .label("Çıktıyı kopyala")
+            .tooltip_text("Terminalde görünen metni panoya kopyalar")
+            .valign(gtk::Align::Center)
+            .build();
+        copy.connect_clicked(glib::clone!(
+            #[weak(rename_to = page)]
+            self,
+            move |_| page.copy_screen()
+        ));
+        let reconnect = gtk::Button::builder()
+            .label("Yeniden bağlan")
+            .valign(gtk::Align::Center)
+            .css_classes(["suggested-action"])
+            .build();
+        reconnect.connect_clicked(glib::clone!(
+            #[weak(rename_to = page)]
+            self,
+            move |_| {
+                page.restart();
+                page.grab_focus();
+            }
+        ));
+        let row = gtk::Box::builder()
+            .spacing(8)
+            .css_classes(["session-bar"])
+            .build();
+        row.append(label);
+        row.append(&copy);
+        row.append(&reconnect);
+        imp.bar.set_child(Some(&row));
+        imp.bar.clone()
+    }
+
+    /// Terminalde görünen metni (ör. bağlantı hatası) panoya kopyalar.
+    fn copy_screen(&self) {
+        let term = &self.imp().terminal;
+        let text = term.text_format(vte4::Format::Text).unwrap_or_default();
+        let text = text.trim_end();
+        if !text.is_empty() {
+            term.clipboard().set_text(text);
+            self.imp().bar_label.set_label("Çıktı panoya kopyalandı.");
+        }
+    }
+
     pub fn new(spec: SessionSpec, command: CommandLine, settings: &TerminalSettings) -> Self {
         let page: Self = glib::Object::new();
         let imp = page.imp();
@@ -264,20 +337,19 @@ impl TerminalPage {
                 return;
             }
         };
-        let banner = &self.imp().banner;
+        let (bar, label) = (&self.imp().bar, &self.imp().bar_label);
         match &state {
             SessionState::Exited(status) if !status.success() => {
-                banner.set_title(&format!(
+                label.set_label(&format!(
                     "Bağlantı sona erdi ({status}). Enter ile de yeniden bağlanabilirsin."
                 ));
-                banner.set_revealed(true);
+                bar.set_reveal_child(true);
             }
             SessionState::Failed(msg) => {
-                // Banner başlığı Pango işaretlemesi yorumlar; hata metni kaçırılır.
-                banner.set_title(&format!("Başlatılamadı: {}", glib::markup_escape_text(msg)));
-                banner.set_revealed(true);
+                label.set_label(&format!("Başlatılamadı: {msg}"));
+                bar.set_reveal_child(true);
             }
-            _ => banner.set_revealed(false),
+            _ => bar.set_reveal_child(false),
         }
         self.imp().state.replace(state);
         self.emit_by_name::<()>("state-changed", &[]);

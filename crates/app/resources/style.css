@@ -313,3 +313,16 @@ button:drop(active) {
     --ls-shadow: rgba(0, 0, 0, 0.35);
   }
 }
+
+/* Oturum bitince terminalin üstündeki şerit (terminal_page.rs). */
+.session-bar {
+  padding: 6px 12px;
+  background-color: alpha(@accent_bg_color, 0.18);
+  border-bottom: 1px solid alpha(@borders, 0.6);
+}
+
+/* Sağdan açılan host düzenleme paneli (host_editor.rs). */
+.host-editor-panel {
+  background-color: @window_bg_color;
+  border-left: 1px solid @borders;
+}

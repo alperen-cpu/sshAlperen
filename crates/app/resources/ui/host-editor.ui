@@ -1,21 +1,26 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Host ekleme/düzenleme penceresi. Config hostlarında bağlantı alanları
-     salt okunurdur. Davranış: src/ui/host_editor.rs -->
+<!-- Host ekleme/düzenleme paneli (ana sayfada sağdan açılır). Config
+     hostlarında bağlantı alanları salt okunurdur. Davranış: src/ui/host_editor.rs -->
 <interface>
   <requires lib="gtk" version="4.0"/>
   <requires lib="Adw" version="1.0"/>
-  <template class="SshAlperenHostEditor" parent="AdwDialog">
-    <property name="content-width">520</property>
-    <property name="content-height">640</property>
+  <template class="SshAlperenHostEditor" parent="AdwBin">
+    <style>
+      <class name="host-editor-panel"/>
+    </style>
     <property name="child">
       <object class="AdwToolbarView">
         <child type="top">
           <object class="AdwHeaderBar">
             <property name="show-start-title-buttons">false</property>
             <property name="show-end-title-buttons">false</property>
+            <property name="title-widget">
+              <object class="AdwWindowTitle" id="title_widget"/>
+            </property>
             <child type="start">
               <object class="GtkButton" id="cancel_button">
-                <property name="label">Vazgeç</property>
+                <property name="icon-name">window-close-symbolic</property>
+                <property name="tooltip-text">Kapat (Esc)</property>
               </object>
             </child>
             <child type="end">
@@ -104,6 +109,14 @@
                         </style>
                       </object>
                     </child>
+                  </object>
+                </child>
+                <child>
+                  <!-- Seçili anahtarın parolası. Anahtarlıktaki anahtarda
+                       anahtarın kendisine, anahtar dosyasında bu hosta kaydedilir. -->
+                  <object class="AdwPasswordEntryRow" id="key_passphrase_row">
+                    <property name="title">Anahtar parolası (varsa)</property>
+                    <property name="visible">false</property>
                   </object>
                 </child>
                 <child>

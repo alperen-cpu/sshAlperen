@@ -92,7 +92,6 @@ fn key_param(v: Option<&glib::Variant>) -> Option<KeyId> {
 
 fn install_actions(klass: &mut <imp::KeychainPage as ObjectSubclass>::Class) {
     klass.install_action("keychain.unlock", None, |page, _, _| page.unlock());
-    klass.install_action("keychain.lock", None, |page, _, _| page.vault().lock());
     klass.install_action("keychain.change-password", None, |page, _, _| {
         let target = page.clone();
         vault_ui::change_password(page, page.vault(), move |result| match result {

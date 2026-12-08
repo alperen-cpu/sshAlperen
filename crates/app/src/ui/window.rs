@@ -93,10 +93,43 @@ impl Window {
         win.confirm_close_with_live_sessions();
         win.reload_hosts();
         win.watch_ssh_config();
+        win.setup_host_key_prompt();
         for warning in &win.ctx().startup_warnings {
             win.toast(warning);
         }
+        // Kasa yalnızca açılışta sorulur; vazgeçilirse oturumlar kasasız açılır.
+        glib::idle_add_local_once(glib::clone!(
+            #[weak]
+            win,
+            move || win.unlock_vault_at_startup()
+        ));
         win
+    }
+
+    fn unlock_vault_at_startup(&self) {
+        let vault = &self.ctx().vault;
+        if vault.exists() && !vault.is_unlocked() {
+            vault_ui::unlock(self, vault, None, None, |_| {});
+        }
+    }
+
+    /// `ssh`nin bilinmeyen host anahtarı sorusu terminal yerine bu pencerede
+    /// sorulur (ADR 0008). Parmak izi kopyalanabilir; cevap yalnızca
+    /// kullanıcının seçimidir.
+    fn setup_host_key_prompt(&self) {
+        let Some(server) = &self.ctx().askpass else {
+            return;
+        };
+        let win = self.downgrade();
+        server.set_host_key_handler(Rc::new(move |question| {
+            let win = win.clone();
+            Box::pin(async move {
+                match win.upgrade() {
+                    Some(win) => host_key_dialog(&win, &question).await,
+                    None => false,
+                }
+            })
+        }));
     }
 
     fn ctx(&self) -> &AppContext {
@@ -313,66 +346,47 @@ impl Window {
 
     // --- Oturumlar ---
 
-    /// Oturum açar. Host için kasada parola/anahtar varsa ve kasa kilitliyse
-    /// önce kilidi açmayı önerir.
+    /// Oturum açar. Kasa kilitliyse (açılışta açılmadıysa) yeniden sorulmaz;
+    /// kasadaki bilgiler kullanılmaz, ssh gerekirse terminalde sorar.
     fn open_session(&self, spec: SessionSpec) {
-        let ctx = self.ctx();
-        let has_secrets = spec.host().is_some_and(|k| ctx.library.get().meta(k).vault);
-        if has_secrets && ctx.vault.exists() && !ctx.vault.is_unlocked() {
-            let reason = format!(
-                "“{}” için parola ya da anahtar kasada kayıtlı.",
-                spec.title()
-            );
-            vault_ui::unlock(
-                self,
-                &ctx.vault,
-                Some(&reason),
-                Some("Kasasız bağlan"),
-                glib::clone!(
-                    #[weak(rename_to = win)]
-                    self,
-                    move |outcome| {
-                        if outcome != vault_ui::Outcome::Cancelled {
-                            win.prepare_session(spec.clone());
-                        }
-                    }
-                ),
-            );
-            return;
+        if matches!(spec, SessionSpec::LocalShell) {
+            return self.start_session(spec, SessionSecrets::default());
         }
-        self.prepare_session(spec);
-    }
-
-    /// Kasadaki kimlik bilgilerini oturuma hazırlar (ADR 0008), sonra başlatır.
-    fn prepare_session(&self, spec: SessionSpec) {
         let ctx = self.ctx();
         let found = spec.host().and_then(|key| {
             let data = ctx.vault.data()?;
             let credential = data.credential(key)?.clone();
             Some((data, credential))
         });
-        let Some((data, credential)) = found else {
-            return self.start_session(spec, SessionSecrets::default());
-        };
         glib::spawn_future_local(glib::clone!(
             #[weak(rename_to = win)]
             self,
             async move {
-                let (spec, secrets) = win.session_secrets(spec, &data, &credential).await;
+                let (spec, secrets) = win.session_secrets(spec, found).await;
                 win.start_session(spec, secrets);
             }
         ));
     }
 
+    /// Oturumu askpass köprüsüne kaydeder (host anahtarı sorusu için her ssh
+    /// oturumu) ve kasadaki kimlik bilgilerini hazırlar (ADR 0008).
     async fn session_secrets(
         &self,
         mut spec: SessionSpec,
-        data: &VaultData,
-        credential: &Credential,
+        found: Option<(VaultData, Credential)>,
     ) -> (SessionSpec, SessionSecrets) {
         let ctx = self.ctx();
         let mut secrets = SessionSecrets::default();
         let mut plan = AskpassPlan::default();
+        let Some((data, credential)) = found else {
+            if let Some(server) = &ctx.askpass {
+                let (env, token) = server.register(plan);
+                secrets.env = env;
+                secrets.token = Some(token);
+            }
+            return (spec, secrets);
+        };
+        let (data, credential) = (&data, &credential);
 
         // Anahtar: çalışma dizinine (bellekte, 0700) geçici dosya olarak
         // yazılır; sekme kapanınca silinir.
@@ -401,6 +415,15 @@ impl Window {
             }
         }
 
+        // Hostun kendi anahtar dosyasının parolası (yol ssh'nin gösterdiği
+        // biçimde: ~ açılmış).
+        if let Some(pass) = &credential.key_passphrase
+            && secrets.key_file.is_none()
+            && let Some(identity) = spec.identity()
+        {
+            plan = plan.with_passphrase(&expand_home(identity.as_str()), pass.clone());
+        }
+
         if let Some(password) = &credential.password {
             let target = match spec.resolve_command(&ctx.programs) {
                 Some(cmd) => askpass::resolve_target(&cmd).await,
@@ -412,9 +435,7 @@ impl Window {
             }
         }
 
-        if !plan.is_empty()
-            && let Some(server) = &ctx.askpass
-        {
+        if let Some(server) = &ctx.askpass {
             let (env, token) = server.register(plan);
             secrets.env = env;
             secrets.token = Some(token);
@@ -688,4 +709,88 @@ impl Window {
         ];
         self.add_action_entries(entries);
     }
+}
+
+/// `~/` ile başlayan yolu ev diziniyle açar (ssh soruda açılmış yolu yazar).
+fn expand_home(path: &str) -> String {
+    match path.strip_prefix("~/") {
+        Some(rest) => format!("{}/{rest}", glib::home_dir().display()),
+        None => path.to_string(),
+    }
+}
+
+/// Bilinmeyen host anahtarı için onay penceresi; `true`: güven ve bağlan.
+async fn host_key_dialog(win: &Window, question: &domain::askpass::HostKeyQuestion) -> bool {
+    const ACCEPT: &str = "accept";
+    const REJECT: &str = "reject";
+    let host = question.host.as_deref().unwrap_or("Sunucu");
+    let body = format!(
+        "“{host}” sunucusuna ilk kez bağlanıyorsun. Aşağıdaki parmak izini sunucu \
+         yöneticisinden doğrula; kabul edersen ~/.ssh/known_hosts dosyasına eklenir ve \
+         bir daha sorulmaz. Parmak izi sonradan değişirse ssh bağlanmayı reddeder."
+    );
+    let content = gtk::Box::new(gtk::Orientation::Vertical, 8);
+    let list = gtk::ListBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .css_classes(["boxed-list"])
+        .build();
+    let row = adw::ActionRow::builder()
+        .title(
+            question
+                .fingerprint
+                .as_deref()
+                .unwrap_or("Parmak izi okunamadı"),
+        )
+        .subtitle(format!(
+            "{} parmak izi",
+            question.key_type.as_deref().unwrap_or("Anahtar")
+        ))
+        .title_selectable(true)
+        .css_classes(["property", "monospace"])
+        .build();
+    // "property": başlık küçük, alt başlık (değer) büyük; burada değer başlıkta.
+    row.remove_css_class("property");
+    let copy = gtk::Button::builder()
+        .icon_name("edit-copy-symbolic")
+        .tooltip_text("Parmak izini kopyala")
+        .valign(gtk::Align::Center)
+        .css_classes(["flat"])
+        .build();
+    let text = question
+        .fingerprint
+        .clone()
+        .unwrap_or_else(|| question.text.clone());
+    copy.connect_clicked(glib::clone!(
+        #[weak]
+        win,
+        move |_| {
+            win.clipboard().set_text(&text);
+            win.toast("Parmak izi panoya kopyalandı");
+        }
+    ));
+    row.add_suffix(&copy);
+    list.append(&row);
+    content.append(&list);
+    let details = gtk::Expander::builder().label("ssh'nin sorusu").build();
+    details.set_child(Some(
+        &gtk::Label::builder()
+            .label(&question.text)
+            .wrap(true)
+            .selectable(true)
+            .xalign(0.0)
+            .css_classes(["monospace", "dim-label"])
+            .build(),
+    ));
+    content.append(&details);
+
+    let dialog = adw::AlertDialog::builder()
+        .heading("Sunucunun kimliğini doğrula")
+        .body(body)
+        .extra_child(&content)
+        .default_response(REJECT)
+        .close_response(REJECT)
+        .build();
+    dialog.add_responses(&[(REJECT, "Vazgeç"), (ACCEPT, "Güven ve bağlan")]);
+    dialog.set_response_appearance(ACCEPT, adw::ResponseAppearance::Suggested);
+    dialog.choose_future(Some(win)).await == ACCEPT
 }

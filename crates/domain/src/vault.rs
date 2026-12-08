@@ -131,6 +131,10 @@ pub struct Credential {
     pub password: Option<Secret>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub key: Option<KeyId>,
+    /// Diskteki anahtar dosyasının (hostun `IdentityFile`ı) parolası.
+    /// Anahtarlıktaki anahtarın parolası anahtarın kendisinde durur.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key_passphrase: Option<Secret>,
 }
 
 impl Credential {
@@ -139,7 +143,9 @@ impl Credential {
     }
 
     fn is_empty(&self) -> bool {
-        self.password.as_ref().is_none_or(Secret::is_empty) && self.key.is_none()
+        self.password.as_ref().is_none_or(Secret::is_empty)
+            && self.key.is_none()
+            && self.key_passphrase.as_ref().is_none_or(Secret::is_empty)
     }
 }
 
@@ -217,16 +223,25 @@ impl VaultData {
         self.credentials.iter().find(|c| c.host == token)
     }
 
-    /// Hostun kimlik bilgilerini yazar; ikisi de boşsa kaydı siler. Kasada
-    /// olmayan bir anahtar seçilemez.
-    pub fn set_credential(&mut self, host: &HostKey, password: Option<Secret>, key: Option<KeyId>) {
+    /// Hostun kimlik bilgilerini yazar; hepsi boşsa kaydı siler. Kasada
+    /// olmayan bir anahtar seçilemez. `key_passphrase`: hostun anahtar
+    /// dosyasının parolası (anahtarlıktan anahtar seçiliyse anlamsız, atılır).
+    pub fn set_credential(
+        &mut self,
+        host: &HostKey,
+        password: Option<Secret>,
+        key: Option<KeyId>,
+        key_passphrase: Option<Secret>,
+    ) {
         let token = host.token();
         let key = key.filter(|id| self.key(id).is_some());
+        let key_passphrase = key_passphrase.filter(|p| key.is_none() && !p.is_empty());
         self.credentials.retain(|c| c.host != token);
         let credential = Credential {
             host: token,
             password: password.filter(|p| !p.is_empty()),
             key,
+            key_passphrase,
         };
         if !credential.is_empty() {
             self.credentials.push(credential);
@@ -308,6 +323,7 @@ mod tests {
             host: "s:1".into(),
             password: Some(s),
             key: None,
+            key_passphrase: None,
         };
         assert!(!format!("{c:?}").contains("hunter2"));
     }
@@ -329,11 +345,11 @@ mod tests {
             ["bb", "aa"]
         );
         let host = HostKey::Saved(1);
-        v.set_credential(&host, Some(Secret::new("p")), KeyId::new("aa").ok());
+        v.set_credential(&host, Some(Secret::new("p")), KeyId::new("aa").ok(), None);
         assert_eq!(v.key_usage(&KeyId::new("aa").unwrap()), 1);
         // Olmayan anahtar seçilemez.
         let other = HostKey::Saved(2);
-        v.set_credential(&other, None, KeyId::new("cc").ok());
+        v.set_credential(&other, None, KeyId::new("cc").ok(), None);
         assert!(v.credential(&other).is_none());
         // Anahtar silinince parola kalır.
         v.remove_key(&KeyId::new("aa").unwrap());
@@ -341,7 +357,16 @@ mod tests {
         assert!(c.key.is_none());
         assert_eq!(c.password.as_ref().unwrap().expose(), "p");
         // Boş parola kaydı siler.
-        v.set_credential(&host, Some(Secret::new("")), None);
+        v.set_credential(&host, Some(Secret::new("")), None, None);
+        assert!(v.credential(&host).is_none());
+        // Dosya anahtarının parolası tek başına da saklanır; anahtarlıktan
+        // anahtar seçiliyse atılır.
+        v.set_credential(&host, None, None, Some(Secret::new("pp")));
+        assert!(v.credential(&host).unwrap().key_passphrase.is_some());
+        v.add_key(key("aa", "İş"));
+        v.set_credential(&host, None, KeyId::new("aa").ok(), Some(Secret::new("pp")));
+        assert!(v.credential(&host).unwrap().key_passphrase.is_none());
+        v.set_credential(&host, None, None, None);
         assert!(v.credential(&host).is_none());
     }
 
@@ -350,7 +375,7 @@ mod tests {
         let mut v = VaultData::default();
         let from = HostKey::from_token("c:web").unwrap();
         let to = HostKey::Saved(7);
-        v.set_credential(&from, Some(Secret::new("p")), None);
+        v.set_credential(&from, Some(Secret::new("p")), None, None);
         v.move_credential(&from, &to);
         assert!(v.credential(&from).is_none());
         assert!(v.credential(&to).is_some());

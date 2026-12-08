@@ -24,10 +24,17 @@ taşır.
     `(user@host) …password…` ise verilir; `user` ve `host`, `ssh -G` ile
     `~/.ssh/config` uygulanmış hâliyle çözülür. Atlama sunucusunun ya da adı
     hedefi içeren başka bir hostun sorusu eşleşmez;
-  - anahtar parolası yalnızca o oturumun geçici anahtar yolunu soran soruya;
+  - anahtar parolası yalnızca o oturumun anahtar yolunu (kasadan geçici
+    dosya ya da hostun anahtar dosyası, `~` açılmış) soran soruya;
   - her cevap **bir kez** verilir (yanlışsa ikinci deneme kullanıcıya sorulur);
     "Yeniden bağlan" yeniden bir hak verir;
-  - eşleşmeyen her soru (ör. host anahtarı onayı) "terminalde sor" cevabı
+  - bilinmeyen host anahtarı sorusu (`domain::askpass::HostKeyQuestion`)
+    uygulamanın onay penceresinde sorulur (host, anahtar türü, kopyalanabilir
+    parmak izi); `yes` yalnızca "Güven ve bağlan"a tıklanırsa verilir,
+    varsayılan ve Esc "Vazgeç"tir. Bu yüzden **her** ssh oturumu (kasada
+    bilgisi olmasa da) köprüye kaydedilir. Değişmiş host anahtarında ssh
+    soru sormadan reddeder; bu davranış değişmez;
+  - eşleşmeyen her soru "terminalde sor" cevabı
     alır; yardımcı soruyu oturumun terminalinde (`/dev/tty`) sorar, parola
     soruları yazılırken gizlenir. Host anahtarı denetimi gevşetilmez.
 - Sekme kapanınca belirteç silinir. Sorular, cevaplar günlüğe yazılmaz.

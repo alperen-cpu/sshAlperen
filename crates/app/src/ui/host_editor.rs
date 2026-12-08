@@ -1,8 +1,13 @@
-//! Host ekleme/düzenleme penceresi. Düzen `resources/ui/host-editor.ui`.
+//! Host ekleme/düzenleme paneli; ana sayfada sağdan kayarak açılır (Termius
+//! gibi). Düzen `resources/ui/host-editor.ui`. Kapatılınca `closed`, config
+//! hostu uygulamaya aktarılınca `open-saved` sinyali verir; paneli yerleştiren
+//! `HomePage`dir.
 //!
 //! - Yeni host ve kayıtlı host: tüm alanlar düzenlenir; kayıt `hosts.toml`a
 //!   gider (ADR 0005). Parola ve anahtarlıktan seçilen anahtar şifreli kasaya
 //!   yazılır (ADR 0007); kasa kilitliyse bu alanlar yerine kilit açma görünür.
+//!   Anahtar parolası: anahtarlıktaki anahtarda anahtarın kendisine, anahtar
+//!   dosyasında hostun kasa kaydına yazılır.
 //! - `~/.ssh/config` hostu: bağlantı bilgileri salt okunur gösterilir
 //!   (ADR 0004); grup, etiket ve favori değişir. "Uygulamaya aktar" ile
 //!   kayıtlı hosta dönüştürülüp tamamen düzenlenebilir.
@@ -11,6 +16,7 @@
 
 use std::cell::{Cell, OnceCell, RefCell};
 use std::rc::Rc;
+use std::sync::OnceLock;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
@@ -18,6 +24,7 @@ use domain::{
     Connection, DraftField, GroupName, HostDraft, HostEntry, HostKey, HostMeta, KeyId, SavedId,
     Secret, TagName, format_tags, parse_tags,
 };
+use gtk::glib::subclass::Signal;
 use gtk::{gio, glib};
 
 use super::{dialogs, vault_ui};
@@ -48,7 +55,14 @@ struct Valid {
     connection: Option<Connection>,
     meta: HostMeta,
     /// Kasa açıksa kasaya yazılacaklar; kilitliyse `None` (dokunulmaz).
-    secrets: Option<(Option<Secret>, Option<KeyId>)>,
+    secrets: Option<Secrets>,
+}
+
+struct Secrets {
+    password: Option<Secret>,
+    key: Option<KeyId>,
+    /// Seçili anahtarın (anahtarlık ya da dosya) parolası.
+    key_passphrase: Option<Secret>,
 }
 
 /// Anahtar seçimi.
@@ -66,6 +80,8 @@ mod imp {
     #[derive(Debug, Default, gtk::CompositeTemplate)]
     #[template(resource = "/io/github/alperen_cpu/SshAlperen/ui/host-editor.ui")]
     pub struct HostEditor {
+        #[template_child]
+        pub title_widget: TemplateChild<adw::WindowTitle>,
         #[template_child]
         pub cancel_button: TemplateChild<gtk::Button>,
         #[template_child]
@@ -90,6 +106,8 @@ mod imp {
         pub password_row: TemplateChild<adw::PasswordEntryRow>,
         #[template_child]
         pub key_row: TemplateChild<adw::ComboRow>,
+        #[template_child]
+        pub key_passphrase_row: TemplateChild<adw::PasswordEntryRow>,
         #[template_child]
         pub import_group: TemplateChild<adw::PreferencesGroup>,
         #[template_child]
@@ -129,7 +147,7 @@ mod imp {
     impl ObjectSubclass for HostEditor {
         const NAME: &'static str = "SshAlperenHostEditor";
         type Type = super::HostEditor;
-        type ParentType = adw::Dialog;
+        type ParentType = adw::Bin;
 
         fn class_init(klass: &mut Self::Class) {
             klass.bind_template();
@@ -140,15 +158,29 @@ mod imp {
         }
     }
 
-    impl ObjectImpl for HostEditor {}
+    impl ObjectImpl for HostEditor {
+        fn signals() -> &'static [Signal] {
+            static SIGNALS: OnceLock<Vec<Signal>> = OnceLock::new();
+            SIGNALS.get_or_init(|| {
+                vec![
+                    // Panel kapanmak istiyor (kaydedildi, vazgeçildi, silindi).
+                    Signal::builder("closed").build(),
+                    // Config hostu aktarıldı: bu kayıtlı host düzenlenmeli.
+                    Signal::builder("open-saved")
+                        .param_types([u64::static_type()])
+                        .build(),
+                ]
+            })
+        }
+    }
     impl WidgetImpl for HostEditor {}
-    impl AdwDialogImpl for HostEditor {}
+    impl BinImpl for HostEditor {}
 }
 
 glib::wrapper! {
     pub struct HostEditor(ObjectSubclass<imp::HostEditor>)
-        @extends adw::Dialog, gtk::Widget,
-        @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget, gtk::ShortcutManager;
+        @extends adw::Bin, gtk::Widget,
+        @implements gtk::Accessible, gtk::Buildable, gtk::ConstraintTarget;
 }
 
 impl HostEditor {
@@ -177,6 +209,40 @@ impl HostEditor {
         self.imp().vault.get().expect("new() servisi ayarlar")
     }
 
+    fn set_title(&self, title: &str) {
+        self.imp().title_widget.set_title(title);
+    }
+
+    /// Paneli kapatır (ana sayfa gizler).
+    pub fn close(&self) {
+        self.emit_by_name::<()>("closed", &[]);
+    }
+
+    pub fn connect_closed<F: Fn(&Self) + 'static>(&self, f: F) -> glib::SignalHandlerId {
+        self.connect_closure("closed", false, glib::closure_local!(move |e: &Self| f(e)))
+    }
+
+    pub fn connect_open_saved<F: Fn(&Self, SavedId) + 'static>(
+        &self,
+        f: F,
+    ) -> glib::SignalHandlerId {
+        self.connect_closure(
+            "open-saved",
+            false,
+            glib::closure_local!(move |e: &Self, id: u64| f(e, id)),
+        )
+    }
+
+    /// İlk alana odaklanır (panel açılınca).
+    pub fn focus_first(&self) {
+        let imp = self.imp();
+        if imp.label_row.is_editable() {
+            imp.label_row.grab_focus();
+        } else {
+            imp.tags_row.grab_focus();
+        }
+    }
+
     /// Kimlik doğrulama alanları: kasa kilitliyse kilit açma satırı; açıksa
     /// parola ve anahtar seçimi (kasadaki değerlerle, bir kez doldurulur).
     fn fill_secrets(&self) {
@@ -195,6 +261,7 @@ impl HostEditor {
         let Some(data) = data else {
             imp.secrets_filled.set(false);
             imp.identity_row.set_visible(true);
+            imp.key_passphrase_row.set_visible(false);
             return;
         };
         if imp.secrets_filled.replace(true) {
@@ -226,6 +293,36 @@ impl HostEditor {
             None => KeyChoice::None,
         };
         self.set_key_choice(&choice);
+        self.refresh_passphrase_row();
+    }
+
+    /// Anahtar parolası satırı: seçili anahtarın kayıtlı parolasıyla doldurulur.
+    fn refresh_passphrase_row(&self) {
+        let imp = self.imp();
+        let row = &imp.key_passphrase_row;
+        let Some(data) = self.vault().data().filter(|_| imp.key_row.is_visible()) else {
+            row.set_visible(false);
+            return;
+        };
+        let saved = match self.key_choice() {
+            KeyChoice::None => {
+                row.set_visible(false);
+                row.set_text("");
+                return;
+            }
+            KeyChoice::Vault(id) => {
+                row.set_title("Anahtar parolası (varsa; anahtarlıktaki anahtara kaydedilir)");
+                data.key(&id).and_then(|k| k.passphrase.clone())
+            }
+            KeyChoice::File => {
+                row.set_title("Anahtar dosyasının parolası (varsa)");
+                self.target()
+                    .key()
+                    .and_then(|k| data.credential(&k).and_then(|c| c.key_passphrase.clone()))
+            }
+        };
+        row.set_text(saved.as_ref().map_or("", Secret::expose));
+        row.set_visible(true);
     }
 
     fn key_choice(&self) -> KeyChoice {
@@ -420,6 +517,7 @@ impl HostEditor {
             move |_| {
                 let file = matches!(editor.key_choice(), KeyChoice::File);
                 editor.imp().identity_row.set_visible(file);
+                editor.refresh_passphrase_row();
                 editor.revalidate();
             }
         ));
@@ -540,11 +638,17 @@ impl HostEditor {
 
         let secrets = (imp.key_row.is_visible() && connection.is_some()).then(|| {
             let password = Secret::new(imp.password_row.text().as_str());
-            let key = match self.key_choice() {
-                KeyChoice::Vault(id) => Some(id),
+            let choice = self.key_choice();
+            let key = match &choice {
+                KeyChoice::Vault(id) => Some(id.clone()),
                 _ => None,
             };
-            ((!password.is_empty()).then_some(password), key)
+            let pass = Secret::new(imp.key_passphrase_row.text().as_str());
+            Secrets {
+                password: (!password.is_empty()).then_some(password),
+                key,
+                key_passphrase: (choice != KeyChoice::None && !pass.is_empty()).then_some(pass),
+            }
         });
         ok.then(|| Valid {
             connection,
@@ -570,7 +674,7 @@ impl HostEditor {
         let has_secrets = valid
             .secrets
             .as_ref()
-            .is_some_and(|(p, k)| p.is_some() || k.is_some());
+            .is_some_and(|s| s.password.is_some() || s.key.is_some() || s.key_passphrase.is_some());
         self.library()
             .update(move |lib| match (target, valid.connection) {
                 (EditTarget::New(_), Some(conn)) => {
@@ -612,13 +716,24 @@ impl HostEditor {
             EditTarget::New(_) => saved_key.get().map(HostKey::Saved),
             other => other.key(),
         };
-        if let (Some(key), Some((password, key_id))) = (key, valid.secrets)
-            && let Err(e) = self
-                .vault()
-                .update(|v| v.set_credential(&key, password, key_id))
-        {
-            self.error_bell();
-            tracing::warn!("kasaya yazılamadı: {e}");
+        if let (Some(key), Some(secrets)) = (key, valid.secrets) {
+            let Secrets {
+                password,
+                key: key_id,
+                key_passphrase,
+            } = secrets;
+            let result = self.vault().update(|v| match &key_id {
+                // Anahtarlıktaki anahtarın parolası anahtarın kendisindedir.
+                Some(id) => {
+                    v.set_key_passphrase(id, key_passphrase);
+                    v.set_credential(&key, password, key_id.clone(), None);
+                }
+                None => v.set_credential(&key, password, None, key_passphrase),
+            });
+            if let Err(e) = result {
+                self.error_bell();
+                tracing::warn!("kasaya yazılamadı: {e}");
+            }
         }
         self.close();
     }
@@ -636,12 +751,7 @@ impl HostEditor {
             self.error_bell();
             return;
         };
-        let parent = self.root().map(|r| r.upcast::<gtk::Widget>());
-        self.close();
-        if let Some(parent) = parent {
-            HostEditor::new(self.library(), self.vault(), EditTarget::Saved(id))
-                .present(Some(&parent));
-        }
+        self.emit_by_name::<()>("open-saved", &[&id]);
     }
 
     fn ask_delete(&self) {

@@ -286,7 +286,7 @@ mod tests {
         let mut v = f.create(&pw).unwrap();
         let host = HostKey::Saved(1);
         v.data
-            .set_credential(&host, Some(Secret::new("sunucu-parolası")), None);
+            .set_credential(&host, Some(Secret::new("sunucu-parolası")), None, None);
         v.save().unwrap();
 
         let raw = std::fs::read(f.path()).unwrap();
