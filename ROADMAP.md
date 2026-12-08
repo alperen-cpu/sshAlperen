@@ -39,6 +39,7 @@ iş "ileride" diye koda yarım bırakılmaz; buraya yazılır.
 - [x] Kasa yalnızca açılışta sorulur; bağlanırken yeniden sorulmaz (ADR 0007 eki)
 - [x] Anahtar parolası: anahtarlıkta ve düzenleme panelinde (anahtar dosyası için de)
 - [x] Host düzenleme Termius gibi sağdan açılan panel
+- [x] İzinleri açık anahtar dosyası uyarısı; tek tıkla anahtarlığa aktarma
 - [x] Bilinmeyen host anahtarı onayı pencerede, parmak izi kopyalanabilir (ADR 0008)
 - [x] Terminalde seçilen metin panoya kopyalanır; bağlantı bitince "Çıktıyı kopyala"
 - [ ] Kasa: otomatik kilitleme (isteğe bağlı ayar), dışa aktarma/yedek

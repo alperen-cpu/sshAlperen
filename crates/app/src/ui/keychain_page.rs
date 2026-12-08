@@ -279,7 +279,7 @@ impl KeychainPage {
                         .map(|n| n.to_string_lossy().into_owned())
                         .unwrap_or_default();
                     glib::spawn_future_local(async move {
-                        match read_key_file(&file).await {
+                        match crate::model::ssh_keys::read_key_file(&file).await {
                             Ok((text, public)) => {
                                 page.ask_label_and_passphrase(&name, text, public).await;
                             }
@@ -633,42 +633,4 @@ impl KeychainPage {
             page.update(|v| v.remove_key(&id));
         });
     }
-}
-
-/// Kullanıcının seçtiği anahtar dosyasını okur (en fazla 64 KiB); yanında
-/// `.pub` varsa genel anahtarı da.
-async fn read_key_file(file: &gio::File) -> Result<(Secret, Option<String>), String> {
-    let info = file
-        .query_info_future(
-            gio::FILE_ATTRIBUTE_STANDARD_SIZE,
-            gio::FileQueryInfoFlags::NONE,
-            glib::Priority::DEFAULT,
-        )
-        .await
-        .map_err(|e| e.to_string())?;
-    if usize::try_from(info.size()).map_or(true, |s| s > domain::keygen::MAX_KEY_LEN) {
-        return Err("Dosya bir SSH anahtarı için çok büyük".into());
-    }
-    let (bytes, _) = file
-        .load_contents_future()
-        .await
-        .map_err(|e| e.to_string())?;
-    let bytes = zeroize::Zeroizing::new(bytes.to_vec());
-    let private = std::str::from_utf8(&bytes)
-        .map(Secret::new)
-        .map_err(|_| "Dosya metin değil; SSH özel anahtarı seç".to_string())?;
-    let public = match file.parent().zip(file.basename()) {
-        Some((dir, name)) => {
-            let mut pub_name = name.into_os_string();
-            pub_name.push(".pub");
-            dir.child(pub_name)
-                .load_contents_future()
-                .await
-                .ok()
-                .and_then(|(b, _)| String::from_utf8(b.to_vec()).ok())
-                .and_then(|t| domain::keygen::parse_public_key(&t))
-        }
-        None => None,
-    };
-    Ok((private, public))
 }

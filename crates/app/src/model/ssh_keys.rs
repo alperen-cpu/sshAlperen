@@ -14,6 +14,7 @@ use std::time::Duration;
 use domain::askpass::AskpassPlan;
 use domain::keygen::{self, Fingerprint};
 use domain::{CommandLine, HostLabel, Programs, RuntimePath, Secret};
+use gtk::gio::prelude::*;
 use gtk::{gio, glib};
 use zeroize::Zeroizing;
 
@@ -198,6 +199,61 @@ async fn run(command: &CommandLine, env: &[String]) -> Result<String, String> {
         .ok_or_else(|| "ssh-keygen başarısız oldu".to_string())
 }
 
+/// Kullanıcının seçtiği anahtar dosyasını okur (en fazla 64 KiB); yanında
+/// `.pub` varsa genel anahtarı da.
+pub async fn read_key_file(file: &gio::File) -> Result<(Secret, Option<String>), String> {
+    let info = file
+        .query_info_future(
+            gio::FILE_ATTRIBUTE_STANDARD_SIZE,
+            gio::FileQueryInfoFlags::NONE,
+            glib::Priority::DEFAULT,
+        )
+        .await
+        .map_err(|e| e.to_string())?;
+    if usize::try_from(info.size()).map_or(true, |s| s > domain::keygen::MAX_KEY_LEN) {
+        return Err("Dosya bir SSH anahtarı için çok büyük".into());
+    }
+    let (bytes, _) = file
+        .load_contents_future()
+        .await
+        .map_err(|e| e.to_string())?;
+    let bytes = zeroize::Zeroizing::new(bytes.to_vec());
+    let private = std::str::from_utf8(&bytes)
+        .map(Secret::new)
+        .map_err(|_| "Dosya metin değil; SSH özel anahtarı seç".to_string())?;
+    let public = match file.parent().zip(file.basename()) {
+        Some((dir, name)) => {
+            let mut pub_name = name.into_os_string();
+            pub_name.push(".pub");
+            dir.child(pub_name)
+                .load_contents_future()
+                .await
+                .ok()
+                .and_then(|(b, _)| String::from_utf8(b.to_vec()).ok())
+                .and_then(|t| domain::keygen::parse_public_key(&t))
+        }
+        None => None,
+    };
+    Ok((private, public))
+}
+
+/// Anahtar dosyasının izinleri ssh için fazla açık mı (grup ya da
+/// başkaları okuyabiliyor)? ssh böyle bir anahtarı kullanmaz. Dosya yoksa
+/// ya da okunamıyorsa `false`.
+pub async fn too_open(file: &gio::File) -> bool {
+    let Ok(info) = file
+        .query_info_future(
+            gio::FILE_ATTRIBUTE_UNIX_MODE,
+            gio::FileQueryInfoFlags::NONE,
+            glib::Priority::DEFAULT,
+        )
+        .await
+    else {
+        return false;
+    };
+    info.attribute_uint32(gio::FILE_ATTRIBUTE_UNIX_MODE) & 0o077 != 0
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -286,5 +342,28 @@ mod tests {
             })
         })
         .unwrap();
+    }
+
+    #[test]
+    fn detects_too_open_key_files() {
+        use std::os::unix::fs::PermissionsExt;
+        let _guard = crate::model::MAIN_CONTEXT_LOCK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let dir = std::env::temp_dir().join(format!("sshalperen-perm-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("k");
+        std::fs::write(&path, "x").unwrap();
+        let ctx = glib::MainContext::new();
+        let check = |mode: u32| {
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode)).unwrap();
+            ctx.block_on(too_open(&gio::File::for_path(&path)))
+        };
+        assert!(check(0o664));
+        assert!(check(0o640));
+        assert!(!check(0o600));
+        assert!(!check(0o400));
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(!ctx.block_on(too_open(&gio::File::for_path(&path))));
     }
 }

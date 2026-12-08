@@ -28,6 +28,7 @@ use gtk::glib::subclass::Signal;
 use gtk::{gio, glib};
 
 use super::{dialogs, vault_ui};
+use crate::model::ssh_keys::{self, KeyTools};
 use crate::model::{LibraryService, VaultService};
 
 /// Neyin düzenlendiği.
@@ -109,6 +110,13 @@ mod imp {
         #[template_child]
         pub key_passphrase_row: TemplateChild<adw::PasswordEntryRow>,
         #[template_child]
+        pub key_warning_row: TemplateChild<adw::ActionRow>,
+        #[template_child]
+        pub key_import_button: TemplateChild<gtk::Button>,
+        pub tools: OnceCell<KeyTools>,
+        /// İzin denetimi için bekleyen gecikme (yazarken her tuşta değil).
+        pub perm_check: RefCell<Option<glib::SourceId>>,
+        #[template_child]
         pub import_group: TemplateChild<adw::PreferencesGroup>,
         #[template_child]
         pub import_row: TemplateChild<adw::ButtonRow>,
@@ -184,9 +192,15 @@ glib::wrapper! {
 }
 
 impl HostEditor {
-    pub fn new(library: &LibraryService, vault: &VaultService, target: EditTarget) -> Self {
+    pub fn new(
+        library: &LibraryService,
+        vault: &VaultService,
+        tools: KeyTools,
+        target: EditTarget,
+    ) -> Self {
         let editor: Self = glib::Object::new();
         let imp = editor.imp();
+        let _ = imp.tools.set(tools);
         let _ = imp.library.set(library.clone());
         let _ = imp.vault.set(vault.clone());
         editor.fill(&target);
@@ -199,9 +213,11 @@ impl HostEditor {
             move |_| {
                 editor.fill_secrets();
                 editor.revalidate();
+                editor.schedule_permission_check();
             }
         ));
         editor.revalidate();
+        editor.schedule_permission_check();
         editor
     }
 
@@ -267,18 +283,7 @@ impl HostEditor {
         if imp.secrets_filled.replace(true) {
             return;
         }
-        let keys: Vec<(KeyId, String)> = data
-            .keys()
-            .iter()
-            .map(|k| (k.id.clone(), format!("{} · {}", k.label(), k.algorithm)))
-            .collect();
-        let mut labels = vec!["Yok".to_string()];
-        labels.extend(keys.iter().map(|(_, l)| l.clone()));
-        labels.push("Anahtar dosyası (yol)".to_string());
-        let labels: Vec<&str> = labels.iter().map(String::as_str).collect();
-        imp.key_row.set_model(Some(&gtk::StringList::new(&labels)));
-        imp.vault_keys
-            .replace(keys.into_iter().map(|(id, _)| id).collect());
+        self.load_key_options(&data);
 
         let credential = self
             .target()
@@ -294,6 +299,146 @@ impl HostEditor {
         };
         self.set_key_choice(&choice);
         self.refresh_passphrase_row();
+    }
+
+    /// Anahtar seçenekleri: Yok, anahtarlıktaki anahtarlar, Anahtar dosyası.
+    fn load_key_options(&self, data: &domain::VaultData) {
+        let imp = self.imp();
+        let keys: Vec<(KeyId, String)> = data
+            .keys()
+            .iter()
+            .map(|k| (k.id.clone(), format!("{} · {}", k.label(), k.algorithm)))
+            .collect();
+        let mut labels = vec!["Yok".to_string()];
+        labels.extend(keys.iter().map(|(_, l)| l.clone()));
+        labels.push("Anahtar dosyası (yol)".to_string());
+        let labels: Vec<&str> = labels.iter().map(String::as_str).collect();
+        imp.key_row.set_model(Some(&gtk::StringList::new(&labels)));
+        imp.vault_keys
+            .replace(keys.into_iter().map(|(id, _)| id).collect());
+    }
+
+    /// Seçili anahtar dosyasının yolu (`~` açılmış); dosya seçili değilse `None`.
+    fn identity_file(&self) -> Option<gio::File> {
+        let imp = self.imp();
+        if !imp.identity_row.is_visible() {
+            return None;
+        }
+        let text = imp.identity_row.text();
+        let text = text.trim();
+        if text.is_empty() {
+            return None;
+        }
+        let path = match text.strip_prefix("~/") {
+            Some(rest) => glib::home_dir().join(rest),
+            None => std::path::PathBuf::from(text),
+        };
+        path.is_absolute().then(|| gio::File::for_path(path))
+    }
+
+    /// İzin denetimini kısa bir gecikmeyle çalıştırır.
+    fn schedule_permission_check(&self) {
+        if let Some(old) = self.imp().perm_check.take() {
+            old.remove();
+        }
+        let id = glib::timeout_add_local_once(
+            std::time::Duration::from_millis(300),
+            glib::clone!(
+                #[weak(rename_to = editor)]
+                self,
+                move || {
+                    editor.imp().perm_check.take();
+                    glib::spawn_future_local(async move { editor.check_permissions().await });
+                }
+            ),
+        );
+        self.imp().perm_check.replace(Some(id));
+    }
+
+    /// Anahtar dosyası başkalarına açıksa uyarı gösterir; kasa açıksa
+    /// "Anahtarlığa aktar" önerilir, değilse `chmod 600` anlatılır.
+    async fn check_permissions(&self) {
+        let imp = self.imp();
+        let open = match self.identity_file() {
+            Some(file) => ssh_keys::too_open(&file).await,
+            None => false,
+        };
+        let row = &imp.key_warning_row;
+        row.set_visible(open);
+        if !open {
+            return;
+        }
+        let unlocked = self.vault().is_unlocked();
+        imp.key_import_button.set_visible(unlocked);
+        imp.key_import_button.set_sensitive(true);
+        row.set_subtitle(if unlocked {
+            "ssh başkalarının okuyabildiği anahtarı kullanmaz. Anahtarlığa aktarırsan \
+             uygulama anahtarı güvenle verir (parolası varsa önce aşağıya yaz)."
+        } else {
+            "ssh başkalarının okuyabildiği anahtarı kullanmaz. Terminalde \
+             «chmod 600 dosya» ile düzelt ya da kasanın kilidini açıp anahtarlığa aktar."
+        });
+    }
+
+    /// Anahtar dosyasını kasaya aktarır ve bu host için seçer.
+    fn import_identity(&self) {
+        let Some(file) = self.identity_file() else {
+            return;
+        };
+        let imp = self.imp();
+        imp.key_import_button.set_sensitive(false);
+        let pass = Secret::new(imp.key_passphrase_row.text().as_str());
+        let pass = (!pass.is_empty()).then_some(pass);
+        glib::spawn_future_local(glib::clone!(
+            #[weak(rename_to = editor)]
+            self,
+            async move {
+                if let Err(e) = editor.import_identity_file(&file, pass).await {
+                    let imp = editor.imp();
+                    imp.key_warning_row.set_subtitle(&e);
+                    imp.key_import_button.set_sensitive(true);
+                    editor.error_bell();
+                }
+            }
+        ));
+    }
+
+    async fn import_identity_file(
+        &self,
+        file: &gio::File,
+        passphrase: Option<Secret>,
+    ) -> Result<(), String> {
+        let (private, public) = ssh_keys::read_key_file(file).await?;
+        let tools = self.imp().tools.get().expect("new() araçları ayarlar");
+        let info = tools
+            .inspect(&private, passphrase.as_ref(), public.as_deref())
+            .await?;
+        let fp = info.fingerprint.ok_or(
+            "Bu anahtar parolalı: önce aşağıdaki \"Anahtar dosyasının parolası\" alanına yaz.",
+        )?;
+        let label = file
+            .basename()
+            .and_then(|n| domain::HostLabel::new(&n.to_string_lossy()).ok())
+            .or_else(|| domain::HostLabel::new("Anahtar").ok())
+            .ok_or("Ad verilemedi")?;
+        let id = KeyId::new(&glib::uuid_string_random()).map_err(|e| e.to_string())?;
+        let key = domain::VaultKey::new(
+            id.clone(),
+            label,
+            fp.algorithm,
+            fp.fingerprint,
+            info.public_key.or(public).unwrap_or_default(),
+            private,
+            passphrase.filter(|_| info.encrypted),
+        );
+        self.vault().update(|v| v.add_key(key))?;
+        let data = self.vault().data().ok_or("Kasa kilitli")?;
+        self.load_key_options(&data);
+        self.set_key_choice(&KeyChoice::Vault(id));
+        self.refresh_passphrase_row();
+        self.imp().key_warning_row.set_visible(false);
+        self.revalidate();
+        Ok(())
     }
 
     /// Anahtar parolası satırı: seçili anahtarın kayıtlı parolasıyla doldurulur.
@@ -480,6 +625,16 @@ impl HostEditor {
             imp.new_group_row.get(),
             imp.tags_row.get(),
         ]);
+        imp.identity_row.connect_changed(glib::clone!(
+            #[weak(rename_to = editor)]
+            self,
+            move |_| editor.schedule_permission_check()
+        ));
+        imp.key_import_button.connect_clicked(glib::clone!(
+            #[weak(rename_to = editor)]
+            self,
+            move |_| editor.import_identity()
+        ));
         imp.identity_button.connect_clicked(glib::clone!(
             #[weak(rename_to = editor)]
             self,
@@ -519,6 +674,7 @@ impl HostEditor {
                 editor.imp().identity_row.set_visible(file);
                 editor.refresh_passphrase_row();
                 editor.revalidate();
+                editor.schedule_permission_check();
             }
         ));
         imp.vault_unlock_button.connect_clicked(glib::clone!(

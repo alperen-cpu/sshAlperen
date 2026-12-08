@@ -112,6 +112,34 @@
                   </object>
                 </child>
                 <child>
+                  <!-- Anahtar dosyasının izinleri çok açıksa ssh onu kullanmaz;
+                       anahtar kasaya aktarılırsa uygulama 0600 geçici dosyayla verir. -->
+                  <object class="AdwActionRow" id="key_warning_row">
+                    <property name="visible">false</property>
+                    <!-- Alt başlıkta yol ve hata metni olabilir: işaretleme yorumlanmaz. -->
+                    <property name="use-markup">false</property>
+                    <property name="title">Anahtar dosyasının izinleri çok açık</property>
+                    <property name="subtitle">ssh başkalarının okuyabildiği anahtarı kullanmaz.</property>
+                    <style>
+                      <class name="warning"/>
+                    </style>
+                    <child type="prefix">
+                      <object class="GtkImage">
+                        <property name="icon-name">dialog-warning-symbolic</property>
+                      </object>
+                    </child>
+                    <child type="suffix">
+                      <object class="GtkButton" id="key_import_button">
+                        <property name="label">Anahtarlığa aktar</property>
+                        <property name="valign">center</property>
+                        <style>
+                          <class name="suggested-action"/>
+                        </style>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+                <child>
                   <!-- Seçili anahtarın parolası. Anahtarlıktaki anahtarda
                        anahtarın kendisine, anahtar dosyasında bu hosta kaydedilir. -->
                   <object class="AdwPasswordEntryRow" id="key_passphrase_row">

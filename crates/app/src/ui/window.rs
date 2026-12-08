@@ -362,6 +362,18 @@ impl Window {
             #[weak(rename_to = win)]
             self,
             async move {
+                // Kasadan anahtar verilmeyecekse hostun anahtar dosyası
+                // denetlenir: izinleri açıksa ssh onu sessizce yok sayar.
+                let vault_key = found.as_ref().is_some_and(|(_, c)| c.key.is_some());
+                if !vault_key && let Some(identity) = spec.identity() {
+                    let file = gio::File::for_path(expand_home(identity.as_str()));
+                    if crate::model::ssh_keys::too_open(&file).await {
+                        win.toast(
+                            "Anahtar dosyasının izinleri çok açık; ssh onu kullanmayacak. \
+                             Hostu düzenleyip \"Anahtarlığa aktar\" de.",
+                        );
+                    }
+                }
                 let (spec, secrets) = win.session_secrets(spec, found).await;
                 win.start_session(spec, secrets);
             }
