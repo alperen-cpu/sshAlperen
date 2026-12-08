@@ -74,18 +74,20 @@ src/
     home.rs              sabit "Hostlar" sekmesi: görünümler (tümü/favoriler/etiketler), gruplar, hostlar, arama
     host_card.rs         ızgaradaki host kutucuğu; kart ve kenar çubuğu eylem adları
     group_card.rs        "Tüm hostlar"daki grup kutucuğu (tıklayınca gruba girilir)
-    host_editor.rs       host ekleme/düzenleme penceresi (parola, anahtar seçimi, uygulamaya aktar)
+    host_editor.rs       host ekleme/düzenleme paneli, sağdan açılır (parola, anahtar seçimi, uygulamaya aktar)
     keychain_page.rs     Anahtarlık ekranı: kasadaki anahtarlar
     key_card.rs          Anahtarlıktaki anahtar kutucuğu
+    key_editor.rs        anahtar üretme/içe aktarma/düzenleme paneli, sağdan açılır
     vault_ui.rs          kasa oluştur / kilidi aç / ana parolayı değiştir pencereleri
     dialogs.rs           ortak soru pencereleri (ad sor, onay al)
-    terminal_page.rs     oturum sekmesi: VTE + oturum durumu
+    session_group.rs     oturum sekmesi: bölünmüş ekran (iç içe Paned'ler; ADR 0009)
+    terminal_page.rs     tek oturum: VTE + oturum durumu
     preferences.rs       tercihler penceresi
     palette.rs           terminal renkleri
 resources/
   ui/<ad>.ui           her widget'ın DÜZENİ (GtkBuilder şablonu)
   style.css            görsel ayarlar (libadwaita otomatik yükler)
-  icons/               işletim sistemi simgeleri (Font Awesome, THIRD_PARTY_NOTICES.md)
+  icons/               işletim sistemi simgeleri (Font Awesome, Simple Icons; THIRD_PARTY_NOTICES.md)
 data/                  (depo kökünde) .desktop dosyası ve uygulama simgesi: make install / make deb
 ```
 

@@ -39,8 +39,6 @@ mod imp {
         pub font_dialog: TemplateChild<gtk::FontDialog>,
         #[template_child]
         pub scrollback_row: TemplateChild<adw::SpinRow>,
-        #[template_child]
-        pub detect_os_row: TemplateChild<adw::SwitchRow>,
 
         pub service: OnceCell<SettingsService>,
     }
@@ -80,7 +78,6 @@ impl PreferencesDialog {
         // Önce mevcut değerler, sonra olay bağlama: yükleme değişiklik sayılmasın.
         dialog.load_values();
         dialog.connect_handlers();
-        dialog.connect_session_handlers();
         dialog
     }
 
@@ -135,7 +132,6 @@ impl PreferencesDialog {
             .set_range(0.0, f64::from(TerminalSettings::MAX_SCROLLBACK));
         imp.scrollback_row
             .set_value(f64::from(settings.terminal.scrollback_lines));
-        imp.detect_os_row.set_active(settings.sessions.detect_os);
     }
 
     fn connect_handlers(&self) {
@@ -174,17 +170,6 @@ impl PreferencesDialog {
                 dialog
                     .service()
                     .update(|s| s.terminal.scrollback_lines = lines);
-            }
-        ));
-    }
-
-    fn connect_session_handlers(&self) {
-        self.imp().detect_os_row.connect_active_notify(glib::clone!(
-            #[weak(rename_to = dialog)]
-            self,
-            move |row| {
-                let on = row.is_active();
-                dialog.service().update(|s| s.sessions.detect_os = on);
             }
         ));
     }

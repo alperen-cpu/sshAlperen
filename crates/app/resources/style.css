@@ -268,6 +268,26 @@ button:drop(active) {
   background-color: alpha(#ee0000, 0.12);
 }
 
+.host-avatar.os-rocky {
+  color: #10b981;
+  background-color: alpha(#10b981, 0.12);
+}
+
+.host-avatar.os-alma {
+  color: #0f62fe;
+  background-color: alpha(#0f62fe, 0.12);
+}
+
+.host-avatar.os-arch {
+  color: #1793d1;
+  background-color: alpha(#1793d1, 0.12);
+}
+
+.host-avatar.os-alpine {
+  color: #0d597f;
+  background-color: alpha(#0d597f, 0.12);
+}
+
 .host-avatar.os-fedora {
   color: #3c6eb4;
   background-color: alpha(#3c6eb4, 0.12);
@@ -325,4 +345,11 @@ button:drop(active) {
 .host-editor-panel {
   background-color: @window_bg_color;
   border-left: 1px solid @borders;
+}
+
+/* Bölünmüş ekran: odaktaki bölme ince vurgu çizgisiyle belli olur
+   (yalnızca birden çok bölme varken; ui/session_group.rs). */
+.focused-pane {
+  outline: 1px solid alpha(@accent_color, 0.7);
+  outline-offset: -1px;
 }

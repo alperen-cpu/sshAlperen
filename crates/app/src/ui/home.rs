@@ -153,6 +153,11 @@ fn install_actions(klass: &mut <imp::HomePage as ObjectSubclass>::Class) {
             page.connect_key(&key);
         }
     });
+    klass.install_action(actions::CONNECT_SPLIT, s, |page, _, p| {
+        if let Some(item) = key_param(p).and_then(|key| page.item(&key)) {
+            page.request_split(item.session());
+        }
+    });
     klass.install_action(actions::EDIT, s, |page, _, p| {
         if let Some(key) = key_param(p) {
             page.edit_host(Some(key));
@@ -283,14 +288,17 @@ impl HomePage {
         self.imp().search_entry.grab_focus();
     }
 
-    pub fn connect_session_requested<F: Fn(&Self, SessionSpec) + 'static>(
+    /// `split`: son oturum sekmesinde yan bölmede açılsın.
+    pub fn connect_session_requested<F: Fn(&Self, SessionSpec, bool) + 'static>(
         &self,
         f: F,
     ) -> glib::SignalHandlerId {
         self.connect_closure(
             "session-requested",
             false,
-            glib::closure_local!(move |page: &Self, req: SessionRequest| f(page, req.0)),
+            glib::closure_local!(move |page: &Self, req: SessionRequest| f(
+                page, req.spec, req.split
+            )),
         )
     }
 
@@ -315,7 +323,17 @@ impl HomePage {
     }
 
     fn request(&self, spec: SessionSpec) {
-        self.emit_by_name::<()>("session-requested", &[&SessionRequest(spec)]);
+        self.emit_by_name::<()>(
+            "session-requested",
+            &[&SessionRequest { spec, split: false }],
+        );
+    }
+
+    fn request_split(&self, spec: SessionSpec) {
+        self.emit_by_name::<()>(
+            "session-requested",
+            &[&SessionRequest { spec, split: true }],
+        );
     }
 
     fn toast(&self, msg: &str) {

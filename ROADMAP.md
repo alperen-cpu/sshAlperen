@@ -47,7 +47,11 @@ iş "ileride" diye koda yarım bırakılmaz; buraya yazılır.
 - [ ] Anahtarı sunucuya yükleme (ssh-copy-id gibi)
 - [ ] Kayıtlı hostu "terminalde de kullan" için config satırı olarak kopyalama
 - [x] `~/.ssh/config` değişince listeyi kendiliğinden yenileme (yenile düğmesi kaldırıldı)
-- [ ] Bölünmüş paneller
+- [x] Bölünmüş ekran: sağa/alta böl, yan bölmede bağlan (ADR 0009)
+- [ ] Bölmeler arasında klavyeyle gezinme; bölme düzenini hatırlama
+- [x] Anahtar ekleme/düzenleme sağdan açılan panelde (açılır pencere yok)
+- [x] İşletim sistemi algılama her zaman açık (tercihlerdeki anahtar kaldırıldı)
+- [x] AlmaLinux, Rocky, Arch, Alpine için kendi simgeleri (Simple Icons)
 - [x] Masaüstü dosyası ve simge; `make install`, `.deb` paketi
 
 ## Faz 3: Dosya ve ağ araçları

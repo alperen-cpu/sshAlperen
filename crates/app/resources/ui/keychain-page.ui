@@ -6,6 +6,16 @@
   <requires lib="Adw" version="1.0"/>
   <template class="SshAlperenKeychainPage" parent="AdwBin">
     <property name="child">
+      <!-- Anahtar ekleme/düzenleme paneli sağdan açılır (KeyEditor, koddan konur). -->
+      <object class="AdwOverlaySplitView" id="editor_split">
+        <property name="sidebar-position">end</property>
+        <property name="collapsed">true</property>
+        <property name="show-sidebar">false</property>
+        <property name="enable-show-gesture">false</property>
+        <property name="min-sidebar-width">380</property>
+        <property name="max-sidebar-width">460</property>
+        <property name="sidebar-width-fraction">0.42</property>
+        <property name="content">
       <object class="GtkStack" id="stack">
         <property name="vexpand">true</property>
         <child>
@@ -105,6 +115,7 @@
                     <child>
                       <object class="GtkFlowBox" id="keys_flow">
                         <property name="selection-mode">none</property>
+                        <property name="activate-on-single-click">true</property>
                         <property name="homogeneous">true</property>
                         <property name="min-children-per-line">1</property>
                         <property name="max-children-per-line">8</property>
@@ -132,6 +143,8 @@
             </property>
           </object>
         </child>
+      </object>
+        </property>
       </object>
     </property>
   </template>

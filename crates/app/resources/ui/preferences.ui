@@ -78,18 +78,6 @@
             </child>
           </object>
         </child>
-
-        <child>
-          <object class="AdwPreferencesGroup">
-            <property name="title">Bağlantılar</property>
-            <child>
-              <object class="AdwSwitchRow" id="detect_os_row">
-                <property name="title">Sunucunun işletim sistemini algıla</property>
-                <property name="subtitle">Bağlandıktan sonra oturumun kendi bağlantısı üzerinden /etc/os-release okunur ve kartta, sekmede dağıtım simgesi gösterilir. Parola yeniden sorulmaz. Bunun için oturum süresince yalnızca senin erişebileceğin bir bağlantı paylaşım soketi açılır.</property>
-              </object>
-            </child>
-          </object>
-        </child>
       </object>
     </child>
   </template>

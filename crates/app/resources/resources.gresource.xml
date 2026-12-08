@@ -10,6 +10,7 @@
     <file compressed="true" preprocess="xml-stripblanks">ui/host-editor.ui</file>
     <file compressed="true" preprocess="xml-stripblanks">ui/key-card.ui</file>
     <file compressed="true" preprocess="xml-stripblanks">ui/keychain-page.ui</file>
+    <file compressed="true" preprocess="xml-stripblanks">ui/key-editor.ui</file>
     <file compressed="true">style.css</file>
     <!-- Anahtar simgesi: projeye ait. -->
     <file preprocess="xml-stripblanks">icons/scalable/actions/sshalperen-key-symbolic.svg</file>
@@ -19,6 +20,10 @@
     <file preprocess="xml-stripblanks">icons/scalable/actions/sshalperen-os-debian-symbolic.svg</file>
     <file preprocess="xml-stripblanks">icons/scalable/actions/sshalperen-os-centos-symbolic.svg</file>
     <file preprocess="xml-stripblanks">icons/scalable/actions/sshalperen-os-redhat-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/actions/sshalperen-os-rocky-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/actions/sshalperen-os-alma-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/actions/sshalperen-os-arch-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/actions/sshalperen-os-alpine-symbolic.svg</file>
     <file preprocess="xml-stripblanks">icons/scalable/actions/sshalperen-os-fedora-symbolic.svg</file>
     <file preprocess="xml-stripblanks">icons/scalable/actions/sshalperen-os-suse-symbolic.svg</file>
     <file preprocess="xml-stripblanks">icons/scalable/actions/sshalperen-os-linux-symbolic.svg</file>

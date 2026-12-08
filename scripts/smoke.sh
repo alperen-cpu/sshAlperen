@@ -50,7 +50,7 @@ source "$ROOT/scripts/fixture.sh"
 make_fixture "$WORK"
 
 echo "→ Uygulama başlatılıyor (geçici ev dizini)"
-HOME="$WORK" XDG_CONFIG_HOME="$WORK/.config" SSHALPEREN_LOG=info ADW_DISABLE_PORTAL=1 GTK_USE_PORTAL=0 \
+HOME="$WORK" XDG_CONFIG_HOME="$WORK/.config" SSHALPEREN_LOG=info SSHALPEREN_SMOKE=1 ADW_DISABLE_PORTAL=1 GTK_USE_PORTAL=0 \
   "$BIN" >"$WORK/log" 2>&1 &
 PID=$!
 
@@ -69,6 +69,8 @@ done
 ACTIONS=(
   "search|[]"
   "local-tab|[]"
+  "split-right|[]"
+  "split-down|[]"
   "preferences|[]"
   "new-host|[]"
   "edit-host|[<'c:db'>]"
@@ -86,6 +88,10 @@ if ! kill -0 "$PID" 2>/dev/null; then
   echo "✗ Uygulama kapandı/çöktü"; cat "$WORK/log"; exit 1
 fi
 kill "$PID"; wait "$PID" 2>/dev/null || true
+
+if ! grep -q "gizli şablonlar yüklendi" "$WORK/log"; then
+  echo "✗ Gizli şablonlar yüklenmedi (SSHALPEREN_SMOKE)"; FAIL=1
+fi
 
 # Bilinen zararsız satırlar dışında her uyarı hatadır.
 PROBLEMS="$(grep -E "WARNING|CRITICAL|ERROR|panicked" "$WORK/log" | grep -v -i "portal setting" || true)"

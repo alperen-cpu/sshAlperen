@@ -2,10 +2,10 @@
 //! Yalnızca gösterir; menü öğeleri `keychain.*` eylemlerini anahtar
 //! kimliğiyle tetikler (bkz. `keychain_page.rs`). Özel anahtar buraya gelmez.
 
-use std::cell::OnceCell;
+use std::cell::{OnceCell, RefCell};
 
 use adw::subclass::prelude::*;
-use domain::VaultKey;
+use domain::{KeyId, VaultKey};
 use gtk::prelude::*;
 use gtk::{gio, glib};
 
@@ -13,8 +13,7 @@ use super::host_card::{action_item, attach_context_menu};
 
 pub mod actions {
     pub const COPY_PUBLIC: &str = "keychain.copy-public";
-    pub const RENAME: &str = "keychain.rename";
-    pub const PASSPHRASE: &str = "keychain.passphrase";
+    pub const EDIT: &str = "keychain.edit";
     pub const DELETE: &str = "keychain.delete";
 }
 
@@ -35,6 +34,7 @@ mod imp {
         #[template_child]
         pub menu_button: TemplateChild<gtk::MenuButton>,
         pub context_menu: OnceCell<gtk::PopoverMenu>,
+        pub key_id: RefCell<Option<KeyId>>,
     }
 
     #[glib::object_subclass]
@@ -82,10 +82,15 @@ impl Default for KeyCard {
 }
 
 impl KeyCard {
+    pub fn key_id(&self) -> Option<KeyId> {
+        self.imp().key_id.borrow().clone()
+    }
+
     /// `usage`: bu anahtarı kullanan host sayısı.
     pub fn bind(&self, key: &VaultKey, usage: usize) {
         let imp = self.imp();
         let target = key.id.as_str().to_variant();
+        self.imp().key_id.replace(Some(key.id.clone()));
         imp.title_label.set_label(key.label().as_str());
         imp.fingerprint_label.set_label(&key.fingerprint);
         imp.fingerprint_label
@@ -127,12 +132,7 @@ impl KeyCard {
             actions::COPY_PUBLIC,
             &target,
         ));
-        main.append_item(&action_item("Yeniden adlandır…", actions::RENAME, &target));
-        main.append_item(&action_item(
-            "Anahtar parolası…",
-            actions::PASSPHRASE,
-            &target,
-        ));
+        main.append_item(&action_item("Düzenle (ad, parola)", actions::EDIT, &target));
         menu.append_section(None, &main);
         let danger = gio::Menu::new();
         danger.append_item(&action_item("Sil…", actions::DELETE, &target));

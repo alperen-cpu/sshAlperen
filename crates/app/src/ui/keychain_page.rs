@@ -2,23 +2,24 @@
 //! Düzen `resources/ui/keychain-page.ui`; kasa kuralları ADR 0007.
 //!
 //! - Kasa kilitliyse yalnızca kilit açma (ilk kez: oluşturma) ekranı görünür.
-//! - Anahtar üretme/içe aktarma: `ssh-keygen` doğrular (`model::ssh_keys`),
-//!   genel anahtar ve parmak izi çıkarılır; özel anahtar yalnızca kasaya yazılır.
+//! - Anahtar üretme, içe aktarma ve düzenleme sağdan açılan panelde
+//!   (`key_editor.rs`): `ssh-keygen` doğrular (`model::ssh_keys`), genel
+//!   anahtar ve parmak izi çıkarılır; özel anahtar yalnızca kasaya yazılır.
 //! - İçe aktarılan dosyaya dokunulmaz (silinmez, değiştirilmez).
 //! - Kullanıcı mesajları `toast` sinyaliyle gider.
 
 use std::cell::OnceCell;
-use std::rc::Rc;
 use std::sync::OnceLock;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
-use domain::{HostLabel, KeyId, Secret, VaultKey};
+use domain::KeyId;
 use gtk::glib::subclass::Signal;
 use gtk::{gio, glib};
 
 use super::dialogs;
 use super::key_card::KeyCard;
+use super::key_editor::{KeyEditTarget, KeyEditor};
 use super::vault_ui;
 use crate::model::VaultService;
 use crate::model::ssh_keys::KeyTools;
@@ -29,6 +30,8 @@ mod imp {
     #[derive(Debug, Default, gtk::CompositeTemplate)]
     #[template(resource = "/io/github/alperen_cpu/SshAlperen/ui/keychain-page.ui")]
     pub struct KeychainPage {
+        #[template_child]
+        pub editor_split: TemplateChild<adw::OverlaySplitView>,
         #[template_child]
         pub stack: TemplateChild<gtk::Stack>,
         #[template_child]
@@ -99,12 +102,14 @@ fn install_actions(klass: &mut <imp::KeychainPage as ObjectSubclass>::Class) {
             Err(e) => target.toast(&e),
         });
     });
-    klass.install_action("keychain.generate", None, |page, _, _| page.ask_generate());
+    klass.install_action("keychain.generate", None, |page, _, _| {
+        page.open_editor(KeyEditTarget::Generate);
+    });
     klass.install_action("keychain.import-file", None, |page, _, _| {
         page.import_file();
     });
     klass.install_action("keychain.import-text", None, |page, _, _| {
-        page.ask_import_text();
+        page.open_editor(KeyEditTarget::Paste);
     });
     klass.install_action(
         super::key_card::actions::COPY_PUBLIC,
@@ -116,20 +121,11 @@ fn install_actions(klass: &mut <imp::KeychainPage as ObjectSubclass>::Class) {
         },
     );
     klass.install_action(
-        super::key_card::actions::RENAME,
+        super::key_card::actions::EDIT,
         Some(glib::VariantTy::STRING),
         |page, _, v| {
             if let Some(id) = key_param(v) {
-                page.ask_rename(id);
-            }
-        },
-    );
-    klass.install_action(
-        super::key_card::actions::PASSPHRASE,
-        Some(glib::VariantTy::STRING),
-        |page, _, v| {
-            if let Some(id) = key_param(v) {
-                page.ask_passphrase(id);
+                page.open_editor(KeyEditTarget::Edit(id));
             }
         },
     );
@@ -153,6 +149,19 @@ impl KeychainPage {
             #[weak]
             page,
             move |_| page.refresh()
+        ));
+        page.imp().keys_flow.connect_child_activated(glib::clone!(
+            #[weak]
+            page,
+            move |_, child| {
+                if let Some(id) = child
+                    .child()
+                    .and_downcast::<KeyCard>()
+                    .and_then(|c| c.key_id())
+                {
+                    page.open_editor(KeyEditTarget::Edit(id));
+                }
+            }
         ));
         page.refresh();
         page
@@ -206,6 +215,7 @@ impl KeychainPage {
             imp.unlock_button.set_visible(button.is_some());
             imp.unlock_button.set_label(button.unwrap_or_default());
             imp.stack.set_visible_child_name("locked");
+            imp.editor_split.set_show_sidebar(false);
             return;
         };
 
@@ -227,32 +237,24 @@ impl KeychainPage {
         vault_ui::unlock(self, self.vault(), None, None, |_| {});
     }
 
-    // --- Ekleme ---
+    // --- Ekleme ve düzenleme: sağdan açılan panel ---
 
-    /// Yeni Ed25519 anahtar: ad sorulur, üretilir, genel anahtar panoya kopyalanır.
-    fn ask_generate(&self) {
-        let page = self.clone();
-        dialogs::ask_name(
+    fn open_editor(&self, target: KeyEditTarget) {
+        let editor = KeyEditor::new(self.vault(), self.tools().clone(), target);
+        editor.connect_closed(glib::clone!(
+            #[weak(rename_to = page)]
             self,
-            "Yeni SSH anahtarı",
-            "Ed25519 anahtar oluşturulur ve kasaya kaydedilir. Genel anahtar panoya \
-             kopyalanır; sunucunun ~/.ssh/authorized_keys dosyasına ekle.",
-            "Oluştur",
-            "",
-            |s| HostLabel::new(s).is_ok(),
-            move |name| {
-                let Ok(label) = HostLabel::new(&name) else {
-                    return;
-                };
-                let page = page.clone();
-                glib::spawn_future_local(async move {
-                    match page.tools().generate(&label).await {
-                        Ok(private) => page.add_key(label, private, None, None).await,
-                        Err(e) => page.toast(&e),
-                    }
-                });
-            },
-        );
+            move |_| page.imp().editor_split.set_show_sidebar(false)
+        ));
+        editor.connect_toast(glib::clone!(
+            #[weak(rename_to = page)]
+            self,
+            move |_, msg| page.toast(msg)
+        ));
+        let split = &self.imp().editor_split;
+        split.set_sidebar(Some(&editor));
+        split.set_show_sidebar(true);
+        editor.focus_first();
     }
 
     fn import_file(&self) {
@@ -280,217 +282,17 @@ impl KeychainPage {
                         .unwrap_or_default();
                     glib::spawn_future_local(async move {
                         match crate::model::ssh_keys::read_key_file(&file).await {
-                            Ok((text, public)) => {
-                                page.ask_label_and_passphrase(&name, text, public).await;
-                            }
+                            Ok((private, public)) => page.open_editor(KeyEditTarget::File {
+                                name,
+                                private,
+                                public,
+                            }),
                             Err(e) => page.toast(&e),
                         }
                     });
                 }
             ),
         );
-    }
-
-    /// Anahtarı metin olarak yapıştırma penceresi.
-    fn ask_import_text(&self) {
-        let text = gtk::TextView::builder()
-            .monospace(true)
-            .wrap_mode(gtk::WrapMode::Char)
-            .top_margin(8)
-            .bottom_margin(8)
-            .left_margin(8)
-            .right_margin(8)
-            .build();
-        let scroller = gtk::ScrolledWindow::builder()
-            .child(&text)
-            .min_content_height(160)
-            .css_classes(["card"])
-            .build();
-        let dialog = adw::AlertDialog::builder()
-            .heading("Anahtarı yapıştır")
-            .body("OpenSSH özel anahtarının tamamını yapıştır (-----BEGIN OPENSSH PRIVATE KEY----- …).")
-            .extra_child(&scroller)
-            .default_response("ok")
-            .close_response("cancel")
-            .build();
-        dialog.add_responses(&[("cancel", "Vazgeç"), ("ok", "Devam")]);
-        dialog.set_response_appearance("ok", adw::ResponseAppearance::Suggested);
-        dialog.connect_response(
-            Some("ok"),
-            glib::clone!(
-                #[weak(rename_to = page)]
-                self,
-                #[weak]
-                text,
-                move |_, _| {
-                    let buffer = text.buffer();
-                    let text = zeroize::Zeroizing::new(
-                        buffer
-                            .text(&buffer.start_iter(), &buffer.end_iter(), false)
-                            .to_string(),
-                    );
-                    let secret = Secret::new(domain::keygen::normalize_private_key(&text).as_str());
-                    buffer.set_text("");
-                    glib::spawn_future_local(async move {
-                        page.ask_label_and_passphrase("", secret, None).await;
-                    });
-                }
-            ),
-        );
-        dialog.present(Some(self));
-        text.grab_focus();
-    }
-
-    /// İçe aktarılan anahtar: doğrulanır, ad (ve şifreliyse parolası) sorulur.
-    /// `public`: dosyanın yanındaki `.pub` (şifreli anahtarda genel anahtar için).
-    async fn ask_label_and_passphrase(
-        &self,
-        suggested: &str,
-        private: Secret,
-        public: Option<String>,
-    ) {
-        let info = match self
-            .tools()
-            .inspect(&private, None, public.as_deref())
-            .await
-        {
-            Ok(info) => info,
-            Err(e) => return self.toast(&e),
-        };
-        // Eski biçimde şifreli anahtar parolasız okunamaz: parola zorunlu.
-        let needs_pass = info.fingerprint.is_none();
-        let name = adw::EntryRow::builder()
-            .title("Ad")
-            .text(suggested)
-            .activates_default(true)
-            .build();
-        let passphrase = adw::PasswordEntryRow::builder()
-            .title(if needs_pass {
-                "Anahtar parolası"
-            } else {
-                "Anahtar parolası (boşsa her bağlantıda sorulur)"
-            })
-            .activates_default(true)
-            .visible(info.encrypted)
-            .build();
-        let list = gtk::ListBox::builder()
-            .selection_mode(gtk::SelectionMode::None)
-            .css_classes(["boxed-list"])
-            .build();
-        list.append(&name);
-        list.append(&passphrase);
-        let body = match &info.fingerprint {
-            Some(fp) if info.encrypted => format!(
-                "{} · {}\nBu anahtar parolalı. Parolayı kaydedersen bağlanırken otomatik verilir.",
-                fp.algorithm, fp.fingerprint
-            ),
-            Some(fp) => format!("{} · {}", fp.algorithm, fp.fingerprint),
-            None => "Bu anahtar parolalı ve eski biçimde; okumak için parolası gerekli.".into(),
-        };
-        let dialog = adw::AlertDialog::builder()
-            .heading("Anahtarı içe aktar")
-            .body(body)
-            .extra_child(&list)
-            .default_response("ok")
-            .close_response("cancel")
-            .build();
-        dialog.add_responses(&[("cancel", "Vazgeç"), ("ok", "Kasaya ekle")]);
-        dialog.set_response_appearance("ok", adw::ResponseAppearance::Suggested);
-        let valid = glib::clone!(
-            #[weak]
-            name,
-            #[weak]
-            passphrase,
-            #[upgrade_or]
-            false,
-            move || {
-                HostLabel::new(&name.text()).is_ok()
-                    && !(needs_pass && passphrase.text().is_empty())
-            }
-        );
-        dialog.set_response_enabled("ok", valid());
-        let valid = Rc::new(valid);
-        name.connect_changed(glib::clone!(
-            #[weak]
-            dialog,
-            #[strong]
-            valid,
-            move |_| dialog.set_response_enabled("ok", valid())
-        ));
-        passphrase.connect_changed(glib::clone!(
-            #[weak]
-            dialog,
-            #[strong]
-            valid,
-            move |_| dialog.set_response_enabled("ok", valid())
-        ));
-        dialog.connect_response(
-            Some("ok"),
-            glib::clone!(
-                #[weak(rename_to = page)]
-                self,
-                #[weak]
-                name,
-                #[weak]
-                passphrase,
-                move |_, _| {
-                    let Ok(label) = HostLabel::new(&name.text()) else {
-                        return;
-                    };
-                    let pass = Secret::new(passphrase.text().as_str());
-                    passphrase.set_text("");
-                    let pass = (!pass.is_empty()).then_some(pass);
-                    let (private, public) = (private.clone(), public.clone());
-                    glib::spawn_future_local(async move {
-                        page.add_key(label, private, pass, public).await;
-                    });
-                }
-            ),
-        );
-        dialog.present(Some(self));
-        name.grab_focus();
-    }
-
-    async fn add_key(
-        &self,
-        label: HostLabel,
-        private: Secret,
-        passphrase: Option<Secret>,
-        fallback_public: Option<String>,
-    ) {
-        let info = match self
-            .tools()
-            .inspect(&private, passphrase.as_ref(), fallback_public.as_deref())
-            .await
-        {
-            Ok(info) => info,
-            Err(e) => return self.toast(&e),
-        };
-        let Some(fp) = info.fingerprint else {
-            return self.toast("Anahtar okunamadı; parolasını kontrol et");
-        };
-        let Ok(id) = KeyId::new(&glib::uuid_string_random()) else {
-            return;
-        };
-        let public = info.public_key.or(fallback_public).unwrap_or_default();
-        let key = VaultKey::new(
-            id,
-            label,
-            fp.algorithm,
-            fp.fingerprint,
-            public.clone(),
-            private,
-            passphrase,
-        );
-        if self.vault().update(move |v| v.add_key(key)).is_err() {
-            return;
-        }
-        if public.is_empty() {
-            self.toast("Anahtar kasaya eklendi");
-        } else {
-            self.clipboard().set_text(&public);
-            self.toast("Anahtar kasaya eklendi; genel anahtar panoya kopyalandı");
-        }
     }
 
     // --- Kart menüsü ---
@@ -504,115 +306,6 @@ impl KeychainPage {
         }
         self.clipboard().set_text(&key.public_key);
         self.toast("Genel anahtar panoya kopyalandı");
-    }
-
-    fn ask_rename(&self, id: KeyId) {
-        let Some(key) = self.vault().data().and_then(|d| d.key(&id).cloned()) else {
-            return;
-        };
-        let page = self.clone();
-        let initial = key.label().to_string();
-        dialogs::ask_name(
-            self,
-            "Anahtarı yeniden adlandır",
-            "",
-            "Kaydet",
-            &initial,
-            |s| HostLabel::new(s).is_ok(),
-            move |name| {
-                if let Ok(label) = HostLabel::new(&name) {
-                    page.update(|v| v.rename_key(&id, &label));
-                }
-            },
-        );
-    }
-
-    /// Şifreli anahtarın parolasını kaydeder ya da siler. Girilen parola
-    /// `ssh-keygen` ile doğrulanır; parolasız anahtarda kaydedilmez.
-    fn ask_passphrase(&self, id: KeyId) {
-        let Some(key) = self.vault().data().and_then(|d| d.key(&id).cloned()) else {
-            return;
-        };
-        let entry = adw::PasswordEntryRow::builder()
-            .title("Anahtar parolası")
-            .activates_default(true)
-            .build();
-        let list = gtk::ListBox::builder()
-            .selection_mode(gtk::SelectionMode::None)
-            .css_classes(["boxed-list"])
-            .build();
-        list.append(&entry);
-        let saved = key.passphrase.is_some();
-        let dialog = adw::AlertDialog::builder()
-            .heading("Anahtar parolası")
-            .body(if saved {
-                "Bu anahtarın parolası kasada kayıtlı ve bağlanırken otomatik verilir. \
-                 Değiştirmek için yenisini gir ya da kaydı kaldır."
-            } else {
-                "Anahtar oluşturulurken (ssh-keygen) belirlenen parolayı gir. Kasaya \
-                 kaydedilir ve bağlanırken otomatik verilir; boş kalırsa her \
-                 bağlantıda terminalde sorulur."
-            })
-            .extra_child(&list)
-            .default_response("ok")
-            .close_response("cancel")
-            .build();
-        dialog.add_response("cancel", "Vazgeç");
-        if saved {
-            dialog.add_response("clear", "Kaydı kaldır");
-            dialog.set_response_appearance("clear", adw::ResponseAppearance::Destructive);
-        }
-        dialog.add_response("ok", "Kaydet");
-        dialog.set_response_appearance("ok", adw::ResponseAppearance::Suggested);
-        dialog.set_response_enabled("ok", false);
-        entry.connect_changed(glib::clone!(
-            #[weak]
-            dialog,
-            move |row| dialog.set_response_enabled("ok", !row.text().is_empty())
-        ));
-        let page = self.clone();
-        let focus = entry.clone();
-        dialog.connect_response(None, move |_, response| match response {
-            "ok" => {
-                let pass = Secret::new(entry.text().as_str());
-                entry.set_text("");
-                let (page, id, private, hint) = (
-                    page.clone(),
-                    id.clone(),
-                    key.private_key.clone(),
-                    (!key.public_key.is_empty()).then(|| key.public_key.clone()),
-                );
-                glib::spawn_future_local(async move {
-                    match page
-                        .tools()
-                        .inspect(&private, Some(&pass), hint.as_deref())
-                        .await
-                    {
-                        Ok(info) if !info.encrypted => {
-                            page.toast("Bu anahtarın parolası yok; kaydedilmedi");
-                        }
-                        Ok(info) => {
-                            let public = info.public_key;
-                            page.update(|v| {
-                                v.set_key_passphrase(&id, Some(pass));
-                                if let Some(public) = public {
-                                    v.set_key_public(&id, public);
-                                }
-                            });
-                            page.toast("Anahtar parolası kaydedildi");
-                        }
-                        Err(e) => page.toast(&e),
-                    }
-                });
-            }
-            "clear" => {
-                page.update(|v| v.set_key_passphrase(&id, None));
-                page.toast("Anahtar parolası kasadan kaldırıldı");
-            }
-            _ => entry.set_text(""),
-        });
-        dialog.present(Some(self));
-        focus.grab_focus();
     }
 
     fn ask_delete(&self, id: KeyId) {

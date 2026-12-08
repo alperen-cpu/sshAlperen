@@ -53,6 +53,17 @@
                     </child>
                     <child>
                       <object class="GtkMenuButton">
+                        <property name="icon-name">view-dual-symbolic</property>
+                        <property name="tooltip-text">Ekranı böl</property>
+                        <property name="menu-model">split_menu</property>
+                        <property name="valign">center</property>
+                        <style>
+                          <class name="flat"/>
+                        </style>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkMenuButton">
                         <property name="icon-name">open-menu-symbolic</property>
                         <property name="tooltip-text">Ana menü</property>
                         <property name="primary">true</property>
@@ -80,6 +91,26 @@
       </object>
     </property>
   </template>
+
+  <!-- Bölünmüş ekran: odaktaki oturum yeni bölmede yeniden açılır. -->
+  <menu id="split_menu">
+    <section>
+      <item>
+        <attribute name="label">Sağa böl</attribute>
+        <attribute name="action">win.split-right</attribute>
+      </item>
+      <item>
+        <attribute name="label">Alta böl</attribute>
+        <attribute name="action">win.split-down</attribute>
+      </item>
+    </section>
+    <section>
+      <item>
+        <attribute name="label">Bölmeyi kapat</attribute>
+        <attribute name="action">win.close-tab</attribute>
+      </item>
+    </section>
+  </menu>
 
   <menu id="main_menu">
     <section>

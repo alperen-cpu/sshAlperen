@@ -6,6 +6,9 @@
 //! Pencere içeriğini GTK'nın kendi çiziminden alır; ekranın geri kalanını
 //! görmez. `SSHALPEREN_SCREENSHOT_ACTIONS=local-tab,edit-host=s:1`: görüntüden
 //! önce bu pencere eylemlerini sırayla çalıştırır (`=` sonrası metin parametre).
+//!
+//! `SSHALPEREN_SMOKE=1` (duman testi): normal akışta açılmayan bileşenlerin
+//! şablonlarını bir kez yükler ki şablon/kod uyuşmazlığı yakalansın.
 
 use std::time::Duration;
 
@@ -46,6 +49,13 @@ pub fn schedule_screenshot(window: &impl IsA<gtk::Window>) {
             app.quit();
         }
     });
+}
+
+/// Duman testinde, kasa kilitliyken açılamayan bileşenlerin şablonlarını yükler.
+pub fn load_hidden_templates() {
+    if crate::DEVEL && std::env::var_os("SSHALPEREN_SMOKE").is_some() {
+        crate::ui::load_hidden_templates();
+    }
 }
 
 fn run_actions(window: &gtk::Window, actions: &str) {

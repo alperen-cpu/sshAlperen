@@ -22,7 +22,9 @@ Gereken en düşük sürümler: GTK 4.18, libadwaita 1.8, VTE 0.80 (Ubuntu 26.04
 |---|---|
 | Ctrl+Shift+K | Host ara / hızlı bağlan |
 | Ctrl+Shift+T | Yerel terminal sekmesi |
-| Ctrl+Shift+W | Sekmeyi kapat |
+| Ctrl+Shift+W | Bölmeyi kapat (tek bölmeyse sekmeyi) |
+| Ctrl+Shift+E | Ekranı sağa böl (aynı oturum yeni bölmede) |
+| Ctrl+Shift+O | Ekranı alta böl |
 | Ctrl+Shift+R | Yeniden bağlan (bağlantı koptuysa Enter da olur) |
 | Ctrl+Shift+C / V | Kopyala / yapıştır |
 | Ctrl+, | Tercihler |

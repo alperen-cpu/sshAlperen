@@ -53,6 +53,7 @@ pub fn run() -> glib::ExitCode {
         window.present();
         if DEVEL {
             crate::devtools::schedule_screenshot(&window);
+            crate::devtools::load_hidden_templates();
         }
     });
 

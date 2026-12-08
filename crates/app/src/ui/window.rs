@@ -2,6 +2,8 @@
 //!
 //! Pencerenin işi: sekmeleri (ilki sabit "Hostlar" sayfası, diğerleri
 //! oturumlar) yönetmek, eylemleri bağlamak ve bildirimleri göstermek.
+//! Oturum sekmesi bir `SessionGroup`tur: bölünmüş ekranda birden çok oturum
+//! taşıyabilir; son bölme kapanınca sekme de kapanır.
 //! Host listesi ve arama `HomePage`in, ayarlar `SettingsService`in işidir.
 
 use std::cell::{Cell, OnceCell};
@@ -17,12 +19,21 @@ use gtk::{gio, glib};
 use super::home::HomePage;
 use super::host_card::os_icon_name;
 use super::preferences::PreferencesDialog;
+use super::session_group::SessionGroup;
 use super::terminal_page::TerminalPage;
 use super::vault_ui;
 use crate::actions::win;
 use crate::context::AppContext;
 use crate::model::ssh_keys::KeyTools;
 use crate::model::{askpass, os_probe};
+
+/// Yeni oturumun yeri.
+#[derive(Debug, Clone)]
+enum Placement {
+    Tab,
+    /// Bu sekmedeki odaktaki oturumun sağına (`Horizontal`) ya da altına.
+    Split(SessionGroup, gtk::Orientation),
+}
 
 /// Kasadan bir oturuma verilenler.
 #[derive(Debug, Default)]
@@ -51,6 +62,8 @@ mod imp {
         pub allow_close: Cell<bool>,
         /// `~/.ssh` izleyicisi; pencere yaşadıkça tutulmalı.
         pub config_monitor: OnceCell<gio::FileMonitor>,
+        /// En son seçilen oturum sekmesi ("Yan bölmede aç" buraya açar).
+        pub last_group: std::cell::RefCell<glib::WeakRef<SessionGroup>>,
     }
 
     #[glib::object_subclass]
@@ -167,8 +180,8 @@ impl Window {
                 }
                 let live = page
                     .child()
-                    .downcast::<TerminalPage>()
-                    .is_ok_and(|t| t.is_live());
+                    .downcast::<SessionGroup>()
+                    .is_ok_and(|g| g.pages().iter().any(TerminalPage::is_live));
                 if !live {
                     return glib::Propagation::Proceed;
                 }
@@ -176,11 +189,19 @@ impl Window {
                 glib::Propagation::Stop
             }
         ));
-        tab_view.connect_selected_page_notify(|tv| {
-            if let Some(page) = tv.selected_page() {
-                page.child().grab_focus();
+        tab_view.connect_selected_page_notify(glib::clone!(
+            #[weak(rename_to = win)]
+            self,
+            move |tv| {
+                if let Some(page) = tv.selected_page() {
+                    if let Ok(group) = page.child().downcast::<SessionGroup>() {
+                        win.imp().last_group.replace(group.downgrade());
+                    }
+                    page.child().grab_focus();
+                }
+                win.update_split_actions();
             }
-        });
+        ));
     }
 
     fn setup_home(&self) {
@@ -193,7 +214,17 @@ impl Window {
         home.connect_session_requested(glib::clone!(
             #[weak(rename_to = win)]
             self,
-            move |_, spec| win.open_session(spec)
+            move |_, spec, split| {
+                let group = split
+                    .then(|| win.imp().last_group.borrow().upgrade())
+                    .flatten()
+                    .filter(|g| g.parent().is_some());
+                let placement = match group {
+                    Some(group) => Placement::Split(group, gtk::Orientation::Horizontal),
+                    None => Placement::Tab,
+                };
+                win.open_session_in(spec, placement);
+            }
         ));
         home.connect_toast(glib::clone!(
             #[weak(rename_to = win)]
@@ -212,7 +243,7 @@ impl Window {
     fn ask_close_tab(&self, page: &adw::TabPage) {
         let dialog = adw::AlertDialog::builder()
             .heading("Bağlantı kapatılsın mı?")
-            .body(format!("“{}” sekmesindeki bağlantı açık.", page.title()))
+            .body(format!("“{}” sekmesinde açık bağlantı var.", page.title()))
             .default_response("close")
             .close_response("cancel")
             .build();
@@ -266,11 +297,25 @@ impl Window {
         });
     }
 
-    fn sessions(&self) -> Vec<TerminalPage> {
+    fn groups(&self) -> Vec<SessionGroup> {
         let tab_view = &self.imp().tab_view;
         (0..tab_view.n_pages())
-            .filter_map(|i| tab_view.nth_page(i).child().downcast::<TerminalPage>().ok())
+            .filter_map(|i| tab_view.nth_page(i).child().downcast::<SessionGroup>().ok())
             .collect()
+    }
+
+    /// Bütün sekmelerdeki bütün oturumlar (bölmeler dahil).
+    fn sessions(&self) -> Vec<TerminalPage> {
+        self.groups().iter().flat_map(SessionGroup::pages).collect()
+    }
+
+    fn group_of(page: &TerminalPage) -> Option<SessionGroup> {
+        page.ancestor(SessionGroup::static_type()).and_downcast()
+    }
+
+    /// Seçili sekme bir oturum sekmesiyse onun grubu.
+    fn current_group(&self) -> Option<SessionGroup> {
+        self.imp().tab_view.selected_page()?.child().downcast().ok()
     }
 
     fn live_session_count(&self) -> usize {
@@ -349,8 +394,12 @@ impl Window {
     /// Oturum açar. Kasa kilitliyse (açılışta açılmadıysa) yeniden sorulmaz;
     /// kasadaki bilgiler kullanılmaz, ssh gerekirse terminalde sorar.
     fn open_session(&self, spec: SessionSpec) {
+        self.open_session_in(spec, Placement::Tab);
+    }
+
+    fn open_session_in(&self, spec: SessionSpec, placement: Placement) {
         if matches!(spec, SessionSpec::LocalShell) {
-            return self.start_session(spec, SessionSecrets::default());
+            return self.start_session(spec, SessionSecrets::default(), placement);
         }
         let ctx = self.ctx();
         let found = spec.host().and_then(|key| {
@@ -375,7 +424,7 @@ impl Window {
                     }
                 }
                 let (spec, secrets) = win.session_secrets(spec, found).await;
-                win.start_session(spec, secrets);
+                win.start_session(spec, secrets, placement);
             }
         ));
     }
@@ -453,7 +502,7 @@ impl Window {
     }
 
     /// Oturumu başlatır; `secrets` kasadan gelen ortam ve temizlikler.
-    fn start_session(&self, spec: SessionSpec, secrets: SessionSecrets) {
+    fn start_session(&self, spec: SessionSpec, secrets: SessionSecrets, placement: Placement) {
         let ctx = self.ctx();
         // Bağlantı paylaşımı yalnızca algılama gerekecekse açılır.
         let control = self
@@ -482,24 +531,59 @@ impl Window {
                 let _ = store::secure_fs::remove_private(&path);
             });
         }
-        let tab_view = &self.imp().tab_view;
-        let tab = tab_view.append(&page);
-        tab.set_title(&page.title());
-        self.update_tab_icon(&page);
         page.connect_state_changed(glib::clone!(
             #[weak(rename_to = win)]
             self,
             move |page| win.on_session_state_changed(page)
         ));
-        tab_view.set_selected_page(&tab);
+        let tab_view = &self.imp().tab_view;
+        let group = match placement {
+            // Sekme bu arada kapandıysa yeni sekmede açılır.
+            Placement::Split(group, orientation) if group.parent().is_some() => {
+                group.split(&page, orientation);
+                group
+            }
+            _ => {
+                let group = SessionGroup::new(&page);
+                group.connect_changed(glib::clone!(
+                    #[weak(rename_to = win)]
+                    self,
+                    move |group| win.update_tab(group)
+                ));
+                tab_view.append(&group);
+                group
+            }
+        };
+        self.update_tab(&group);
+        tab_view.set_selected_page(&tab_view.page(&group));
         page.start();
         page.grab_focus();
         self.schedule_os_probe(&page, control);
     }
 
-    /// Sekme simgesi: hostun işletim sistemi biliniyorsa onun simgesi.
-    fn update_tab_icon(&self, page: &TerminalPage) {
-        let tab = self.imp().tab_view.page(page);
+    /// Sekmenin başlığı, simgesi ve durum işareti odaktaki oturumdan gelir;
+    /// bölünmüşse başlığa diğer bölmelerin sayısı eklenir.
+    fn update_tab(&self, group: &SessionGroup) {
+        let tab_view = &self.imp().tab_view;
+        if group.parent().is_none() {
+            return;
+        }
+        let tab = tab_view.page(group);
+        let pages = group.pages();
+        let Some(page) = group.focused() else {
+            return;
+        };
+        tab.set_title(&match pages.len() {
+            0 | 1 => page.title(),
+            n => format!("{} +{}", page.title(), n - 1),
+        });
+        tab.set_tooltip(
+            &pages
+                .iter()
+                .map(TerminalPage::title)
+                .collect::<Vec<_>>()
+                .join("\n"),
+        );
         let os = page
             .spec()
             .and_then(SessionSpec::host)
@@ -510,15 +594,18 @@ impl Window {
             (None, _) => "network-server-symbolic".into(),
         };
         tab.set_icon(Some(&gio::ThemedIcon::new(&icon)));
+        if pages.iter().any(|p| p.state().is_finished()) {
+            tab.set_indicator_icon(Some(&gio::ThemedIcon::new("network-offline-symbolic")));
+            tab.set_indicator_tooltip("Bağlantı kapalı. Yeniden bağlanmak için Enter");
+        } else {
+            tab.set_indicator_icon(None::<&gio::Icon>);
+        }
     }
 
-    /// İşletim sistemi algılanacak host: ayar açık, host biliniyor (hızlı
-    /// bağlanma değil) ve işletim sistemi henüz kayıtlı değil.
+    /// İşletim sistemi algılanacak host: host biliniyor (hızlı bağlanma
+    /// değil) ve işletim sistemi henüz kayıtlı değil.
     fn os_probe_target(&self, spec: &SessionSpec) -> Option<HostKey> {
         let ctx = self.ctx();
-        if !ctx.settings.get().sessions.detect_os {
-            return None;
-        }
         let key = spec.host()?.clone();
         ctx.library.get().meta(&key).os().is_none().then_some(key)
     }
@@ -583,22 +670,82 @@ impl Window {
     }
 
     fn on_session_state_changed(&self, page: &TerminalPage) {
-        let tab_view = &self.imp().tab_view;
-        let tab = tab_view.page(page);
-        let state = page.state();
-        if state.closes_tab() {
-            tab_view.close_page(&tab);
-        } else if state.is_finished() {
-            tab.set_indicator_icon(Some(&gio::ThemedIcon::new("network-offline-symbolic")));
-            tab.set_indicator_tooltip("Bağlantı kapalı. Yeniden bağlanmak için Enter");
+        let Some(group) = Self::group_of(page) else {
+            return;
+        };
+        if page.state().closes_tab() {
+            self.remove_pane(&group, page);
         } else {
-            tab.set_indicator_icon(None::<&gio::Icon>);
+            self.update_tab(&group);
         }
     }
 
-    /// Seçili sekme bir oturumsa onu döner (Hostlar sekmesinde `None`).
+    /// Bölmeyi kapatır; son bölmeyse sekmeyi.
+    fn remove_pane(&self, group: &SessionGroup, page: &TerminalPage) {
+        if group.pages().len() <= 1 {
+            let tab_view = &self.imp().tab_view;
+            tab_view.close_page(&tab_view.page(group));
+        } else {
+            group.remove(page);
+        }
+    }
+
+    /// Ctrl+Shift+W: bölünmüş sekmede odaktaki bölme, değilse sekme kapanır.
+    /// Açık bağlantı varsa önce sorulur.
+    fn close_current(&self) {
+        let tab_view = &self.imp().tab_view;
+        let Some(tab) = tab_view.selected_page() else {
+            return;
+        };
+        let Some(group) = self.current_group().filter(|g| g.pages().len() > 1) else {
+            tab_view.close_page(&tab);
+            return;
+        };
+        let Some(page) = group.focused() else {
+            return;
+        };
+        if !page.is_live() {
+            group.remove(&page);
+            return;
+        }
+        let dialog = adw::AlertDialog::builder()
+            .heading("Bölme kapatılsın mı?")
+            .body(format!("“{}” bölmesindeki bağlantı açık.", page.title()))
+            .default_response("close")
+            .close_response("cancel")
+            .build();
+        dialog.add_responses(&[("cancel", "Vazgeç"), ("close", "Kapat")]);
+        dialog.set_response_appearance("close", adw::ResponseAppearance::Destructive);
+        dialog.connect_response(Some("close"), move |_, _| {
+            group.remove(&page);
+        });
+        dialog.present(Some(self));
+    }
+
+    /// Odaktaki oturumu yeni bir bölmede yeniden açar.
+    fn split_current(&self, orientation: gtk::Orientation) {
+        let Some(group) = self.current_group() else {
+            return;
+        };
+        let Some(spec) = group.focused().and_then(|p| p.spec().cloned()) else {
+            return;
+        };
+        self.open_session_in(spec, Placement::Split(group, orientation));
+    }
+
+    /// Bölme eylemleri yalnızca bir oturum sekmesindeyken açık.
+    fn update_split_actions(&self) {
+        let on_session = self.current_group().is_some();
+        for name in [win::SPLIT_RIGHT, win::SPLIT_DOWN] {
+            if let Some(action) = self.lookup_action(name).and_downcast::<gio::SimpleAction>() {
+                action.set_enabled(on_session);
+            }
+        }
+    }
+
+    /// Seçili sekmedeki odaktaki oturum (Hostlar sekmesinde `None`).
     fn current_session(&self) -> Option<TerminalPage> {
-        self.imp().tab_view.selected_page()?.child().downcast().ok()
+        self.current_group()?.focused()
     }
 
     // --- Ayarlar ---
@@ -611,11 +758,8 @@ impl Window {
             self,
             move |service| {
                 let terminal = service.get().terminal;
-                let tab_view = &win.imp().tab_view;
-                for i in 0..tab_view.n_pages() {
-                    if let Ok(page) = tab_view.nth_page(i).child().downcast::<TerminalPage>() {
-                        page.apply_settings(&terminal);
-                    }
+                for page in win.sessions() {
+                    page.apply_settings(&terminal);
                 }
             }
         ));
@@ -629,8 +773,8 @@ impl Window {
             #[weak(rename_to = win)]
             self,
             move |_| {
-                for page in win.sessions() {
-                    win.update_tab_icon(&page);
+                for group in win.groups() {
+                    win.update_tab(&group);
                 }
             }
         ));
@@ -660,12 +804,13 @@ impl Window {
                 .activate(|w: &Self, _, _| w.open_session(SessionSpec::LocalShell))
                 .build(),
             gio::ActionEntry::builder(win::CLOSE_TAB)
-                .activate(|w: &Self, _, _| {
-                    let tab_view = &w.imp().tab_view;
-                    if let Some(tab) = tab_view.selected_page() {
-                        tab_view.close_page(&tab);
-                    }
-                })
+                .activate(|w: &Self, _, _| w.close_current())
+                .build(),
+            gio::ActionEntry::builder(win::SPLIT_RIGHT)
+                .activate(|w: &Self, _, _| w.split_current(gtk::Orientation::Horizontal))
+                .build(),
+            gio::ActionEntry::builder(win::SPLIT_DOWN)
+                .activate(|w: &Self, _, _| w.split_current(gtk::Orientation::Vertical))
                 .build(),
             gio::ActionEntry::builder(win::RECONNECT)
                 .activate(|w: &Self, _, _| {
@@ -717,6 +862,7 @@ impl Window {
                 .build(),
         ];
         self.add_action_entries(entries);
+        self.update_split_actions();
     }
 }
 

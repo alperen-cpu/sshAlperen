@@ -28,7 +28,7 @@ oturumunu bozar.
 - Hostun işletim sistemi zaten biliniyorsa (algılanmış ya da elle seçilmiş)
   algılama yapılmaz. Kullanıcı düzenleme penceresinden elle seçebilir;
   "Otomatik" seçimi bir sonraki bağlantıda yeniden algılatır.
-- Tercihlerde kapatılabilir (`sessions.detect_os`, varsayılan açık).
+- Her zaman açıktır; tercihlerde ayarı yoktur (eski `sessions.detect_os` yok sayılır).
 - Hızlı bağlanmada (kayıtlı olmayan adres) algılama yapılmaz.
 
 ## Sonuçlar

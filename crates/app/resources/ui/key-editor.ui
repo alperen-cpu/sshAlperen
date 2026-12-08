@@ -1,0 +1,177 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Anahtar ekleme/düzenleme paneli (anahtarlıkta sağdan açılır). Yeni
+     anahtar, yapıştırma, dosyadan içe aktarma ve var olan anahtarı düzenleme
+     aynı paneldir; kipe göre gruplar gizlenir. Davranış: src/ui/key_editor.rs -->
+<interface>
+  <requires lib="gtk" version="4.0"/>
+  <requires lib="Adw" version="1.0"/>
+  <template class="SshAlperenKeyEditor" parent="AdwBin">
+    <style>
+      <class name="host-editor-panel"/>
+    </style>
+    <property name="child">
+      <object class="AdwToolbarView">
+        <child type="top">
+          <object class="AdwHeaderBar">
+            <property name="show-start-title-buttons">false</property>
+            <property name="show-end-title-buttons">false</property>
+            <property name="title-widget">
+              <object class="AdwWindowTitle" id="title_widget"/>
+            </property>
+            <child type="start">
+              <object class="GtkButton" id="cancel_button">
+                <property name="icon-name">window-close-symbolic</property>
+                <property name="tooltip-text">Kapat (Esc)</property>
+              </object>
+            </child>
+            <child type="end">
+              <object class="GtkButton" id="save_button">
+                <property name="label">Kaydet</property>
+                <style>
+                  <class name="suggested-action"/>
+                </style>
+              </object>
+            </child>
+          </object>
+        </child>
+        <property name="content">
+          <object class="AdwPreferencesPage">
+            <child>
+              <object class="AdwPreferencesGroup" id="main_group">
+                <child>
+                  <object class="AdwEntryRow" id="label_row">
+                    <property name="title">Ad</property>
+                  </object>
+                </child>
+              </object>
+            </child>
+            <child>
+              <!-- Yalnızca "Metin olarak yapıştır" kipinde. -->
+              <object class="AdwPreferencesGroup" id="paste_group">
+                <property name="visible">false</property>
+                <property name="title">Özel anahtar</property>
+                <property name="description">Anahtarın tamamını yapıştır (-----BEGIN … PRIVATE KEY----- ile başlar). Yalnızca kasaya yazılır.</property>
+                <child>
+                  <object class="GtkScrolledWindow">
+                    <property name="min-content-height">180</property>
+                    <property name="hscrollbar-policy">never</property>
+                    <style>
+                      <class name="card"/>
+                    </style>
+                    <property name="child">
+                      <object class="GtkTextView" id="private_text">
+                        <property name="monospace">true</property>
+                        <property name="wrap-mode">char</property>
+                        <property name="top-margin">8</property>
+                        <property name="bottom-margin">8</property>
+                        <property name="left-margin">8</property>
+                        <property name="right-margin">8</property>
+                      </object>
+                    </property>
+                  </object>
+                </child>
+              </object>
+            </child>
+            <child>
+              <!-- Anahtarın bilgileri: içe aktarılan dosyada ve düzenlemede. -->
+              <object class="AdwPreferencesGroup" id="details_group">
+                <property name="visible">false</property>
+                <property name="title">Anahtar</property>
+                <child>
+                  <object class="AdwActionRow" id="fingerprint_row">
+                    <property name="title">Parmak izi</property>
+                    <property name="use-markup">false</property>
+                    <property name="subtitle-selectable">true</property>
+                    <style>
+                      <class name="property"/>
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="AdwActionRow" id="public_row">
+                    <property name="title">Genel anahtar</property>
+                    <property name="use-markup">false</property>
+                    <property name="subtitle-lines">2</property>
+                    <style>
+                      <class name="property"/>
+                    </style>
+                    <child type="suffix">
+                      <object class="GtkButton" id="copy_public_button">
+                        <property name="icon-name">edit-copy-symbolic</property>
+                        <property name="tooltip-text">Genel anahtarı kopyala (sunucunun ~/.ssh/authorized_keys dosyasına eklenir)</property>
+                        <property name="valign">center</property>
+                        <style>
+                          <class name="flat"/>
+                        </style>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+                <child>
+                  <object class="AdwActionRow" id="usage_row">
+                    <property name="title">Kullanan hostlar</property>
+                    <style>
+                      <class name="property"/>
+                    </style>
+                  </object>
+                </child>
+              </object>
+            </child>
+            <child>
+              <object class="AdwPreferencesGroup" id="passphrase_group">
+                <property name="visible">false</property>
+                <property name="title">Anahtar parolası</property>
+                <child>
+                  <object class="AdwPasswordEntryRow" id="passphrase_row">
+                    <property name="title">Anahtar parolası</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="AdwButtonRow" id="clear_passphrase_row">
+                    <property name="visible">false</property>
+                    <property name="title">Kayıtlı parolayı kaldır</property>
+                    <property name="start-icon-name">edit-clear-symbolic</property>
+                  </object>
+                </child>
+              </object>
+            </child>
+            <child>
+              <!-- Doğrulama ve ssh-keygen hataları burada gösterilir. -->
+              <object class="AdwPreferencesGroup" id="error_group">
+                <property name="visible">false</property>
+                <child>
+                  <object class="AdwActionRow" id="error_row">
+                    <property name="title">Olmadı</property>
+                    <property name="use-markup">false</property>
+                    <style>
+                      <class name="error"/>
+                    </style>
+                    <child type="prefix">
+                      <object class="GtkImage">
+                        <property name="icon-name">dialog-error-symbolic</property>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+              </object>
+            </child>
+            <child>
+              <object class="AdwPreferencesGroup" id="danger_group">
+                <property name="visible">false</property>
+                <child>
+                  <object class="AdwButtonRow" id="delete_row">
+                    <property name="title">Anahtarı sil</property>
+                    <property name="start-icon-name">user-trash-symbolic</property>
+                    <style>
+                      <class name="destructive-action"/>
+                    </style>
+                  </object>
+                </child>
+              </object>
+            </child>
+          </object>
+        </property>
+      </object>
+    </property>
+  </template>
+</interface>

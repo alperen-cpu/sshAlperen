@@ -8,7 +8,12 @@
 pub mod win {
     pub const SEARCH: &str = "search";
     pub const LOCAL_TAB: &str = "local-tab";
+    /// Bölünmüş sekmede odaktaki bölmeyi, değilse sekmeyi kapatır.
     pub const CLOSE_TAB: &str = "close-tab";
+    /// Odaktaki oturumu sağdaki yeni bölmede yeniden açar.
+    pub const SPLIT_RIGHT: &str = "split-right";
+    /// Odaktaki oturumu alttaki yeni bölmede yeniden açar.
+    pub const SPLIT_DOWN: &str = "split-down";
     pub const RECONNECT: &str = "reconnect";
     pub const COPY: &str = "copy";
     pub const PASTE: &str = "paste";
@@ -39,6 +44,15 @@ pub const SHORTCUTS: &[Shortcut] = &[
     Shortcut {
         action: win::CLOSE_TAB,
         accels: &["<Ctrl><Shift>w"],
+    },
+    // Terminator'daki gibi: E dikey çizgiyle (yan yana), O yatay çizgiyle (alt alta).
+    Shortcut {
+        action: win::SPLIT_RIGHT,
+        accels: &["<Ctrl><Shift>e"],
+    },
+    Shortcut {
+        action: win::SPLIT_DOWN,
+        accels: &["<Ctrl><Shift>o"],
     },
     Shortcut {
         action: win::RECONNECT,

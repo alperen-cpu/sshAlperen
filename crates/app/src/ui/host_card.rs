@@ -16,6 +16,8 @@ use gtk::{gdk, gio, glib};
 /// Hedefi `s` olanlar host kimliğini (`HostKey::token`) ya da grup/etiket adını alır.
 pub mod actions {
     pub const CONNECT: &str = "home.connect";
+    /// Son oturum sekmesinde yan bölmede bağlan.
+    pub const CONNECT_SPLIT: &str = "home.connect-split";
     pub const EDIT: &str = "home.edit";
     pub const TOGGLE_FAVORITE: &str = "home.toggle-favorite";
     /// Hedef: (host kimliği, grup adı) (`(ss)`); boş grup adı "gruptan çıkar".
@@ -285,6 +287,11 @@ fn card_menu(item: &HostItem, groups: &[GroupName]) -> gio::Menu {
 
     let main = gio::Menu::new();
     main.append_item(&action_item("Bağlan", actions::CONNECT, &target));
+    main.append_item(&action_item(
+        "Yan bölmede bağlan",
+        actions::CONNECT_SPLIT,
+        &target,
+    ));
     main.append_item(&action_item("Düzenle…", actions::EDIT, &target));
     menu.append_section(None, &main);
 
