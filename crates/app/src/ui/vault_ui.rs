@@ -101,10 +101,19 @@ fn show(
     } else {
         vec![&first]
     };
+    let list = boxed(&rows);
+    let remember = adw::SwitchRow::builder()
+        .title("Bu bilgisayarda hatırla")
+        .subtitle(
+            "Ana parola GNOME Anahtarlığı'nda saklanır; oturum açtığında kasa sorulmadan açılır",
+        )
+        .active(true)
+        .build();
+    list.append(&remember);
     let dialog = adw::AlertDialog::builder()
         .heading(heading)
         .body(&body)
-        .extra_child(&boxed(&rows))
+        .extra_child(&list)
         .default_response(OK)
         .close_response(CANCEL)
         .build();
@@ -155,6 +164,7 @@ fn show(
             let password = Secret::new(first.text().as_str());
             first.set_text("");
             second.set_text("");
+            let remember = remember.is_active();
             let (parent, vault, reason, skip, on_done) = (
                 parent.clone(),
                 vault.clone(),
@@ -163,8 +173,13 @@ fn show(
                 on_done.clone(),
             );
             glib::spawn_future_local(async move {
-                match vault.unlock(password).await {
-                    Ok(()) => on_done(Outcome::Unlocked),
+                match vault.unlock(password.clone()).await {
+                    Ok(()) => {
+                        if remember && let Err(e) = vault.remember(&password).await {
+                            tracing::warn!("ana parola anahtarlığa kaydedilemedi: {e}");
+                        }
+                        on_done(Outcome::Unlocked);
+                    }
                     Err(e) => show(parent, vault, reason, skip, Some(e), on_done),
                 }
             });

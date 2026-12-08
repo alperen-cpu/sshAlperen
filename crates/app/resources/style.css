@@ -360,3 +360,22 @@ button:drop(active) {
   border: 2px solid alpha(@accent_bg_color, 0.8);
   border-radius: 8px;
 }
+
+/* Bölünmüş ekranda bölmenin başlık şeridi (tutup sürüklenir). */
+.pane-header {
+  padding: 2px 4px 2px 8px;
+  min-height: 26px;
+  background-color: alpha(currentColor, 0.05);
+  border-bottom: 1px solid alpha(currentColor, 0.1);
+  font-size: 0.9em;
+}
+
+.focused-pane .pane-header {
+  background-color: alpha(@accent_bg_color, 0.15);
+}
+
+/* Bölme sürüklenirken sekme çubuğu: bırakınca ayrı sekme olur. */
+.app-titlebar.drop-new-tab {
+  background-color: alpha(@accent_bg_color, 0.25);
+  box-shadow: inset 0 0 0 2px alpha(@accent_bg_color, 0.8);
+}

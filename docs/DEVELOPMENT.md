@@ -83,6 +83,11 @@ make run LOG=sshalperen=debug,warn
 
 Bağımlılık eklerken ya da güncellerken `make audit deny` ayrıca çalıştırılmalı.
 
+`model/keyring.rs` (ana parolayı GNOME Anahtarlığı'nda hatırlama, ADR 0010)
+değişince `make keyring-test` de çalıştır: test, geçici bir ev dizininde kendi
+`gnome-keyring-daemon`ını açar; gerçek anahtarlığına yazmaz. `make check`
+içinde değildir (D-Bus oturumu ve anahtarlık servisi ister).
+
 ## Git
 
 - Depo SHA-256 nesne biçimini kullanıyor. GitHub bunu saklıyor ve

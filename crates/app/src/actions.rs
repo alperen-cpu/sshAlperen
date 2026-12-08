@@ -14,6 +14,8 @@ pub mod win {
     pub const SPLIT_RIGHT: &str = "split-right";
     /// Odaktaki oturumu alttaki yeni bölmede yeniden açar.
     pub const SPLIT_DOWN: &str = "split-down";
+    /// Odaktaki bölmeyi kendi sekmesine taşır.
+    pub const DETACH_PANE: &str = "detach-pane";
     pub const RECONNECT: &str = "reconnect";
     pub const COPY: &str = "copy";
     pub const PASTE: &str = "paste";

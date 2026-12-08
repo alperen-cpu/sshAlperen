@@ -49,7 +49,8 @@ iş "ileride" diye koda yarım bırakılmaz; buraya yazılır.
 - [x] `~/.ssh/config` değişince listeyi kendiliğinden yenileme (yenile düğmesi kaldırıldı)
 - [x] Bölünmüş ekran: sağa/alta böl, yan bölmede bağlan (ADR 0009)
 - [x] Sekmeyi sürükleyip açık oturumun kenarına bırakarak bölme, önizlemeli
-- [ ] Bölmeyi geri ayırıp ayrı sekme yapma (sürükleyerek)
+- [x] Bölmeyi sürükleyip ayrı sekme yapma ya da başka bölmenin kenarına taşıma
+- [x] Kasa ana parolası isteğe bağlı GNOME Anahtarlığı'nda hatırlanır (ADR 0010)
 - [ ] Bölmeler arasında klavyeyle gezinme; bölme düzenini hatırlama
 - [x] Anahtar ekleme/düzenleme sağdan açılan panelde (açılır pencere yok)
 - [x] İşletim sistemi algılama her zaman açık (tercihlerdeki anahtar kaldırıldı)

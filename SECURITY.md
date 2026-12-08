@@ -22,6 +22,7 @@ erişim, kullanıcının config dosyaları.
 | İşletim sistemi algılamasında kötü niyetli sunucu çıktısı | Çıktı 16 KiB ile sınırlı, yalnızca bilinen adlarla eşleştirilir, gösterilmez/saklanmaz; süreç 20 sn'de sonlanır (ADR 0006) |
 | Algılama için açılan ssh paylaşım soketinin kötüye kullanılması | Soket `$XDG_RUNTIME_DIR/sshalperen` (`0700`) altında, rastgele adlı, `0600`; yalnızca algılama gerekirken ve oturum sürerken var (`ControlPersist=no`); `XDG_RUNTIME_DIR` yoksa açılmaz. Aynı kullanıcının süreçleri kullanabilir (ADR 0006 eki) |
 | Kasa dosyasının çalınması | Argon2id (64 MiB, 3 tur) + XChaCha20-Poly1305; başlık doğrulanır, değiştirilmiş dosya açılmaz; KDF ayarları sınırlı. Güvenlik ana parolanın gücüne bağlıdır (en az 8 karakter) |
+| Hatırlanan ana parolanın okunması | İsteğe bağlı (kilit açma penceresinde "Bu bilgisayarda hatırla"); yalnızca GNOME Anahtarlığı'nda (Secret Service, şifreli oturumla) durur, uygulama dosyalarında değil. Anahtarlık kullanıcının giriş parolasıyla şifrelidir; oturum açıkken aynı kullanıcının süreçleri okuyabilir (kapsam dışı ile aynı sınır). Anahtarlıktan "unut" ile silinir (ADR 0010) |
 | Parolanın yanlış hosta verilmesi (atlama sunucusu, benzer adlı host) | Soru `ssh -G` ile çözülen `user@host` ile **tam** eşleşmeli; her cevap bir kez; eşleşmeyen sorular kullanıcıya terminalde sorulur (ADR 0008) |
 | Parolanın `ps`/ortam/günlükte görünmesi | Parola ortamda ve komut satırında yoktur; yalnızca belirteç vardır. Askpass soketi `0700` dizinde, bağlananın kullanıcı kimliği denetlenir; sorular ve cevaplar günlüğe yazılmaz |
 | Kasadan çıkarılan anahtarın diskte kalması | Geçici dosya `$XDG_RUNTIME_DIR` (bellekte) altında `0600`; sekme/uygulama kapanınca, çökmeden sonra açılışta silinir (ADR 0008) |
@@ -39,7 +40,8 @@ kendisindeki açıklar (Ubuntu güncellemeleriyle kapanır).
    `known_hosts` kontrolü sistemdeki OpenSSH'a aittir (ADR 0001).
 2. **Parola ve özel anahtar yalnızca şifreli kasada durur** (ADR 0007):
    ana paroladan Argon2id, içerik XChaCha20-Poly1305 (RustCrypto). Ana parola
-   saklanmaz; kasa kilitliyken içerik bellekte yoktur. Kasadaki bilgiler
+   uygulama dosyalarında saklanmaz; kullanıcı isterse yalnızca GNOME
+   Anahtarlığı'nda hatırlanır (ADR 0010). Kasa kilitliyken içerik bellekte yoktur. Kasadaki bilgiler
    ssh'ye ortam ya da komut satırıyla değil askpass köprüsüyle, yalnızca
    doğru hostun sorusuna ve bir kez verilir (ADR 0008). Başka hiçbir dosyada
    gizli bilgi yoktur.

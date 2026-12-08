@@ -102,6 +102,17 @@ fn install_actions(klass: &mut <imp::KeychainPage as ObjectSubclass>::Class) {
             Err(e) => target.toast(&e),
         });
     });
+    klass.install_action("keychain.forget-password", None, |page, _, _| {
+        let page = page.clone();
+        glib::spawn_future_local(async move {
+            match page.vault().forget_remembered().await {
+                Ok(()) => {
+                    page.toast("Ana parola artık hatırlanmıyor; bir sonraki açılışta sorulacak")
+                }
+                Err(e) => page.toast(&format!("Anahtarlıktan silinemedi: {e}")),
+            }
+        });
+    });
     klass.install_action("keychain.generate", None, |page, _, _| {
         page.open_editor(KeyEditTarget::Generate);
     });

@@ -18,6 +18,7 @@ store.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 vte4.workspace = true
+oo7 = { version = "0.7", default-features = false, features = ["async-std", "native_crypto"] }
 
 [build-dependencies]
 glib-build-tools.workspace = true

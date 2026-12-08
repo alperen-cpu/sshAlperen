@@ -21,7 +21,7 @@
                    başlığı ortalamaya çalıştığı için sekmelerin solunda boşluk kalır. -->
               <object class="GtkWindowHandle">
                 <property name="child">
-                  <object class="GtkBox">
+                  <object class="GtkBox" id="titlebar">
                     <property name="spacing">6</property>
                     <style>
                       <class name="app-titlebar"/>
@@ -123,6 +123,10 @@
       </item>
     </section>
     <section>
+      <item>
+        <attribute name="label">Bölmeyi ayrı sekmeye al</attribute>
+        <attribute name="action">win.detach-pane</attribute>
+      </item>
       <item>
         <attribute name="label">Bölmeyi kapat</attribute>
         <attribute name="action">win.close-tab</attribute>

@@ -28,7 +28,9 @@ Gereken en düşük sürümler: GTK 4.18, libadwaita 1.8, VTE 0.80 (Ubuntu 26.04
 
 Bir oturum sekmesini başlığından tutup açık oturumun üstüne sürükle:
 bırakacağın kenar (sağ, sol, üst, alt) önizlenir; bırakınca iki oturum aynı
-sekmede yan yana / alt alta olur.
+sekmede yan yana / alt alta olur. Bölünmüş ekranda bölmenin üstündeki
+şeridi tutup sekme çubuğuna bırakırsan bölme yeniden ayrı sekme olur; başka
+bir bölmenin kenarına bırakırsan oraya taşınır.
 | Ctrl+Shift+R | Yeniden bağlan (bağlantı koptuysa Enter da olur) |
 | Ctrl+Shift+C / V | Kopyala / yapıştır |
 | Ctrl+, | Tercihler |

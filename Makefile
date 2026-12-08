@@ -8,7 +8,7 @@ CARGO ?= cargo
 DEV_CONFIG := $(CURDIR)/target/dev-config
 LOG ?= debug
 
-.PHONY: help run run-clean inspect watch release fmt lint test smoke screenshot check audit install uninstall deb deny tools clean
+.PHONY: help run run-clean inspect watch release fmt lint test keyring-test smoke screenshot check audit install uninstall deb deny tools clean
 
 help: ## Komutları listele
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) \
@@ -66,6 +66,9 @@ lint: ## clippy (uyarılar hata sayılır)
 
 test: ## Tüm testler
 	$(CARGO) test --workspace --locked
+
+keyring-test: ## Ana parolayı hatırlama testi (geçici gnome-keyring; ADR 0010)
+	scripts/keyring-test.sh
 
 smoke: ## Arayüz duman testi: şablonlar, CSS, açılış (GTK uyarısı = hata)
 	scripts/smoke.sh

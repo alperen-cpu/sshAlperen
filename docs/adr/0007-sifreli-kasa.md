@@ -31,7 +31,8 @@ bağımsız bir ana parolayla korunsun.
 - İçerik (`domain::vault::VaultData`): hosta bağlı parola ve anahtar seçimi;
   anahtarlar (ad, algoritma, parmak izi, genel anahtar, OpenSSH biçiminde
   özel anahtar, isteğe bağlı anahtar parolası).
-- Ana parola saklanmaz. Türetilen anahtar ve içerik yalnızca kilit açıkken
+- Ana parola saklanmaz (2026-12-08 eki: kullanıcı isterse GNOME
+  Anahtarlığı'nda hatırlanır, ADR 0010). Türetilen anahtar ve içerik yalnızca kilit açıkken
   bellektedir; kilitlenince ve uygulama kapanınca silinir (`zeroize`). Gizli
   değerler `Secret` tipindedir: `Debug` çıktısında görünmez.
 - Ana parola en az 8 karakter. Unutulursa kasa kurtarılamaz (arayüzde söylenir).

@@ -4,6 +4,7 @@
 pub mod askpass;
 mod host_object;
 mod hosts_service;
+mod keyring;
 mod library_service;
 pub mod os_probe;
 mod persisted;

@@ -71,6 +71,7 @@ ACTIONS=(
   "local-tab|[]"
   "split-right|[]"
   "split-down|[]"
+  "detach-pane|[]"
   "preferences|[]"
   "new-host|[]"
   "edit-host|[<'c:db'>]"

@@ -2,6 +2,9 @@
 //! bellekte yoktur; kilit açıkken `UnlockedVault` burada durur ve kilitlenince
 //! (ya da uygulama kapanınca) bellekten silinir.
 //!
+//! Ana parola istenirse GNOME Anahtarlığı'nda hatırlanır (ADR 0010,
+//! `model::keyring`); açılışta oradan okunup kasa sorulmadan açılır.
+//!
 //! Argon2 yavaş olduğu için kilit açma, oluşturma ve parola değiştirme ayrı
 //! bir iş parçacığında yapılır. Değişiklikler hemen kaydedilir (şifreleme
 //! hızlıdır; anahtar zaten türetilmiştir).
@@ -138,6 +141,7 @@ impl VaultService {
     /// Ana parolayı değiştirir.
     pub async fn change_password(&self, new_password: Secret) -> Result<(), String> {
         let mut vault = self.imp().unlocked.take().ok_or("Kasa kilitli")?;
+        let remembered = new_password.clone();
         let (vault, result) = gtk::gio::spawn_blocking(move || {
             let r = vault.change_password(&new_password);
             (vault, r)
@@ -145,7 +149,49 @@ impl VaultService {
         .await
         .map_err(|_| "Parola değiştirilemedi".to_string())?;
         self.imp().unlocked.replace(Some(vault));
-        result.map_err(|e| message(&e))
+        result.map_err(|e| message(&e))?;
+        // Hatırlanıyorsa anahtarlıktaki parola da yenilenir.
+        if let Some(path) = self.path()
+            && super::keyring::load(&path).await.is_some()
+        {
+            super::keyring::save(&path, &remembered).await?;
+        }
+        Ok(())
+    }
+
+    fn path(&self) -> Option<std::path::PathBuf> {
+        self.file().map(|f| f.path().to_path_buf())
+    }
+
+    /// Hatırlanan ana parolayla kilidi açar. Parola artık tutmuyorsa (ör. başka
+    /// yerde değiştirildi) kaydı siler. Açıldıysa `true`.
+    pub async fn unlock_remembered(&self) -> bool {
+        let Some(path) = self.path() else {
+            return false;
+        };
+        let Some(password) = super::keyring::load(&path).await else {
+            return false;
+        };
+        match self.unlock(password).await {
+            Ok(()) => true,
+            Err(e) => {
+                tracing::info!("hatırlanan ana parola kasayı açmadı: {e}");
+                let _ = super::keyring::forget(&path).await;
+                false
+            }
+        }
+    }
+
+    /// Ana parolayı GNOME Anahtarlığı'nda hatırlar.
+    pub async fn remember(&self, password: &Secret) -> Result<(), String> {
+        let path = self.path().ok_or("Kasa konumu yok")?;
+        super::keyring::save(&path, password).await
+    }
+
+    /// Hatırlanan ana parolayı anahtarlıktan siler.
+    pub async fn forget_remembered(&self) -> Result<(), String> {
+        let path = self.path().ok_or("Kasa konumu yok")?;
+        super::keyring::forget(&path).await
     }
 }
 

@@ -172,6 +172,10 @@
         <attribute name="label">Ana parolayı değiştir…</attribute>
         <attribute name="action">keychain.change-password</attribute>
       </item>
+      <item>
+        <attribute name="label">Ana parolayı bu bilgisayarda unut</attribute>
+        <attribute name="action">keychain.forget-password</attribute>
+      </item>
     </section>
   </menu>
 </interface>

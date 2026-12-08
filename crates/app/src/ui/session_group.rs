@@ -106,6 +106,7 @@ impl SessionGroup {
         let group: Self = glib::Object::new();
         group.set_child(Some(first));
         group.imp().focused.replace(first.downgrade());
+        group.update_focus_marks();
         group
     }
 
@@ -180,6 +181,7 @@ impl SessionGroup {
     /// grup boşalır.
     pub fn take_all(&self) -> Option<gtk::Widget> {
         let root = self.child()?;
+        release_focus(&root);
         self.set_child(None::<&gtk::Widget>);
         self.changed();
         Some(root)
@@ -190,6 +192,7 @@ impl SessionGroup {
         let Some(parent) = page.parent() else {
             return self.pages().is_empty();
         };
+        release_focus(page.upcast_ref());
         if let Ok(paned) = parent.clone().downcast::<gtk::Paned>() {
             let start = paned.start_child();
             let sibling = if start.as_ref() == Some(page.upcast_ref()) {
@@ -251,6 +254,7 @@ impl SessionGroup {
         let pages = self.pages();
         let focused = self.focused();
         for page in &pages {
+            page.set_header_visible(pages.len() > 1);
             if pages.len() > 1 && Some(page) == focused.as_ref() {
                 page.add_css_class(FOCUSED_CLASS);
             } else {
@@ -295,6 +299,20 @@ fn keep_centered(paned: &gtk::Paned) {
         }
     ));
     paned.add_controller(drag);
+}
+
+/// Odak `part`ın içindeyse bırakılır. Odaktaki widget ağaçtan çıkarılırsa
+/// `Paned` son odağını bulamaz ve GTK uyarı verir.
+fn release_focus(part: &gtk::Widget) {
+    let Some(root) = part.root() else {
+        return;
+    };
+    if root
+        .focus()
+        .is_some_and(|f| f == *part || f.is_ancestor(part))
+    {
+        root.set_focus(None::<&gtk::Widget>);
+    }
 }
 
 fn collect(widget: &gtk::Widget, out: &mut Vec<TerminalPage>) {

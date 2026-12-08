@@ -38,6 +38,13 @@ durum işareti).
     sonuna geri taşınır.
   - Odak takibi `TerminalPage`dedir (grubu her seferinde ağaçta bulur), çünkü
     bölme gruplar arasında taşınabilir.
+- **Bölmeyi geri ayırma / taşıma:** ekran bölünmüşken her bölmenin üstünde
+  ince bir başlık şeridi vardır (terminal fare sürüklemesini metin seçmek için
+  kullandığından tutamak gerekir). Şerit sürüklenince içerik `TerminalPage`
+  nesnesidir: sekme çubuğuna bırakılırsa bölme kendi sekmesine geçer, başka
+  bir bölmenin kenarına bırakılırsa oraya taşınır (aynı önizleme). Şeritteki
+  düğmeler ve "Bölmeyi ayrı sekmeye al" menüsü aynı işi sürüklemeden yapar.
+  Bölme ağaçtan çıkarılmadan önce odak bırakılır (`Paned` uyarısı).
 - Odak, sekme başlığı ("web-1 +2"), simge ve durum işareti odaktaki
   oturumdan gelir. Ctrl+Shift+W önce bölmeyi, son bölmede sekmeyi kapatır;
   bağlantı açıksa sorar.

@@ -5,6 +5,9 @@
 //! yalnızca VTE olaylarını durum makinesine iletir ve sonucu gösterir.
 //! Bağlantı bitince üstte bir şerit "Çıktıyı kopyala" ve "Yeniden bağlan"
 //! sunar. Terminalde seçilen metin otomatik olarak panoya kopyalanır.
+//! Ekran bölünmüşken üstte ince bir başlık şeridi görünür: tutup sürükleyerek
+//! bölme taşınır ya da ayrı sekme yapılır (ADR 0009); düğmeleri aynı işi ve
+//! kapatmayı yapar. Ne yapılacağına pencere karar verir (sinyaller).
 
 use std::cell::{Cell, OnceCell, RefCell};
 use std::rc::Rc;
@@ -29,6 +32,9 @@ mod imp {
         pub terminal: vte4::Terminal,
         /// Bağlantı bitince görünen şerit.
         pub bar: gtk::Revealer,
+        /// Bölünmüş ekrandaki başlık şeridi (tek bölmede gizli).
+        pub header: gtk::Box,
+        pub header_label: gtk::Label,
         pub bar_label: gtk::Label,
         pub spec: OnceCell<SessionSpec>,
         pub command: OnceCell<CommandLine>,
@@ -60,7 +66,14 @@ mod imp {
     impl ObjectImpl for TerminalPage {
         fn signals() -> &'static [Signal] {
             static SIGNALS: OnceLock<Vec<Signal>> = OnceLock::new();
-            SIGNALS.get_or_init(|| vec![Signal::builder("state-changed").build()])
+            SIGNALS.get_or_init(|| {
+                vec![
+                    Signal::builder("state-changed").build(),
+                    // Başlık şeridindeki düğmeler.
+                    Signal::builder("detach-requested").build(),
+                    Signal::builder("close-requested").build(),
+                ]
+            })
         }
 
         fn dispose(&self) {
@@ -80,6 +93,7 @@ mod imp {
             palette::follow_style(term);
 
             let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
+            content.append(&obj.build_header());
             content.append(&obj.build_bar());
             content.append(term);
             obj.set_child(Some(&content));
@@ -173,6 +187,92 @@ glib::wrapper! {
 }
 
 impl TerminalPage {
+    /// Bölünmüş ekranda bölmenin başlık şeridi: oturum adı, ayrı sekmeye al,
+    /// kapat. Şeridin kendisi sürüklenebilir (içerik: bu sayfa).
+    fn build_header(&self) -> gtk::Box {
+        let imp = self.imp();
+        let header = &imp.header;
+        header.set_visible(false);
+        header.set_spacing(4);
+        header.add_css_class("pane-header");
+        header.set_cursor_from_name(Some("grab"));
+        header.set_tooltip_text(Some(
+            "Sürükle: sekme çubuğuna bırakınca ayrı sekme olur, başka bölmenin kenarına bırakınca oraya taşınır",
+        ));
+        let grip = gtk::Image::from_icon_name("list-drag-handle-symbolic");
+        grip.add_css_class("dim-label");
+        let label = &imp.header_label;
+        label.set_hexpand(true);
+        label.set_xalign(0.0);
+        label.set_ellipsize(pango::EllipsizeMode::End);
+        let detach = gtk::Button::builder()
+            .icon_name("window-new-symbolic")
+            .tooltip_text("Ayrı sekmeye al")
+            .css_classes(["flat", "circular"])
+            .build();
+        detach.connect_clicked(glib::clone!(
+            #[weak(rename_to = page)]
+            self,
+            move |_| page.emit_by_name::<()>("detach-requested", &[])
+        ));
+        let close = gtk::Button::builder()
+            .icon_name("window-close-symbolic")
+            .tooltip_text("Bölmeyi kapat")
+            .css_classes(["flat", "circular"])
+            .build();
+        close.connect_clicked(glib::clone!(
+            #[weak(rename_to = page)]
+            self,
+            move |_| page.emit_by_name::<()>("close-requested", &[])
+        ));
+        header.append(&grip);
+        header.append(label);
+        header.append(&detach);
+        header.append(&close);
+
+        let drag = gtk::DragSource::new();
+        drag.set_actions(gdk::DragAction::MOVE);
+        drag.connect_prepare(glib::clone!(
+            #[weak(rename_to = page)]
+            self,
+            #[upgrade_or]
+            None,
+            move |_, _, _| Some(gdk::ContentProvider::for_value(&page.to_value()))
+        ));
+        drag.connect_drag_begin(glib::clone!(
+            #[weak]
+            header,
+            move |source, _| {
+                let icon = gtk::WidgetPaintable::new(Some(&header));
+                source.set_icon(Some(&icon), 16, 16);
+            }
+        ));
+        header.add_controller(drag);
+        header.clone()
+    }
+
+    /// Başlık şeridi yalnızca ekran bölünmüşken görünür (`SessionGroup`).
+    pub fn set_header_visible(&self, visible: bool) {
+        let imp = self.imp();
+        imp.header_label.set_label(&self.title());
+        imp.header.set_visible(visible);
+    }
+
+    pub fn connect_detach_requested<F: Fn(&Self) + 'static>(&self, f: F) -> glib::SignalHandlerId {
+        self.connect_closure(
+            "detach-requested",
+            false,
+            glib::closure_local!(move |page: &Self| f(page)),
+        )
+    }
+
+    pub fn connect_close_requested<F: Fn(&Self) + 'static>(&self, f: F) -> glib::SignalHandlerId {
+        self.connect_closure(
+            "close-requested",
+            false,
+            glib::closure_local!(move |page: &Self| f(page)),
+        )
+    }
     /// Bağlantı bitince görünen şerit: durum, çıktıyı kopyala, yeniden bağlan.
     fn build_bar(&self) -> gtk::Revealer {
         let imp = self.imp();

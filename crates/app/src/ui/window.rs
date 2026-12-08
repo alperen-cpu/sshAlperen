@@ -58,6 +58,8 @@ mod imp {
         #[template_child]
         pub tabs_overlay: TemplateChild<gtk::Overlay>,
         #[template_child]
+        pub titlebar: TemplateChild<gtk::Box>,
+        #[template_child]
         pub drop_preview: TemplateChild<gtk::Box>,
         /// Görünmeyen sekme görünümü: libadwaita'nın "yeni pencere" istediği
         /// sekmeler buraya alınır (bkz. `setup_tab_drop`).
@@ -127,11 +129,23 @@ impl Window {
         win
     }
 
+    /// Açılışta kasa: GNOME Anahtarlığı'nda hatırlanıyorsa sorulmadan açılır
+    /// (ADR 0010), değilse ana parola sorulur.
     fn unlock_vault_at_startup(&self) {
-        let vault = &self.ctx().vault;
-        if vault.exists() && !vault.is_unlocked() {
-            vault_ui::unlock(self, vault, None, None, |_| {});
+        let vault = self.ctx().vault.clone();
+        if !vault.exists() || vault.is_unlocked() {
+            return;
         }
+        glib::spawn_future_local(glib::clone!(
+            #[weak(rename_to = win)]
+            self,
+            async move {
+                if vault.unlock_remembered().await || vault.is_unlocked() {
+                    return;
+                }
+                vault_ui::unlock(&win, &vault, None, None, |_| {});
+            }
+        ));
     }
 
     /// `ssh`nin bilinmeyen host anahtarı sorusu terminal yerine bu pencerede
@@ -277,6 +291,7 @@ impl Window {
             }
         ));
         imp.tabs_overlay.add_controller(target);
+        self.setup_pane_drop();
 
         let parking = adw::TabView::new();
         parking.connect_page_attached(glib::clone!(
@@ -298,6 +313,120 @@ impl Window {
             move |_| win.imp().parking.get().cloned()
         ));
         let _ = imp.parking.set(parking);
+    }
+
+    /// Bölme başlığından sürüklenen oturum (`TerminalPage`): sekme çubuğuna
+    /// bırakılırsa ayrı sekme olur; bir bölmenin kenarına bırakılırsa oraya
+    /// taşınır. Sekme sürüklemedeki gibi önizlenir.
+    fn setup_pane_drop(&self) {
+        let imp = self.imp();
+        let target = gtk::DropTarget::new(TerminalPage::static_type(), gdk::DragAction::MOVE);
+        target.set_preload(true);
+        target.set_propagation_phase(gtk::PropagationPhase::Capture);
+        target.connect_motion(glib::clone!(
+            #[weak(rename_to = win)]
+            self,
+            #[upgrade_or]
+            gdk::DragAction::empty(),
+            move |target, x, y| {
+                let dragged = target.value().and_then(|v| v.get::<TerminalPage>().ok());
+                match (dragged, win.drop_spot_any(x, y)) {
+                    (Some(dragged), Some((_, pane, _))) if pane != dragged => gdk::DragAction::MOVE,
+                    _ => {
+                        win.imp().drop_preview.set_visible(false);
+                        gdk::DragAction::empty()
+                    }
+                }
+            }
+        ));
+        target.connect_leave(glib::clone!(
+            #[weak(rename_to = win)]
+            self,
+            move |_| win.imp().drop_preview.set_visible(false)
+        ));
+        target.connect_drop(glib::clone!(
+            #[weak(rename_to = win)]
+            self,
+            #[upgrade_or]
+            false,
+            move |_, value, x, y| {
+                let spot = win.drop_spot_any(x, y);
+                win.imp().drop_preview.set_visible(false);
+                let Ok(page) = value.get::<TerminalPage>() else {
+                    return false;
+                };
+                let Some((group, pane, edge)) = spot.filter(|(_, pane, _)| *pane != page) else {
+                    return false;
+                };
+                win.move_pane(&page, &group, &pane, edge);
+                true
+            }
+        ));
+        imp.tabs_overlay.add_controller(target);
+
+        // Sekme çubuğu: ayrı sekme.
+        let titlebar = imp.titlebar.get();
+        let target = gtk::DropTarget::new(TerminalPage::static_type(), gdk::DragAction::MOVE);
+        target.set_propagation_phase(gtk::PropagationPhase::Capture);
+        target.connect_enter(glib::clone!(
+            #[weak]
+            titlebar,
+            #[upgrade_or]
+            gdk::DragAction::empty(),
+            move |_, _, _| {
+                titlebar.add_css_class("drop-new-tab");
+                gdk::DragAction::MOVE
+            }
+        ));
+        target.connect_leave(glib::clone!(
+            #[weak]
+            titlebar,
+            move |_| titlebar.remove_css_class("drop-new-tab")
+        ));
+        target.connect_drop(glib::clone!(
+            #[weak(rename_to = win)]
+            self,
+            #[weak]
+            titlebar,
+            #[upgrade_or]
+            false,
+            move |_, value, _, _| {
+                titlebar.remove_css_class("drop-new-tab");
+                let Ok(page) = value.get::<TerminalPage>() else {
+                    return false;
+                };
+                win.detach_pane(&page);
+                true
+            }
+        ));
+        titlebar.add_controller(target);
+    }
+
+    /// Bölmeyi `pane`in `edge` kenarına taşır (aynı ya da başka sekmede).
+    /// Kaynak sekme boşalırsa kapanır.
+    fn move_pane(
+        &self,
+        page: &TerminalPage,
+        group: &SessionGroup,
+        pane: &TerminalPage,
+        edge: Edge,
+    ) {
+        let Some(source) = Self::group_of(page) else {
+            return;
+        };
+        let page = page.clone();
+        let emptied = source.remove(&page);
+        group.insert(pane, page.upcast_ref(), edge);
+        if emptied
+            && source != *group
+            && let Some(tab) = self.tab_of(&source)
+        {
+            self.imp().tab_view.close_page(&tab);
+        }
+        if let Some(tab) = self.tab_of(group) {
+            self.imp().tab_view.set_selected_page(&tab);
+        }
+        page.grab_focus();
     }
 
     /// Park görünümüne düşen sekme: bölmeleri taşındıysa kapatılır, değilse
@@ -718,17 +847,18 @@ impl Window {
                 group.split(&page, orientation);
                 group
             }
-            _ => {
-                let group = SessionGroup::new(&page);
-                group.connect_changed(glib::clone!(
-                    #[weak(rename_to = win)]
-                    self,
-                    move |group| win.update_tab(group)
-                ));
-                tab_view.append(&group);
-                group
-            }
+            _ => self.add_tab(&page),
         };
+        page.connect_detach_requested(glib::clone!(
+            #[weak(rename_to = win)]
+            self,
+            move |page| win.detach_pane(page)
+        ));
+        page.connect_close_requested(glib::clone!(
+            #[weak(rename_to = win)]
+            self,
+            move |page| win.close_pane(page)
+        ));
         self.update_tab(&group);
         if let Some(tab) = self.tab_of(&group) {
             tab_view.set_selected_page(&tab);
@@ -741,6 +871,7 @@ impl Window {
     /// Sekmenin başlığı, simgesi ve durum işareti odaktaki oturumdan gelir;
     /// bölünmüşse başlığa diğer bölmelerin sayısı eklenir.
     fn update_tab(&self, group: &SessionGroup) {
+        self.update_split_actions();
         let Some(tab) = self.tab_of(group) else {
             return;
         };
@@ -877,9 +1008,56 @@ impl Window {
             tab_view.close_page(&tab);
             return;
         };
-        let Some(page) = group.focused() else {
+        if let Some(page) = group.focused() {
+            self.close_pane(&page);
+        }
+    }
+
+    /// Yeni sekme açar; içinde yalnızca `page` vardır.
+    fn add_tab(&self, page: &TerminalPage) -> SessionGroup {
+        let group = SessionGroup::new(page);
+        group.connect_changed(glib::clone!(
+            #[weak(rename_to = win)]
+            self,
+            move |group| win.update_tab(group)
+        ));
+        self.imp().tab_view.append(&group);
+        group
+    }
+
+    /// Bölmeyi bulunduğu sekmeden çıkarıp kendi sekmesine taşır. Oturum
+    /// yeniden başlamaz.
+    fn detach_pane(&self, page: &TerminalPage) {
+        let Some(group) = Self::group_of(page) else {
             return;
         };
+        if group.pages().len() <= 1 {
+            return;
+        }
+        let page = page.clone();
+        group.remove(&page);
+        let new_group = self.add_tab(&page);
+        self.update_tab(&new_group);
+        let tab_view = &self.imp().tab_view;
+        if let Some(tab) = self.tab_of(&new_group) {
+            tab_view.set_selected_page(&tab);
+        }
+        page.grab_focus();
+    }
+
+    /// Bölünmüş sekmede bir bölmeyi kapatır (bağlantı açıksa sorar); tek
+    /// bölmeyse sekmeyi kapatır.
+    fn close_pane(&self, page: &TerminalPage) {
+        let Some(group) = Self::group_of(page) else {
+            return;
+        };
+        if group.pages().len() <= 1 {
+            if let Some(tab) = self.tab_of(&group) {
+                self.imp().tab_view.close_page(&tab);
+            }
+            return;
+        }
+        let page = page.clone();
         if !page.is_live() {
             group.remove(&page);
             return;
@@ -912,6 +1090,13 @@ impl Window {
     /// Bölme eylemleri yalnızca bir oturum sekmesindeyken açık.
     fn update_split_actions(&self) {
         let on_session = self.current_group().is_some();
+        let split = self.current_group().is_some_and(|g| g.pages().len() > 1);
+        if let Some(action) = self
+            .lookup_action(win::DETACH_PANE)
+            .and_downcast::<gio::SimpleAction>()
+        {
+            action.set_enabled(split);
+        }
         for name in [win::SPLIT_RIGHT, win::SPLIT_DOWN] {
             if let Some(action) = self.lookup_action(name).and_downcast::<gio::SimpleAction>() {
                 action.set_enabled(on_session);
@@ -984,6 +1169,13 @@ impl Window {
                 .build(),
             gio::ActionEntry::builder(win::SPLIT_RIGHT)
                 .activate(|w: &Self, _, _| w.split_current(gtk::Orientation::Horizontal))
+                .build(),
+            gio::ActionEntry::builder(win::DETACH_PANE)
+                .activate(|w: &Self, _, _| {
+                    if let Some(page) = w.current_session() {
+                        w.detach_pane(&page);
+                    }
+                })
                 .build(),
             gio::ActionEntry::builder(win::SPLIT_DOWN)
                 .activate(|w: &Self, _, _| w.split_current(gtk::Orientation::Vertical))
