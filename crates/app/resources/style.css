@@ -201,6 +201,23 @@ flowbox.host-grid > flowboxchild:hover .host-tile {
   box-shadow: 0 4px 14px var(--ls-shadow), 0 0 0 1px var(--ls-accent);
 }
 
+/* Liste görünümü: kart tek satır (host_card.rs: set_list_layout). */
+flowbox.host-grid.list > flowboxchild {
+  border-radius: 14px;
+}
+
+.host-tile.list {
+  min-width: 0;
+  padding: 8px 8px 8px 10px;
+  border-radius: 14px;
+}
+
+.host-tile.list .host-avatar {
+  min-width: 36px;
+  min-height: 36px;
+  border-radius: 12px;
+}
+
 /* Sürükle-bırak: sürüklenen kart soluk, bırakılabilecek yer vurgulu. */
 .host-tile.dragging {
   opacity: 0.4;

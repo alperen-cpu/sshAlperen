@@ -770,7 +770,7 @@ impl Window {
             programs: ctx.programs.clone(),
             askpass: ctx.askpass.clone(),
         };
-        let home = HomePage::new(&ctx.hosts, &ctx.library, &ctx.vault, tools);
+        let home = HomePage::new(&ctx.hosts, &ctx.library, &ctx.vault, &ctx.settings, tools);
         home.connect_session_requested(glib::clone!(
             #[weak(rename_to = win)]
             self,
@@ -1177,6 +1177,13 @@ impl Window {
             .os_probe_target(&spec)
             .and_then(|_| os_probe::new_control_socket());
         let command = spec.command(&ctx.programs, control.as_ref());
+        // Hostlar ekranı en son bağlanılan hosttan başlar.
+        if let Some(key) = spec.host().cloned() {
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_secs());
+            ctx.library.update(|lib| lib.mark_used(&key, now));
+        }
         let page = TerminalPage::new(spec, command, &ctx.settings.get().terminal);
         page.set_env(secrets.env);
         if let Some(token) = secrets.token {

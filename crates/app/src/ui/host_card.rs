@@ -1,4 +1,5 @@
-//! Host ızgarasındaki kutucuk. Düzen `resources/ui/host-card.ui` içindedir.
+//! Host ızgarasındaki kutucuk ya da liste görünümündeki satır. Düzen
+//! `resources/ui/host-card.ui` içindedir.
 //!
 //! Kutucuk yalnızca gösterir; düğme ve menü öğeleri `home.*` eylemlerini
 //! (bkz. `home.rs`) host kimliğini (`HostKey::token`) hedef vererek tetikler.
@@ -42,6 +43,12 @@ mod imp {
     #[derive(Debug, Default, gtk::CompositeTemplate)]
     #[template(resource = "/io/github/alperen_cpu/SshAlperen/ui/host-card.ui")]
     pub struct HostCard {
+        #[template_child]
+        pub layout_box: TemplateChild<gtk::Box>,
+        #[template_child]
+        pub header_box: TemplateChild<gtk::Box>,
+        #[template_child]
+        pub text_box: TemplateChild<gtk::Box>,
         #[template_child]
         pub avatar_icon: TemplateChild<gtk::Image>,
         #[template_child]
@@ -108,6 +115,34 @@ impl Default for HostCard {
 }
 
 impl HostCard {
+    /// Liste görünümü: kart tek satır olur. Simge | ad, adres | etiketler |
+    /// yıldız, menü. Kartlar her yeniden kurulumda yeni oluşturulduğu için
+    /// yalnızca ızgaradan listeye geçiş gerekir.
+    pub fn set_list_layout(&self) {
+        let imp = self.imp();
+        let row = &imp.layout_box;
+        row.set_orientation(gtk::Orientation::Horizontal);
+        row.set_spacing(14);
+        // Simge başa, düğmeler sona.
+        imp.header_box.remove(&*imp.avatar_icon);
+        row.prepend(&*imp.avatar_icon);
+        row.reorder_child_after(&*imp.header_box, Some(&*imp.tags_box));
+        for child in [
+            imp.avatar_icon.upcast_ref::<gtk::Widget>(),
+            imp.text_box.upcast_ref(),
+            imp.tags_box.upcast_ref(),
+            imp.header_box.upcast_ref(),
+        ] {
+            child.set_valign(gtk::Align::Center);
+        }
+        imp.favorite_button.set_valign(gtk::Align::Center);
+        imp.menu_button.set_valign(gtk::Align::Center);
+        imp.text_box.set_hexpand(true);
+        // Başlıktaki boşluk ızgarada düğmeleri sağa iter; satırda genişlemesin.
+        imp.header_box.set_hexpand(false);
+        self.add_css_class("list");
+    }
+
     /// Kartı bir hosta bağlar. `groups`: menüde listelenecek mevcut gruplar.
     pub fn bind(&self, item: &HostItem, groups: &[GroupName]) {
         let imp = self.imp();

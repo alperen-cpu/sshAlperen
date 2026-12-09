@@ -180,6 +180,9 @@ pub struct HostMeta {
     /// bağlanırken kasa kilitliyse kilidi açmayı önermek için.
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub vault: bool,
+    /// Son bağlanılan an (Unix saniyesi). Liste en son bağlanılandan başlar.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    last_used: Option<u64>,
 }
 
 impl HostMeta {
@@ -191,11 +194,17 @@ impl HostMeta {
         self.os = os.map(|o| o.id().to_string());
     }
 
+    /// Son bağlanılan an (Unix saniyesi); hiç bağlanılmadıysa `None`.
+    pub fn last_used(&self) -> Option<u64> {
+        self.last_used
+    }
+
     pub fn new(favorite: bool, group: Option<GroupName>, tags: Vec<TagName>) -> Self {
         let mut meta = Self {
             favorite,
             os: None,
             vault: false,
+            last_used: None,
             group: group.map(|g| g.0),
             tags: tags.into_iter().map(|t| t.0).collect(),
         };
@@ -572,6 +581,11 @@ impl HostLibrary {
         self.edit_meta(key, |m| m.set_os(os));
     }
 
+    /// Hosta bağlanıldı (`at`: Unix saniyesi). Liste en son bağlanılandan başlar.
+    pub fn mark_used(&mut self, key: &HostKey, at: u64) {
+        self.edit_meta(key, |m| m.last_used = Some(at));
+    }
+
     /// "Kasada kimlik var" işaretlerini kasayla eşitler (kasa açıkken).
     pub fn sync_vault_flags(&mut self, has_credential: impl Fn(&HostKey) -> bool) {
         let keys: Vec<HostKey> = self
@@ -588,12 +602,17 @@ impl HostLibrary {
         }
     }
 
-    /// Tüm bilgiyi birden değiştirir (düzenleme formu).
+    /// Tüm bilgiyi birden değiştirir (düzenleme formu). Son bağlanma anı
+    /// formda yoktur, korunur.
     pub fn set_meta(&mut self, key: &HostKey, meta: HostMeta) {
         if let Some(g) = meta.group() {
             self.add_group(&g);
         }
-        self.edit_meta(key, |m| *m = meta);
+        self.edit_meta(key, |m| {
+            let last_used = m.last_used;
+            *m = meta;
+            m.last_used = last_used;
+        });
     }
 
     fn edit_meta(&mut self, key: &HostKey, f: impl FnOnce(&mut HostMeta)) {
@@ -795,8 +814,8 @@ impl HostLibrary {
 
     // Gösterim
 
-    /// Ekranda gösterilecek tüm hostlar: config hostları ve kayıtlı hostlar,
-    /// ada göre sıralı.
+    /// Ekranda gösterilecek tüm hostlar: config hostları ve kayıtlı hostlar.
+    /// En son bağlanılan başta; hiç bağlanılmamışlar sonda, ada göre.
     pub fn items(&self, config: &[HostEntry]) -> Vec<HostItem> {
         let mut items: Vec<HostItem> = config
             .iter()
@@ -805,9 +824,11 @@ impl HostLibrary {
             .chain(self.saved.iter().filter_map(HostItem::from_saved))
             .collect();
         items.sort_by(|a, b| {
-            a.label
-                .to_lowercase()
-                .cmp(&b.label.to_lowercase())
+            // `None < Some`: ters sırada bağlanılmamışlar sona düşer.
+            b.meta
+                .last_used
+                .cmp(&a.meta.last_used)
+                .then_with(|| a.label.to_lowercase().cmp(&b.label.to_lowercase()))
                 .then_with(|| a.key.cmp(&b.key))
         });
         items
@@ -1233,5 +1254,35 @@ mod tests {
         let text = toml::to_string_pretty(&lib).unwrap();
         let back: HostLibrary = toml::from_str(&text).unwrap();
         assert_eq!(back.sanitized(), lib.sanitized());
+    }
+
+    #[test]
+    fn items_start_with_most_recently_used() {
+        let mut lib = HostLibrary::default();
+        let saved = lib.add_saved(conn("", "nas.lan"), HostMeta::default());
+        lib.mark_used(&key("web"), 100);
+        lib.mark_used(&HostKey::Saved(saved), 200);
+        let labels = |lib: &HostLibrary| -> Vec<String> {
+            lib.items(&[entry("db"), entry("web"), entry("app")])
+                .into_iter()
+                .map(|i| i.label)
+                .collect()
+        };
+        // Bağlanılanlar yeniden eskiye, kalanlar ada göre.
+        assert_eq!(labels(&lib), ["nas.lan", "web", "app", "db"]);
+        lib.mark_used(&key("web"), 300);
+        assert_eq!(labels(&lib), ["web", "nas.lan", "app", "db"]);
+    }
+
+    #[test]
+    fn last_used_survives_editing_and_round_trip() {
+        let mut lib = HostLibrary::default();
+        lib.mark_used(&key("web"), 42);
+        lib.set_meta(&key("web"), HostMeta::new(true, None, vec![]));
+        assert_eq!(lib.meta(&key("web")).last_used(), Some(42));
+        assert!(lib.is_favorite(&key("web")));
+        let text = toml::to_string_pretty(&lib).unwrap();
+        let back: HostLibrary = toml::from_str(&text).unwrap();
+        assert_eq!(back.sanitized().meta(&key("web")).last_used(), Some(42));
     }
 }

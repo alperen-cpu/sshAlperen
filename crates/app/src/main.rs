@@ -44,6 +44,7 @@ fn main() -> std::process::ExitCode {
 }
 
 fn run_app() -> glib::ExitCode {
+    choose_renderer();
     init_logging();
     if let Err(e) = gio::resources_register_include!("sshalperen.gresource") {
         tracing::error!("arayüz kaynakları yüklenemedi: {e}");
@@ -57,6 +58,17 @@ fn run_app() -> glib::ExitCode {
         tracing::error!("yeniden başlatılamadı: {error}");
     }
     code
+}
+
+/// GTK'nın varsayılan Vulkan çizicisi terminalde takılmaya yol açıyor;
+/// OpenGL (`gl`) kullanılır (ADR 0013). Kullanıcı `GSK_RENDERER` verdiyse
+/// ona dokunulmaz.
+fn choose_renderer() {
+    if std::env::var_os("GSK_RENDERER").is_none() {
+        // SAFETY: GTK başlatılmadan, süreçte başka iş parçacığı yokken
+        // çağrılır; ortamı eşzamanlı okuyan kimse yoktur.
+        unsafe { std::env::set_var("GSK_RENDERER", "gl") };
+    }
 }
 
 /// Günlükler stderr'e gider; düzey `SSHALPEREN_LOG` ile seçilir (ör. `debug`).

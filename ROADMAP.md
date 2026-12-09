@@ -38,6 +38,9 @@ iş "ileride" diye koda yarım bırakılmaz; buraya yazılır.
 - [x] Config hostunu uygulamaya aktarıp tamamen düzenleme (ADR 0005 eki)
 - [x] Kasa yalnızca açılışta sorulur; bağlanırken yeniden sorulmaz (ADR 0007 eki)
 - [x] Anahtar parolası: anahtarlıkta ve düzenleme panelinde (anahtar dosyası için de)
+- [x] Hostlar en son bağlanılandan başlar (hosts.toml: `last_used`)
+- [x] Hostlar ekranında ızgara/liste görünümü (ayar: `appearance.host_view`)
+- [x] Terminal takılmaları: varsayılan çizici OpenGL (`gl`; ADR 0013)
 - [x] Host düzenleme Termius gibi sağdan açılan panel
 - [x] İzinleri açık ya da Windows satır sonlu anahtar dosyası kendiliğinden çözülür: düzeltilmiş kopya geçici dosyayla verilir, uyarı/soru yok (ADR 0008 eki)
 - [x] Windows satır sonlu (\r\n) anahtar: içe aktarırken düzeltilir

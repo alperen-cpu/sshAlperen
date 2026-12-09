@@ -63,6 +63,17 @@ impl Default for UpdateSettings {
 #[serde(default)]
 pub struct Appearance {
     pub color_scheme: ColorScheme,
+    /// Hostlar ekranının görünümü.
+    pub host_view: HostView,
+}
+
+/// Hostların ızgara (kutucuk) ya da liste (satır) olarak gösterilmesi.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum HostView {
+    #[default]
+    Grid,
+    List,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]

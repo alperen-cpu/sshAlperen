@@ -16,6 +16,7 @@ use std::sync::OnceLock;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
+use domain::settings::HostView;
 use domain::{
     Destination, GroupName, GroupSummary, HostEntry, HostFilter, HostItem, HostKey, HostLibrary,
     SessionSpec, TagName, arrange,
@@ -29,7 +30,9 @@ use super::host_card::{HostCard, action_item, actions};
 use super::host_editor::{EditTarget, HostEditor};
 use super::keychain_page::KeychainPage;
 use crate::model::ssh_keys::KeyTools;
-use crate::model::{HostObject, HostsService, LibraryService, SessionRequest, VaultService};
+use crate::model::{
+    HostObject, HostsService, LibraryService, SessionRequest, SettingsService, VaultService,
+};
 
 /// Kenar çubuğundaki bir satırın açtığı ekran.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -63,6 +66,10 @@ mod imp {
         #[template_child]
         pub count_label: TemplateChild<gtk::Label>,
         #[template_child]
+        pub grid_view_button: TemplateChild<gtk::ToggleButton>,
+        #[template_child]
+        pub list_view_button: TemplateChild<gtk::ToggleButton>,
+        #[template_child]
         pub shelves_box: TemplateChild<gtk::Box>,
         #[template_child]
         pub empty_page: TemplateChild<adw::StatusPage>,
@@ -72,6 +79,7 @@ mod imp {
         pub hosts: OnceCell<HostsService>,
         pub library: OnceCell<LibraryService>,
         pub vault: OnceCell<VaultService>,
+        pub settings: OnceCell<SettingsService>,
         pub keychain: OnceCell<KeychainPage>,
         /// Anahtarlık ekranı açık mı?
         pub showing_keychain: Cell<bool>,
@@ -225,6 +233,7 @@ impl HomePage {
         hosts: &HostsService,
         library: &LibraryService,
         vault: &VaultService,
+        settings: &SettingsService,
         tools: KeyTools,
     ) -> Self {
         let page: Self = glib::Object::new();
@@ -232,6 +241,7 @@ impl HomePage {
         let _ = imp.hosts.set(hosts.clone());
         let _ = imp.library.set(library.clone());
         let _ = imp.vault.set(vault.clone());
+        let _ = imp.settings.set(settings.clone());
 
         let keychain = KeychainPage::new(vault, tools);
         keychain.connect_toast(glib::clone!(
@@ -278,8 +288,52 @@ impl HomePage {
         // Geri düğmesine bırakılan host gruptan çıkar.
         page.accept_host_drops(&*imp.back_button, |lib, key| lib.set_group(key, None));
         page.setup_search();
+        page.setup_view_toggle();
         page.refresh();
         page
+    }
+
+    /// Izgara/liste düğmeleri ayarı değiştirir; ayar değişince (bu pencereden
+    /// ya da başka yerden) içerik yeniden kurulur.
+    fn setup_view_toggle(&self) {
+        let imp = self.imp();
+        let settings = self.settings();
+        self.sync_view_toggle();
+        imp.list_view_button.connect_toggled(glib::clone!(
+            #[weak]
+            settings,
+            move |button| {
+                let view = if button.is_active() {
+                    HostView::List
+                } else {
+                    HostView::Grid
+                };
+                if settings.get().appearance.host_view != view {
+                    settings.update(|s| s.appearance.host_view = view);
+                }
+            }
+        ));
+        settings.connect_changed(glib::clone!(
+            #[weak(rename_to = page)]
+            self,
+            move |_| {
+                page.sync_view_toggle();
+                page.rebuild_content();
+            }
+        ));
+    }
+
+    fn sync_view_toggle(&self) {
+        let list = self.host_view() == HostView::List;
+        let imp = self.imp();
+        if imp.list_view_button.is_active() != list {
+            imp.list_view_button.set_active(list);
+            imp.grid_view_button.set_active(!list);
+        }
+    }
+
+    fn host_view(&self) -> HostView {
+        self.settings().get().appearance.host_view
     }
 
     pub fn focus_search(&self) {
@@ -318,6 +372,10 @@ impl HomePage {
 
     fn vault(&self) -> &VaultService {
         self.imp().vault.get().expect("new() servisi ayarlar")
+    }
+
+    fn settings(&self) -> &SettingsService {
+        self.imp().settings.get().expect("new() servisi ayarlar")
     }
 
     fn request(&self, spec: SessionSpec) {
@@ -688,8 +746,17 @@ impl HomePage {
         groups: &[GroupName],
     ) -> gtk::Box {
         let flow = Self::flow_box();
+        let list = self.host_view() == HostView::List;
+        if list {
+            flow.set_max_children_per_line(1);
+            flow.set_row_spacing(8);
+            flow.add_css_class("list");
+        }
         for item in &items {
             let card = HostCard::default();
+            if list {
+                card.set_list_layout();
+            }
             card.bind(item, groups);
             flow.insert(&card, -1);
         }

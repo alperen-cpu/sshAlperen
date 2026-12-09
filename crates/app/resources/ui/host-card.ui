@@ -9,11 +9,12 @@
       <class name="host-tile"/>
     </style>
     <property name="child">
-      <object class="GtkBox">
+      <!-- Liste görünümünde yatay olur (host_card.rs: set_list_layout). -->
+      <object class="GtkBox" id="layout_box">
         <property name="orientation">vertical</property>
         <property name="spacing">12</property>
         <child>
-          <object class="GtkBox">
+          <object class="GtkBox" id="header_box">
             <child>
               <!-- Boyut CSS'te (.host-avatar); simge genişlemez, kartı uzatmaz. -->
               <object class="GtkImage" id="avatar_icon">
@@ -56,7 +57,7 @@
           </object>
         </child>
         <child>
-          <object class="GtkBox">
+          <object class="GtkBox" id="text_box">
             <property name="orientation">vertical</property>
             <property name="spacing">2</property>
             <child>
