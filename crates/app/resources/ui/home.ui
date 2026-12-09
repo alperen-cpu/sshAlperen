@@ -171,6 +171,29 @@
                                     </style>
                                   </object>
                                 </child>
+                                <child>
+                                  <!-- Görünüm: ızgara ya da liste (ayar: appearance.host_view). -->
+                                  <object class="GtkBox">
+                                    <property name="valign">center</property>
+                                    <style>
+                                      <class name="linked"/>
+                                    </style>
+                                    <child>
+                                      <object class="GtkToggleButton" id="grid_view_button">
+                                        <property name="icon-name">view-grid-symbolic</property>
+                                        <property name="tooltip-text">Izgara görünümü</property>
+                                        <property name="active">true</property>
+                                      </object>
+                                    </child>
+                                    <child>
+                                      <object class="GtkToggleButton" id="list_view_button">
+                                        <property name="icon-name">view-list-symbolic</property>
+                                        <property name="tooltip-text">Liste görünümü</property>
+                                        <property name="group">grid_view_button</property>
+                                      </object>
+                                    </child>
+                                  </object>
+                                </child>
                               </object>
                             </child>
                             <child>
