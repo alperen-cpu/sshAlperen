@@ -108,7 +108,7 @@ sorulur.
 | Ctrl+Shift+E | Ekranı sağa böl (aynı oturum yeni bölmede) |
 | Ctrl+Shift+O | Ekranı alta böl |
 | Ctrl+Shift+R | Yeniden bağlan (bağlantı koptuysa Enter da olur) |
-| Ctrl+Shift+C / V | Kopyala / yapıştır |
+| Ctrl+Shift+C / V | Kopyala / yapıştır (seçmek kopyalar, sağ tık yapıştırır) |
 | Ctrl+, | Tercihler |
 
 ## Ayarlar ve dosyalar

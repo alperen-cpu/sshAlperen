@@ -123,6 +123,23 @@ mod imp {
                 )));
             });
 
+            // Sağ tık panodakini yapıştırır (PuTTY/Termius gibi). Yakalama
+            // aşamasında alınır; fareyi izleyen programlara (vim, htop) gitmez.
+            let right_click = gtk::GestureClick::builder()
+                .button(gtk::gdk::BUTTON_SECONDARY)
+                .propagation_phase(gtk::PropagationPhase::Capture)
+                .build();
+            right_click.connect_pressed(glib::clone!(
+                #[weak]
+                term,
+                move |gesture, _, _, _| {
+                    gesture.set_state(gtk::EventSequenceState::Claimed);
+                    term.grab_focus();
+                    TerminalExt::paste_clipboard(&term);
+                }
+            ));
+            term.add_controller(right_click);
+
             term.connect_child_exited(glib::clone!(
                 #[weak]
                 obj,

@@ -43,6 +43,7 @@ iş "ileride" diye koda yarım bırakılmaz; buraya yazılır.
 - [x] Windows satır sonlu (\r\n) anahtar: içe aktarırken düzeltilir; düzenleme panelinde ve bağlanırken uyarı
 - [x] Bilinmeyen host anahtarı onayı pencerede, parmak izi kopyalanabilir (ADR 0008)
 - [x] Terminalde seçilen metin panoya kopyalanır; bağlantı bitince "Çıktıyı kopyala"
+- [x] Terminalde sağ tık panodakini yapıştırır
 - [ ] Kasa: otomatik kilitleme (isteğe bağlı ayar), dışa aktarma/yedek
 - [ ] Anahtarı sunucuya yükleme (ssh-copy-id gibi)
 - [ ] Kayıtlı hostu "terminalde de kullan" için config satırı olarak kopyalama
