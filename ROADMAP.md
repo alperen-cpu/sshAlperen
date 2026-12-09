@@ -39,8 +39,8 @@ iş "ileride" diye koda yarım bırakılmaz; buraya yazılır.
 - [x] Kasa yalnızca açılışta sorulur; bağlanırken yeniden sorulmaz (ADR 0007 eki)
 - [x] Anahtar parolası: anahtarlıkta ve düzenleme panelinde (anahtar dosyası için de)
 - [x] Host düzenleme Termius gibi sağdan açılan panel
-- [x] İzinleri açık anahtar dosyası uyarısı; tek tıkla anahtarlığa aktarma
-- [x] Windows satır sonlu (\r\n) anahtar: içe aktarırken düzeltilir; düzenleme panelinde ve bağlanırken uyarı
+- [x] İzinleri açık ya da Windows satır sonlu anahtar dosyası kendiliğinden çözülür: düzeltilmiş kopya geçici dosyayla verilir, uyarı/soru yok (ADR 0008 eki)
+- [x] Windows satır sonlu (\r\n) anahtar: içe aktarırken düzeltilir
 - [x] Bilinmeyen host anahtarı onayı pencerede, parmak izi kopyalanabilir (ADR 0008)
 - [x] Terminalde seçilen metin panoya kopyalanır; bağlantı bitince "Çıktıyı kopyala"
 - [x] Terminalde sağ tık panodakini yapıştırır

@@ -55,3 +55,19 @@ taşır.
   sekme açıkken vardır.
 - OpenSSH soru metinlerini değiştirirse parola otomatik verilmez, kullanıcıya
   sorulur (güvenli yönde bozulur). Biçimler OpenSSH 10 ile doğrulandı.
+
+## Ek (2026-12-09): Kullanılamayan anahtar dosyası kendiliğinden çözülür
+Hostun anahtar dosyası (`-i`) ssh'nin kullanamayacağı durumdaysa (izinleri
+grup/başkalarına açık ya da satır sonları `\r\n`) eskiden uyarı ve
+"Anahtarlığa aktar" düğmesi çıkıyordu. Artık soru sorulmaz: dosya okunur,
+satır sonları bellekte düzeltilir, kasadaki anahtarlar gibi çalışma dizininde
+`0600` geçici dosyaya yazılıp `-i` ile o verilir; sekme kapanınca silinir.
+
+- Kullanıcının dosyası değiştirilmez (`chmod`/dönüştürme yok), kasaya da
+  bir şey eklenmez. Kasa kilitliyken de çalışır.
+- Yalnızca bu kullanıcıya ait, bağlantı olmayan, en çok 64 KiB, `-----BEGIN `
+  ile başlayan dosya kopyalanır; değilse ssh dosyayı kendisi dener.
+- Dosya için kasada kayıtlı anahtar parolası geçici dosyanın yoluna verilir.
+- Bilinçli seçim: ssh'nin izin denetimi, anahtarın başkalarınca okunmuş
+  olabileceğini haber vermek içindir; bu uyarı artık gösterilmez. Kullanıcı
+  açıkça uyarı istemedi; kendi dosyasının izinlerini düzeltmek onun işidir.

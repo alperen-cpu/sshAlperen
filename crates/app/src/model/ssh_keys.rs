@@ -245,15 +245,6 @@ pub enum KeyFileProblem {
     WindowsLineEndings,
 }
 
-impl KeyFileProblem {
-    pub fn title(self) -> &'static str {
-        match self {
-            Self::TooOpen => "Anahtar dosyasının izinleri çok açık",
-            Self::WindowsLineEndings => "Anahtar dosyası Windows biçiminde",
-        }
-    }
-}
-
 /// Anahtar dosyasında ssh'nin onu kullanmasını engelleyen bir sorun var mı?
 /// Dosya yoksa ya da okunamıyorsa `None` (onu ssh kendisi söyler).
 pub async fn file_problem(file: &gio::File) -> Option<KeyFileProblem> {
@@ -278,6 +269,42 @@ pub async fn file_problem(file: &gio::File) -> Option<KeyFileProblem> {
     let (bytes, _) = file.load_contents_future().await.ok()?;
     let bytes = Zeroizing::new(bytes.to_vec());
     keygen::has_carriage_returns(&bytes).then_some(KeyFileProblem::WindowsLineEndings)
+}
+
+/// ssh'nin kullanamayacağı (izinleri açık ya da Windows satır sonlu) anahtar
+/// dosyasının düzeltilmiş içeriği; ssh'ye geçici `0600` dosyayla verilir.
+/// Kullanıcının dosyasına dokunulmaz. Sorun yoksa, dosya bu kullanıcıya ait
+/// düzenli bir dosya değilse ya da anahtar gibi görünmüyorsa `None`: o zaman
+/// ssh dosyayı her zamanki gibi kendisi dener.
+pub async fn usable_copy(file: &gio::File) -> Option<Zeroizing<String>> {
+    file_problem(file).await?;
+    let info = file
+        .query_info_future(
+            &format!(
+                "{},{},{}",
+                gio::FILE_ATTRIBUTE_STANDARD_TYPE,
+                gio::FILE_ATTRIBUTE_UNIX_UID,
+                gio::FILE_ATTRIBUTE_STANDARD_SIZE
+            ),
+            gio::FileQueryInfoFlags::NOFOLLOW_SYMLINKS,
+            glib::Priority::DEFAULT,
+        )
+        .await
+        .ok()?;
+    // Başkasının anahtarını (ya da bağlantıyla gösterilen dosyayı) kopyalamayız.
+    if info.file_type() != gio::FileType::Regular
+        || info.attribute_uint32(gio::FILE_ATTRIBUTE_UNIX_UID) != rustix::process::getuid().as_raw()
+        || usize::try_from(info.size()).map_or(true, |s| s > keygen::MAX_KEY_LEN)
+    {
+        return None;
+    }
+    let (bytes, _) = file.load_contents_future().await.ok()?;
+    let bytes = Zeroizing::new(bytes.to_vec());
+    let text = std::str::from_utf8(&bytes).ok()?;
+    if !text.trim_start().starts_with("-----BEGIN ") {
+        return None;
+    }
+    Some(keygen::normalize_private_key(text))
 }
 
 #[cfg(test)]
@@ -404,5 +431,43 @@ mod tests {
             ctx.block_on(file_problem(&gio::File::for_path(&path))),
             None
         );
+    }
+
+    #[test]
+    fn usable_copy_fixes_only_broken_keys() {
+        use std::os::unix::fs::PermissionsExt;
+        let _guard = crate::model::MAIN_CONTEXT_LOCK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let dir = std::env::temp_dir().join(format!("sshalperen-copy-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("k");
+        let ctx = glib::MainContext::new();
+        let copy = |text: &str, mode: u32| {
+            let _ = std::fs::remove_file(&path);
+            std::fs::write(&path, text).unwrap();
+            std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode)).unwrap();
+            let out = ctx.block_on(usable_copy(&gio::File::for_path(&path)));
+            out.map(|t| t.to_string())
+        };
+        let key =
+            "-----BEGIN OPENSSH PRIVATE KEY-----\r\nabc\r\n-----END OPENSSH PRIVATE KEY-----\r\n";
+        let fixed = "-----BEGIN OPENSSH PRIVATE KEY-----\nabc\n-----END OPENSSH PRIVATE KEY-----\n";
+        // Sorunsuz dosya ssh'ye olduğu gibi gider.
+        assert_eq!(copy(fixed, 0o600), None);
+        // İzinleri açık ya da Windows satır sonlu: düzeltilmiş kopya.
+        assert_eq!(copy(fixed, 0o644).as_deref(), Some(fixed));
+        assert_eq!(copy(key, 0o600).as_deref(), Some(fixed));
+        assert_eq!(copy(key, 0o664).as_deref(), Some(fixed));
+        // Anahtara benzemeyen dosya kopyalanmaz.
+        assert_eq!(copy("merhaba\n", 0o644), None);
+        // Bağlantı izlenmez.
+        let link = dir.join("l");
+        copy(key, 0o644);
+        std::os::unix::fs::symlink(&path, &link).unwrap();
+        assert_eq!(ctx.block_on(usable_copy(&gio::File::for_path(&link))), None);
+        // Kullanıcının dosyası değişmez.
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), key);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }

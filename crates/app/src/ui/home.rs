@@ -73,7 +73,6 @@ mod imp {
         pub library: OnceCell<LibraryService>,
         pub vault: OnceCell<VaultService>,
         pub keychain: OnceCell<KeychainPage>,
-        pub tools: OnceCell<KeyTools>,
         /// Anahtarlık ekranı açık mı?
         pub showing_keychain: Cell<bool>,
         /// Tüm hostlar (config + kayıtlı), ada göre sıralı.
@@ -234,7 +233,6 @@ impl HomePage {
         let _ = imp.library.set(library.clone());
         let _ = imp.vault.set(vault.clone());
 
-        let _ = imp.tools.set(tools.clone());
         let keychain = KeychainPage::new(vault, tools);
         keychain.connect_toast(glib::clone!(
             #[weak]
@@ -780,13 +778,7 @@ impl HomePage {
 
     /// Düzenleme panelini sağdan açar; açık bir panel varsa yerini alır.
     fn open_editor(&self, target: EditTarget) {
-        let tools = self
-            .imp()
-            .tools
-            .get()
-            .expect("new() araçları ayarlar")
-            .clone();
-        let editor = HostEditor::new(self.library(), self.vault(), tools, target);
+        let editor = HostEditor::new(self.library(), self.vault(), target);
         editor.connect_closed(glib::clone!(
             #[weak(rename_to = page)]
             self,

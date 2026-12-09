@@ -69,7 +69,8 @@ unutulabilir). Ana parola unutulursa kasadakiler kurtarılamaz.
 Kasadaki parola ya da anahtar ssh'ye komut satırıyla değil, uygulamanın
 askpass köprüsüyle ve yalnızca doğru hostun sorusuna verilir. Anahtar
 dosyasının izinleri fazla açıksa ya da dosya Windows satır sonlu (`\r\n`) ise
-uyarı çıkar; "Anahtarlığa aktar" düzeltilmiş hâlini kasaya alır.
+uygulama bunu kendisi çözer: düzeltilmiş kopyayı bellekteki geçici bir dosyayla
+ssh'ye verir. Senin dosyana dokunulmaz, bir şey sorulmaz.
 
 ### Bölünmüş ekran
 

@@ -43,6 +43,24 @@ enum Placement {
     Split(SessionGroup, gtk::Orientation),
 }
 
+/// Anahtarı çalışma dizinine (bellekte, `0700`) `0600` geçici dosya olarak
+/// yazar; sekme kapanınca silinir (ADR 0008).
+fn write_temp_key(text: &str) -> Option<(IdentityFile, std::path::PathBuf)> {
+    let dir = store::runtime::process_dir()?;
+    let path = dir.join(format!("key-{}", glib::uuid_string_random()));
+    if let Err(e) = store::secure_fs::create_private_new(&path, text.as_bytes()) {
+        tracing::warn!("geçici anahtar yazılamadı: {e}");
+        return None;
+    }
+    match path.to_str().map(IdentityFile::new) {
+        Some(Ok(file)) => Some((file, path)),
+        _ => {
+            let _ = store::secure_fs::remove_private(&path);
+            None
+        }
+    }
+}
+
 /// Kasadan bir oturuma verilenler.
 #[derive(Debug, Default)]
 struct SessionSecrets {
@@ -1059,18 +1077,6 @@ impl Window {
                     let credential = data.credential(key)?.clone();
                     Some((data, credential))
                 });
-                // Kasadan anahtar verilmeyecekse hostun anahtar dosyası
-                // denetlenir: izinleri açıksa ssh onu sessizce yok sayar.
-                let vault_key = found.as_ref().is_some_and(|(_, c)| c.key.is_some());
-                if !vault_key && let Some(identity) = spec.identity() {
-                    let file = gio::File::for_path(expand_home(identity.as_str()));
-                    if let Some(problem) = crate::model::ssh_keys::file_problem(&file).await {
-                        win.toast(&format!(
-                            "{}; ssh onu kullanamayacak. Hostu düzenleyip \"Anahtarlığa aktar\" de.",
-                            problem.title()
-                        ));
-                    }
-                }
                 let (spec, secrets) = win.session_secrets(spec, found, true).await;
                 win.start_session(spec, secrets, placement);
             }
@@ -1095,6 +1101,22 @@ impl Window {
                 server.register_without_tty(plan)
             }
         };
+        // Kasadan anahtar verilmeyecekse hostun anahtar dosyası denetlenir:
+        // izinleri açıksa ya da satır sonları Windows biçimindeyse ssh onu
+        // kullanamaz. O zaman düzeltilmiş kopyası, kasadaki anahtarlar gibi
+        // geçici dosyayla verilir; kullanıcının dosyası değişmez.
+        let vault_key = found.as_ref().is_some_and(|(_, c)| c.key.is_some());
+        if !vault_key && let Some(identity) = spec.identity() {
+            let file = gio::File::for_path(expand_home(identity.as_str()));
+            if let Some(text) = crate::model::ssh_keys::usable_copy(&file).await
+                && let Some((file, path)) = write_temp_key(&text)
+            {
+                tracing::info!("anahtar dosyası ssh'ye düzeltilmiş kopyayla veriliyor");
+                spec = spec.with_identity(file);
+                secrets.key_file = Some(path);
+            }
+        }
+
         let Some((data, credential)) = found else {
             if let Some(server) = &ctx.askpass {
                 let (env, token) = register(server, plan);
@@ -1108,31 +1130,21 @@ impl Window {
         // Anahtar: çalışma dizinine (bellekte, 0700) geçici dosya olarak
         // yazılır; sekme kapanınca silinir.
         if let Some(key) = credential.key.as_ref().and_then(|id| data.key(id))
-            && let Some(dir) = store::runtime::process_dir()
+            && let Some((file, path)) = write_temp_key(&domain::keygen::normalize_private_key(
+                key.private_key.expose(),
+            ))
         {
-            let path = dir.join(format!("key-{}", glib::uuid_string_random()));
-            let text = domain::keygen::normalize_private_key(key.private_key.expose());
-            let written = store::secure_fs::create_private_new(&path, text.as_bytes())
-                .map_err(|e| tracing::warn!("geçici anahtar yazılamadı: {e}"))
-                .is_ok();
-            match path.to_str().map(IdentityFile::new) {
-                Some(Ok(file)) if written => {
-                    if let Some(pass) = &key.passphrase {
-                        plan = plan.with_passphrase(file.as_str(), pass.clone());
-                    }
-                    spec = spec.with_identity(file);
-                    secrets.key_file = Some(path);
-                }
-                _ => {
-                    let _ = store::secure_fs::remove_private(&path);
-                }
+            if let Some(pass) = &key.passphrase {
+                plan = plan.with_passphrase(file.as_str(), pass.clone());
             }
+            spec = spec.with_identity(file);
+            secrets.key_file = Some(path);
         }
 
         // Hostun kendi anahtar dosyasının parolası (yol ssh'nin gösterdiği
-        // biçimde: ~ açılmış).
+        // biçimde: ~ açılmış; düzeltilmiş kopya verildiyse onun yolu).
         if let Some(pass) = &credential.key_passphrase
-            && secrets.key_file.is_none()
+            && (secrets.key_file.is_none() || credential.key.is_none())
             && let Some(identity) = spec.identity()
         {
             plan = plan.with_passphrase(&expand_home(identity.as_str()), pass.clone());
