@@ -5,12 +5,18 @@
 //! (bkz. `home.rs`) host kimliğini (`HostKey::token`) hedef vererek tetikler.
 //! Kutucuk sürüklenebilir: taşınan değer host kimliğidir (metin); bırakılan
 //! yer (`HomePage::accept_host_drops`) onu `HostKey::from_token` ile doğrular.
+//!
+//! Kartlar `HostGrid` içinde yeniden kullanılır: `bind` her çağrıda kartın
+//! tüm görünür durumunu baştan kurar. Tıklama ya da Enter `activated`
+//! sinyalini verir; ne olacağına (bağlan ya da seç) ızgara karar verir.
 
-use std::cell::{OnceCell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::rc::Rc;
+use std::sync::OnceLock;
 
 use adw::subclass::prelude::*;
-use domain::{GroupName, HostItem, HostKey, OsKind};
+use domain::{GroupName, HostItem, HostKey, OsKind, Reachability};
+use gtk::glib::subclass::Signal;
 use gtk::prelude::*;
 use gtk::{gdk, gio, glib};
 
@@ -31,6 +37,15 @@ pub mod actions {
     pub const NEW_GROUP: &str = "home.new-group";
     pub const RENAME_GROUP: &str = "home.rename-group";
     pub const DELETE_GROUP: &str = "home.delete-group";
+    /// Seçim kipi (parametresiz; seçili hostlara uygulanır).
+    pub const SELECT_ALL: &str = "home.select-all";
+    pub const SELECTION_DONE: &str = "home.selection-done";
+    /// Hedef: grup adı; boş ad "gruptan çıkar".
+    pub const BULK_GROUP: &str = "home.bulk-group";
+    pub const BULK_NEW_GROUP: &str = "home.bulk-new-group";
+    pub const BULK_TAG: &str = "home.bulk-tag";
+    pub const BULK_FAVORITE: &str = "home.bulk-favorite";
+    pub const BULK_DELETE: &str = "home.bulk-delete";
     pub const RENAME_TAG: &str = "home.rename-tag";
     pub const DELETE_TAG: &str = "home.delete-tag";
 }
@@ -59,6 +74,10 @@ mod imp {
         #[template_child]
         pub tags_box: TemplateChild<gtk::Box>,
         #[template_child]
+        pub select_check: TemplateChild<gtk::CheckButton>,
+        #[template_child]
+        pub status_dot: TemplateChild<gtk::Box>,
+        #[template_child]
         pub favorite_button: TemplateChild<gtk::Button>,
         #[template_child]
         pub menu_button: TemplateChild<gtk::MenuButton>,
@@ -70,6 +89,10 @@ mod imp {
         pub token: RefCell<String>,
         /// Simgeye eklenen işletim sistemi renk sınıfı (yeniden bağlarken kaldırılır).
         pub os_class: RefCell<Option<String>>,
+        /// Etiket çipleri; ilk bağlamada kurulur, sonra yeniden kullanılır.
+        pub chips: OnceCell<Chips>,
+        /// Gösterilen erişilebilirlik durumu (`set_reach` aynıysa dokunmaz).
+        pub reach: Cell<Reachability>,
     }
 
     #[glib::object_subclass]
@@ -88,9 +111,20 @@ mod imp {
     }
 
     impl ObjectImpl for HostCard {
+        fn signals() -> &'static [Signal] {
+            static SIGNALS: OnceLock<Vec<Signal>> = OnceLock::new();
+            SIGNALS.get_or_init(|| vec![Signal::builder("activated").build()])
+        }
+
         fn constructed(&self) {
             self.parent_constructed();
             let obj = self.obj();
+            let weak = obj.downgrade();
+            on_activate(&*obj, move || {
+                if let Some(card) = weak.upgrade() {
+                    card.emit_by_name::<()>("activated", &[]);
+                }
+            });
             let weak = obj.downgrade();
             let _ = self.context_menu.set(attach_context_menu(&*obj, move || {
                 weak.upgrade()
@@ -132,7 +166,7 @@ impl Default for HostCard {
 
 impl HostCard {
     /// Liste görünümü: kart tek satır olur. Simge | ad, adres | etiketler |
-    /// yıldız, menü. Kartlar her yeniden kurulumda yeni oluşturulduğu için
+    /// yıldız, menü. Izgara görünüm değişince kartları yeniden kurduğu için
     /// yalnızca ızgaradan listeye geçiş gerekir.
     pub fn set_list_layout(&self) {
         let imp = self.imp();
@@ -162,6 +196,15 @@ impl HostCard {
     /// Kartı bir hosta bağlar. `groups`: menüde listelenecek mevcut gruplar.
     pub fn bind(&self, item: &HostItem, groups: &[GroupName]) {
         let imp = self.imp();
+        // Izgara aynı kartı sık sık aynı hostla yeniden bağlar: değişiklik yoksa dokunma.
+        if imp
+            .menu_source
+            .borrow()
+            .as_ref()
+            .is_some_and(|(i, g)| i == item && g == groups)
+        {
+            return;
+        }
         let token = item.key.token();
         imp.token.replace(token.clone());
 
@@ -197,36 +240,35 @@ impl HostCard {
             imp.os_class.replace(Some(class));
         }
 
-        while let Some(child) = imp.tags_box.first_child() {
-            imp.tags_box.remove(&child);
-        }
+        // Çipler yeniden kullanılır (kart kaydırırken sık bağlanır):
+        // grup çipi, kasa simgesi, en fazla MAX_TAGS etiket ve "+n".
+        let chips = imp.chips.get_or_init(|| Chips::new(&imp.tags_box));
         // Grup adı ilk çip: ana ekranda hostun hangi grupta olduğu görünsün.
         let group = item.meta.group();
+        chips.group.set_visible(group.is_some());
         if let Some(group) = &group {
-            let group_chip = chip(group.as_str());
-            group_chip.add_css_class("group-chip");
-            imp.tags_box.append(&group_chip);
+            chips.group.set_label(group.as_str());
         }
         // Kasada parola/anahtar varsa küçük bir anahtar simgesi.
-        if item.meta.vault {
-            let key = gtk::Image::builder()
-                .icon_name("sshalperen-key-symbolic")
-                .pixel_size(12)
-                .tooltip_text("Parola ya da anahtar kasada")
-                .css_classes(["tag-chip", "vault-chip"])
-                .build();
-            imp.tags_box.append(&key);
-        }
+        chips.vault.set_visible(item.meta.vault);
         let tags = item.meta.tags();
-        for tag in tags.iter().take(MAX_TAGS) {
-            imp.tags_box.append(&chip(tag.as_str()));
+        for (i, label) in chips.tags.iter().enumerate() {
+            match tags.get(i) {
+                Some(tag) => {
+                    label.set_label(tag.as_str());
+                    label.set_visible(true);
+                }
+                None => label.set_visible(false),
+            }
         }
+        chips.more.set_visible(tags.len() > MAX_TAGS);
         if tags.len() > MAX_TAGS {
-            imp.tags_box
-                .append(&chip(&format!("+{}", tags.len() - MAX_TAGS)));
+            chips.more.set_label(&format!("+{}", tags.len() - MAX_TAGS));
         }
-        imp.tags_box
-            .set_visible(group.is_some() || !tags.is_empty() || item.meta.vault);
+        let has_chips = group.is_some() || !tags.is_empty() || item.meta.vault;
+        let list_mode = self.has_css_class("list");
+        chips.spacer.set_visible(!has_chips && !list_mode);
+        imp.tags_box.set_visible(has_chips || !list_mode);
 
         let favorite = item.meta.favorite;
         let (icon, tooltip) = if favorite {
@@ -236,8 +278,11 @@ impl HostCard {
         };
         imp.favorite_button.set_icon_name(icon);
         imp.favorite_button.set_tooltip_text(Some(tooltip));
+        // Hedef önce: kart hedefsiz bir eyleme bağlı kalmasın (GTK uyarır).
         imp.favorite_button
             .set_action_target_value(Some(&token.to_variant()));
+        imp.favorite_button
+            .set_action_name(Some(actions::TOGGLE_FAVORITE));
         if favorite {
             imp.favorite_button.add_css_class("is-favorite");
         } else {
@@ -246,6 +291,59 @@ impl HostCard {
 
         imp.menu_source
             .replace(Some((item.clone(), groups.to_vec())));
+    }
+
+    /// Bağlı hostun kimliği (`HostKey::token`).
+    pub fn token(&self) -> String {
+        self.imp().token.borrow().clone()
+    }
+
+    /// Kart tıklanınca ya da odaktayken Enter/boşluk basılınca.
+    pub fn connect_activated<F: Fn(&Self) + 'static>(&self, f: F) -> glib::SignalHandlerId {
+        self.connect_closure(
+            "activated",
+            false,
+            glib::closure_local!(move |card: &Self| f(card)),
+        )
+    }
+
+    /// Seçim kipi: onay kutusu görünür, yıldız ve menü gizlenir.
+    pub fn set_selection(&self, mode: bool, selected: bool) {
+        let imp = self.imp();
+        imp.select_check.set_visible(mode);
+        imp.select_check.set_active(selected);
+        imp.favorite_button.set_visible(!mode);
+        imp.menu_button.set_visible(!mode);
+        if mode && selected {
+            self.add_css_class("selected");
+        } else {
+            self.remove_css_class("selected");
+        }
+    }
+
+    /// Erişilebilirlik noktası (ADR 0014); `Unknown`: gizli.
+    pub fn set_reach(&self, reach: Reachability) {
+        // Izgara kartları yerleşim sırasında da günceller: aynı durumda
+        // stile dokunmak yeniden yerleşim ister (sonsuz döngü).
+        if self.imp().reach.replace(reach) == reach {
+            return;
+        }
+        let dot = &self.imp().status_dot;
+        dot.remove_css_class("up");
+        dot.remove_css_class("down");
+        let tooltip = match reach {
+            Reachability::Unknown => None,
+            Reachability::Up => {
+                dot.add_css_class("up");
+                Some("Erişilebilir: SSH portu bağlantı kabul ediyor")
+            }
+            Reachability::Down => {
+                dot.add_css_class("down");
+                Some("Erişilemiyor: SSH portuna bağlanılamadı")
+            }
+        };
+        dot.set_visible(tooltip.is_some());
+        dot.set_tooltip_text(tooltip);
     }
 
     /// Kartın menüsü (bağlanmadıysa `None`); her açılışta yeniden kurulur.
@@ -289,6 +387,36 @@ fn attach_drag_source(card: &HostCard) {
     card.add_controller(drag);
 }
 
+/// Birincil tıklama ya da (odaktayken) Enter/boşluk `f`yi çağırır. Kartın
+/// içindeki düğmeler tıklamayı kendileri alır; sürükleme tıklamayı iptal eder.
+pub fn on_activate(widget: &impl IsA<gtk::Widget>, f: impl Fn() + 'static) {
+    let f = Rc::new(f);
+    let click = gtk::GestureClick::builder()
+        .button(gdk::BUTTON_PRIMARY)
+        .build();
+    let on_click = f.clone();
+    click.connect_released(move |gesture, n_press, _, _| {
+        if n_press == 1 {
+            gesture.set_state(gtk::EventSequenceState::Claimed);
+            on_click();
+        }
+    });
+    widget.add_controller(click);
+    let keys = gtk::EventControllerKey::new();
+    keys.connect_key_pressed(move |_, key, _, _| {
+        if matches!(
+            key,
+            gdk::Key::Return | gdk::Key::KP_Enter | gdk::Key::ISO_Enter | gdk::Key::space
+        ) {
+            f();
+            glib::Propagation::Stop
+        } else {
+            glib::Propagation::Proceed
+        }
+    });
+    widget.add_controller(keys);
+}
+
 /// İşletim sisteminin simge adı (`resources/icons`).
 pub fn os_icon_name(os: OsKind) -> String {
     format!("sshalperen-os-{}-symbolic", os.icon_slug())
@@ -297,6 +425,51 @@ pub fn os_icon_name(os: OsKind) -> String {
 /// Simgenin rengi için CSS sınıfı (`style.css`: `.os-ubuntu` …).
 fn os_css_class(os: OsKind) -> String {
     format!("os-{}", os.icon_slug())
+}
+
+/// Kartın çipleri: sıraları sabit, görünürlükleri bağlanan hosta göre.
+#[derive(Debug)]
+pub struct Chips {
+    group: gtk::Label,
+    vault: gtk::Image,
+    tags: Vec<gtk::Label>,
+    more: gtk::Label,
+    /// Izgarada çipi olmayan kartta yer tutar: tüm kartlar aynı yükseklikte
+    /// kalsın (sanal ızgara satır yüksekliğini türe göre bilir).
+    spacer: gtk::Label,
+}
+
+impl Chips {
+    fn new(container: &gtk::Box) -> Self {
+        let group = chip("");
+        group.add_css_class("group-chip");
+        let vault = gtk::Image::builder()
+            .icon_name("sshalperen-key-symbolic")
+            .pixel_size(12)
+            .tooltip_text("Parola ya da anahtar kasada")
+            .css_classes(["tag-chip", "vault-chip"])
+            .build();
+        let tags: Vec<gtk::Label> = (0..MAX_TAGS).map(|_| chip("")).collect();
+        let more = chip("");
+        let spacer = chip(" ");
+        spacer.set_opacity(0.0);
+        spacer.set_can_target(false);
+        spacer.set_accessible_role(gtk::AccessibleRole::Presentation);
+        container.append(&spacer);
+        container.append(&group);
+        container.append(&vault);
+        for tag in &tags {
+            container.append(tag);
+        }
+        container.append(&more);
+        Self {
+            group,
+            vault,
+            tags,
+            more,
+            spacer,
+        }
+    }
 }
 
 fn chip(text: &str) -> gtk::Label {

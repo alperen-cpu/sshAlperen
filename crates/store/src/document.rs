@@ -12,7 +12,7 @@
 use std::marker::PhantomData;
 use std::path::{Path, PathBuf};
 
-use domain::{HostLibrary, Settings};
+use domain::{HostLibrary, OpenSessions, Settings, SnippetLibrary};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 
@@ -55,6 +55,34 @@ impl Versioned for HostLibrary {
     }
     fn sanitized(self) -> Self {
         HostLibrary::sanitized(self)
+    }
+}
+
+impl Versioned for SnippetLibrary {
+    const FILE_NAME: &'static str = "snippets.toml";
+    const CURRENT_VERSION: u32 = SnippetLibrary::CURRENT_VERSION;
+    fn schema_version(&self) -> u32 {
+        self.schema_version
+    }
+    fn set_schema_version(&mut self, version: u32) {
+        self.schema_version = version;
+    }
+    fn sanitized(self) -> Self {
+        SnippetLibrary::sanitized(self)
+    }
+}
+
+impl Versioned for OpenSessions {
+    const FILE_NAME: &'static str = "sessions.toml";
+    const CURRENT_VERSION: u32 = OpenSessions::CURRENT_VERSION;
+    fn schema_version(&self) -> u32 {
+        self.schema_version
+    }
+    fn set_schema_version(&mut self, version: u32) {
+        self.schema_version = version;
+    }
+    fn sanitized(self) -> Self {
+        OpenSessions::sanitized(self)
     }
 }
 

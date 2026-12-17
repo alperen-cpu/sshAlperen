@@ -138,7 +138,7 @@
                       </object>
                     </child>
                     <child>
-                      <object class="GtkScrolledWindow">
+                      <object class="GtkScrolledWindow" id="chooser_scroller">
                         <property name="vexpand">true</property>
                         <property name="hscrollbar-policy">never</property>
                         <property name="child">

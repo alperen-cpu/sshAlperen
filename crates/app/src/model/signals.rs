@@ -33,6 +33,17 @@ macro_rules! document_service_methods {
                 (service, warning)
             }
 
+            /// Diske hiç yazmayan, bellekteki belge (performans testi: `perf.rs`).
+            #[allow(dead_code)]
+            pub fn in_memory(doc: $doc) -> Self {
+                let service: Self = glib::Object::new();
+                let _ = service
+                    .imp()
+                    .doc
+                    .set($crate::model::persisted::Persisted::new(doc, None));
+                service
+            }
+
             fn doc(&self) -> &$crate::model::persisted::Persisted<$doc> {
                 self.imp().doc.get().expect("load() belgeyi kurar")
             }

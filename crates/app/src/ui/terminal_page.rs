@@ -140,6 +140,19 @@ mod imp {
             ));
             term.add_controller(right_click);
 
+            // Yayın açıksa yazılanlar gruptaki diğer bölmelere de gider.
+            // `commit` yalnızca kullanıcı girdisinde (tuş, yapıştırma) yayılır;
+            // `feed_child` ile gelen metin yeniden yayılmaz (döngü olmaz).
+            term.connect_commit(glib::clone!(
+                #[weak]
+                obj,
+                move |_, text, _| {
+                    if let Some(group) = crate::ui::session_group::SessionGroup::of(&obj) {
+                        group.broadcast_from(&obj, text.as_bytes());
+                    }
+                }
+            ));
+
             term.connect_child_exited(glib::clone!(
                 #[weak]
                 obj,
@@ -445,6 +458,14 @@ impl TerminalPage {
         self.imp()
             .terminal
             .copy_clipboard_format(vte4::Format::Text);
+    }
+
+    /// Metni, kullanıcı yazmış gibi oturuma gönderir (parçacık, yayın).
+    /// Bitmiş oturuma gitmez.
+    pub fn feed_input(&self, data: &[u8]) {
+        if self.is_live() {
+            self.imp().terminal.feed_child(data);
+        }
     }
 
     pub fn paste(&self) {

@@ -9,10 +9,13 @@ mod keyring;
 mod library_service;
 pub mod os_probe;
 mod persisted;
+mod reach_service;
 mod session_request;
+mod sessions_service;
 mod settings_service;
 pub mod sftp;
 mod signals;
+mod snippet_service;
 pub mod ssh_keys;
 pub mod updates;
 mod vault_service;
@@ -20,8 +23,11 @@ mod vault_service;
 pub use host_object::HostObject;
 pub use hosts_service::HostsService;
 pub use library_service::LibraryService;
+pub use reach_service::ReachService;
 pub use session_request::SessionRequest;
+pub use sessions_service::SessionsService;
 pub use settings_service::SettingsService;
+pub use snippet_service::SnippetService;
 pub use vault_service::VaultService;
 
 /// GLib'in varsayılan ana bağlamını kullanan testler aynı anda koşamaz

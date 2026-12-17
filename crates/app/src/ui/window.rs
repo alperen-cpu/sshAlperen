@@ -16,8 +16,8 @@ use adw::prelude::*;
 use adw::subclass::prelude::*;
 use domain::askpass::AskpassPlan;
 use domain::{
-    Credential, HostEntry, HostItem, HostKey, IdentityFile, Secret, SessionSpec, SessionState,
-    VaultData,
+    Credential, Destination, HostEntry, HostItem, HostKey, IdentityFile, OpenSessions, PaneRef,
+    Secret, SessionSpec, SessionState, VaultData,
 };
 use gtk::{gdk, gio, glib};
 
@@ -27,9 +27,11 @@ use super::host_card::os_icon_name;
 use super::preferences::PreferencesDialog;
 use super::session_group::{Edge, SessionGroup};
 use super::sftp_page::SftpPage;
+use super::snippets_dialog::SnippetsDialog;
+use super::snippets_popover::SnippetsPopover;
 use super::terminal_page::TerminalPage;
 use super::vault_ui;
-use crate::actions::win;
+use crate::actions::{self, win};
 use crate::context::AppContext;
 use crate::model::sftp::SftpClient;
 use crate::model::ssh_keys::KeyTools;
@@ -89,6 +91,10 @@ mod imp {
         pub drop_preview: TemplateChild<gtk::Box>,
         #[template_child]
         pub update_banner: TemplateChild<adw::Banner>,
+        #[template_child]
+        pub broadcast_button: TemplateChild<gtk::ToggleButton>,
+        #[template_child]
+        pub snippets_button: TemplateChild<gtk::MenuButton>,
         /// Bildirilen yeni sürüm (ADR 0012).
         pub update_release: std::cell::RefCell<Option<domain::update::Release>>,
         /// İndirme/kurulum sürüyor ya da bitti (yeniden başlatma bekleniyor).
@@ -154,9 +160,12 @@ impl Window {
         win.setup_host_key_prompt();
         win.setup_askpass_prompt();
         win.setup_updates();
+        win.setup_snippets();
+        win.save_sessions_on_close();
         for warning in &win.ctx().startup_warnings {
             win.toast(warning);
         }
+        win.offer_restore();
         // Kasa yalnızca açılışta sorulur; vazgeçilirse oturumlar kasasız açılır.
         glib::idle_add_local_once(glib::clone!(
             #[weak]
@@ -437,6 +446,32 @@ impl Window {
             .context
             .get()
             .expect("Window::new bağlamı ayarlar")
+    }
+
+    // --- Performans testi kancaları (perf.rs; yalnızca geliştirme sürümünde çağrılır) ---
+
+    pub(crate) fn context(&self) -> Rc<AppContext> {
+        self.imp()
+            .context
+            .get()
+            .cloned()
+            .expect("Window::new bağlamı ayarlar")
+    }
+
+    pub(crate) fn home_page(&self) -> HomePage {
+        self.home().clone()
+    }
+
+    pub(crate) fn select_home_tab(&self) {
+        self.show_home();
+    }
+
+    /// SFTP sekmesine geçer; sağ panelin yer seçme listesinin kaydırıcısını verir.
+    pub(crate) fn select_sftp_tab(&self) -> Option<gtk::ScrolledWindow> {
+        let page = self.imp().sftp.get()?;
+        let tab_view = &self.imp().tab_view;
+        tab_view.set_selected_page(&tab_view.page(page));
+        Some(page.chooser_scroller())
     }
 
     fn home(&self) -> &HomePage {
@@ -771,6 +806,7 @@ impl Window {
             askpass: ctx.askpass.clone(),
         };
         let home = HomePage::new(&ctx.hosts, &ctx.library, &ctx.vault, &ctx.settings, tools);
+        home.follow_reach(&ctx.reach);
         home.connect_session_requested(glib::clone!(
             #[weak(rename_to = win)]
             self,
@@ -1062,25 +1098,34 @@ impl Window {
 
     fn open_session_in(&self, spec: SessionSpec, placement: Placement) {
         if matches!(spec, SessionSpec::LocalShell) {
-            return self.start_session(spec, SessionSecrets::default(), placement);
+            self.start_session(spec, SessionSecrets::default(), placement);
+            return;
         }
         glib::spawn_future_local(glib::clone!(
             #[weak(rename_to = win)]
             self,
             async move {
-                // Açılışta kasa anahtarlıktan açılırken bağlanıldıysa
-                // beklenir; yoksa oturum kasadaki anahtar olmadan başlar.
-                let vault = win.ctx().vault.clone();
-                vault.settled().await;
-                let found = spec.host().and_then(|key| {
-                    let data = vault.data()?;
-                    let credential = data.credential(key)?.clone();
-                    Some((data, credential))
-                });
-                let (spec, secrets) = win.session_secrets(spec, found, true).await;
-                win.start_session(spec, secrets, placement);
+                win.open_session_awaited(spec, placement).await;
             }
         ));
+    }
+
+    /// Oturumu açar; açıldığı grubu döner (oturum geri açma sırayla bekler).
+    async fn open_session_awaited(&self, spec: SessionSpec, placement: Placement) -> SessionGroup {
+        if matches!(spec, SessionSpec::LocalShell) {
+            return self.start_session(spec, SessionSecrets::default(), placement);
+        }
+        // Açılışta kasa anahtarlıktan açılırken bağlanıldıysa
+        // beklenir; yoksa oturum kasadaki anahtar olmadan başlar.
+        let vault = self.ctx().vault.clone();
+        vault.settled().await;
+        let found = spec.host().and_then(|key| {
+            let data = vault.data()?;
+            let credential = data.credential(key)?.clone();
+            Some((data, credential))
+        });
+        let (spec, secrets) = self.session_secrets(spec, found, true).await;
+        self.start_session(spec, secrets, placement)
     }
 
     /// Oturumu askpass köprüsüne kaydeder (host anahtarı sorusu için her ssh
@@ -1170,7 +1215,12 @@ impl Window {
     }
 
     /// Oturumu başlatır; `secrets` kasadan gelen ortam ve temizlikler.
-    fn start_session(&self, spec: SessionSpec, secrets: SessionSecrets, placement: Placement) {
+    fn start_session(
+        &self,
+        spec: SessionSpec,
+        secrets: SessionSecrets,
+        placement: Placement,
+    ) -> SessionGroup {
         let ctx = self.ctx();
         // Bağlantı paylaşımı yalnızca algılama gerekecekse açılır.
         let control = self
@@ -1237,6 +1287,7 @@ impl Window {
         page.start();
         page.grab_focus();
         self.schedule_os_probe(&page, control);
+        group
     }
 
     /// Sekmenin başlığı, simgesi ve durum işareti odaktaki oturumdan gelir;
@@ -1462,6 +1513,16 @@ impl Window {
     fn update_split_actions(&self) {
         let on_session = self.current_group().is_some();
         let split = self.current_group().is_some_and(|g| g.pages().len() > 1);
+        let broadcasting = self.current_group().is_some_and(|g| g.is_broadcasting());
+        if let Some(action) = self
+            .lookup_action(win::BROADCAST)
+            .and_downcast::<gio::SimpleAction>()
+        {
+            action.set_enabled(split);
+            action.set_state(&broadcasting.to_variant());
+        }
+        self.imp().broadcast_button.set_visible(split);
+        self.imp().snippets_button.set_sensitive(on_session);
         if let Some(action) = self
             .lookup_action(win::DETACH_PANE)
             .and_downcast::<gio::SimpleAction>()
@@ -1485,10 +1546,14 @@ impl Window {
     /// Ayar değişince açık terminallere uygula; kayıt hatasını göster.
     fn follow_settings(&self) {
         let settings = &self.ctx().settings;
+        // Erişilebilirlik yoklaması: ayar açıksa; testlerde (sahte hostlar) hiç.
+        let reach_on = |s: &domain::Settings| s.hosts.reachability && !crate::devtools::test_mode();
+        self.ctx().reach.set_enabled(reach_on(&settings.get()));
         settings.connect_changed(glib::clone!(
             #[weak(rename_to = win)]
             self,
             move |service| {
+                win.ctx().reach.set_enabled(reach_on(&service.get()));
                 let terminal = service.get().terminal;
                 for page in win.sessions() {
                     page.apply_settings(&terminal);
@@ -1602,9 +1667,174 @@ impl Window {
             gio::ActionEntry::builder(win::RELOAD_HOSTS)
                 .activate(|w: &Self, _, _| w.reload_hosts())
                 .build(),
+            gio::ActionEntry::builder(win::SNIPPETS)
+                .activate(|w: &Self, _, _| {
+                    if w.current_session().is_some() {
+                        w.imp().snippets_button.popup();
+                    }
+                })
+                .build(),
+            gio::ActionEntry::builder(win::MANAGE_SNIPPETS)
+                .activate(|w: &Self, _, _| {
+                    w.imp().snippets_button.popdown();
+                    SnippetsDialog::new(&w.ctx().snippets).present(Some(w));
+                })
+                .build(),
+            gio::ActionEntry::builder(win::BROADCAST)
+                .state(false.to_variant())
+                .activate(|w: &Self, _, _| {
+                    if let Some(group) = w.current_group() {
+                        group.set_broadcast(!group.is_broadcasting());
+                        group.grab_focus();
+                    }
+                    w.update_split_actions();
+                })
+                .build(),
+            gio::ActionEntry::builder(win::RESTORE_SESSIONS)
+                .activate(|w: &Self, _, _| w.restore_sessions())
+                .build(),
         ];
         self.add_action_entries(entries);
         self.update_split_actions();
+    }
+}
+
+impl Window {
+    // --- Komut parçacıkları (ADR 0015) ---
+
+    fn setup_snippets(&self) {
+        let popover = SnippetsPopover::new(&self.ctx().snippets);
+        popover.connect_chosen(glib::clone!(
+            #[weak(rename_to = win)]
+            self,
+            move |_, id| win.send_snippet(id)
+        ));
+        self.imp().snippets_button.set_popover(Some(&popover));
+    }
+
+    /// Parçacığı odaktaki bölmeye yazar; yayın açıksa sekmedeki tüm bölmelere.
+    fn send_snippet(&self, id: u32) {
+        let Some(snippet) = self.ctx().snippets.get().get(id).cloned() else {
+            return;
+        };
+        let (Some(group), Some(page)) = (self.current_group(), self.current_session()) else {
+            self.toast("Parçacık için önce bir terminal sekmesi seç");
+            return;
+        };
+        let targets = if group.is_broadcasting() {
+            group.pages()
+        } else {
+            vec![page.clone()]
+        };
+        if !targets.iter().any(TerminalPage::is_live) {
+            self.toast("Oturum kapalı; parçacık gönderilmedi");
+            return;
+        }
+        let input = snippet.input();
+        for target in &targets {
+            target.feed_input(&input);
+        }
+        page.grab_focus();
+    }
+
+    // --- Oturumları geri açma (ADR 0016) ---
+
+    /// Pencere kapanırken açık oturumlar kaydedilir (yalnızca hedefleri).
+    /// Kapanış onay penceresinden sonra bağlanır: vazgeçilirse çalışmaz.
+    fn save_sessions_on_close(&self) {
+        self.connect_close_request(|win| {
+            if !crate::devtools::test_mode() {
+                let tabs: Vec<Vec<PaneRef>> = win
+                    .groups()
+                    .iter()
+                    .map(|g| {
+                        g.pages()
+                            .iter()
+                            .filter(|p| p.is_live())
+                            .filter_map(|p| p.spec().map(PaneRef::of))
+                            .collect::<Vec<_>>()
+                    })
+                    .filter(|panes| !panes.is_empty())
+                    .collect();
+                let doc = OpenSessions::from_tabs(&tabs);
+                win.ctx().sessions.update(|d| *d = doc);
+                win.ctx().sessions.flush();
+            }
+            glib::Propagation::Proceed
+        });
+    }
+
+    /// Önceki kapanışta açık oturum varsa "Geri aç" önerilir; kendiliğinden açılmaz.
+    fn offer_restore(&self) {
+        let tabs = self.ctx().sessions.get().tabs();
+        let panes: usize = tabs.iter().map(Vec::len).sum();
+        if let Some(action) = self
+            .lookup_action(win::RESTORE_SESSIONS)
+            .and_downcast::<gio::SimpleAction>()
+        {
+            action.set_enabled(panes > 0);
+        }
+        if panes == 0 || crate::devtools::test_mode() {
+            return;
+        }
+        let title = if tabs.len() == panes {
+            format!("Son kapanışta {panes} oturum açıktı")
+        } else {
+            format!("Son kapanışta {} sekmede {panes} oturum açıktı", tabs.len())
+        };
+        self.imp().toast_overlay.add_toast(
+            adw::Toast::builder()
+                .title(title)
+                .button_label("Geri aç")
+                .action_name(actions::detailed(win::RESTORE_SESSIONS))
+                .timeout(15)
+                .build(),
+        );
+    }
+
+    /// Kayıtlı sekmeleri sırayla açar: her sekmenin ilk oturumu yeni sekmede,
+    /// diğerleri onun yanında bölme olarak. Silinmiş hostlar atlanır.
+    fn restore_sessions(&self) {
+        let tabs = self.ctx().sessions.get().tabs();
+        if let Some(action) = self
+            .lookup_action(win::RESTORE_SESSIONS)
+            .and_downcast::<gio::SimpleAction>()
+        {
+            action.set_enabled(false);
+        }
+        glib::spawn_future_local(glib::clone!(
+            #[weak(rename_to = win)]
+            self,
+            async move {
+                let mut skipped = 0;
+                for panes in tabs {
+                    let mut group: Option<SessionGroup> = None;
+                    for pane in panes {
+                        let Some(spec) = win.spec_for(&pane) else {
+                            skipped += 1;
+                            continue;
+                        };
+                        let placement = match &group {
+                            Some(g) => Placement::Split(g.clone(), gtk::Orientation::Horizontal),
+                            None => Placement::Tab,
+                        };
+                        group = Some(win.open_session_awaited(spec, placement).await);
+                    }
+                }
+                if skipped > 0 {
+                    win.toast(&format!("{skipped} oturumun hostu artık yok; açılmadı"));
+                }
+            }
+        ));
+    }
+
+    fn spec_for(&self, pane: &PaneRef) -> Option<SessionSpec> {
+        match pane {
+            PaneRef::Local => Some(SessionSpec::LocalShell),
+            PaneRef::Host(key) => self.home().session_for(key),
+            PaneRef::Alias(alias) => Some(SessionSpec::ssh(Destination::Alias(alias.clone()))),
+            PaneRef::Address(destination) => Some(SessionSpec::ssh(destination.clone())),
+        }
     }
 }
 

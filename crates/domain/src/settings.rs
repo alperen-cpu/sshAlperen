@@ -14,6 +14,7 @@ pub struct Settings {
     pub appearance: Appearance,
     pub terminal: TerminalSettings,
     pub updates: UpdateSettings,
+    pub hosts: HostSettings,
 }
 
 impl Settings {
@@ -41,7 +42,23 @@ impl Default for Settings {
             appearance: Appearance::default(),
             terminal: TerminalSettings::default(),
             updates: UpdateSettings::default(),
+            hosts: HostSettings::default(),
         }
+    }
+}
+
+/// Hostlar ekranı.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct HostSettings {
+    /// Kartlarda erişilebilirlik noktası: SSH portuna yalnızca TCP bağlantısı
+    /// denenir (ADR 0014).
+    pub reachability: bool,
+}
+
+impl Default for HostSettings {
+    fn default() -> Self {
+        Self { reachability: true }
     }
 }
 

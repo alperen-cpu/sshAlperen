@@ -110,32 +110,28 @@
                   <object class="GtkStackPage">
                     <property name="name">hosts</property>
                     <property name="child">
-                      <object class="GtkScrolledWindow">
-                        <property name="hscrollbar-policy">never</property>
-                        <property name="vexpand">true</property>
-                        <property name="child">
+                      <object class="GtkBox">
+                        <property name="orientation">vertical</property>
+                        <child>
+                          <!-- Başlık kaymaz; kartlar altında, ızgarada kayar. -->
                           <object class="GtkBox">
-                            <property name="orientation">vertical</property>
-                            <property name="spacing">18</property>
+                            <property name="spacing">10</property>
                             <style>
-                              <class name="host-page"/>
+                              <class name="host-page-header"/>
                             </style>
                             <child>
-                              <object class="GtkBox">
-                                <property name="spacing">10</property>
-                                <child>
-                                  <!-- Grubun içindeyken: Tüm hostlar'a dön. -->
-                                  <object class="GtkButton" id="back_button">
-                                    <property name="icon-name">go-previous-symbolic</property>
-                                    <property name="tooltip-text">Tüm hostlar</property>
-                                    <property name="valign">center</property>
-                                    <property name="visible">false</property>
-                                    <style>
-                                      <class name="circular"/>
-                                    </style>
-                                  </object>
-                                </child>
-                                <child>
+                              <!-- Grubun içindeyken: Tüm hostlar'a dön. -->
+                              <object class="GtkButton" id="back_button">
+                                <property name="icon-name">go-previous-symbolic</property>
+                                <property name="tooltip-text">Tüm hostlar</property>
+                                <property name="valign">center</property>
+                                <property name="visible">false</property>
+                                <style>
+                                  <class name="circular"/>
+                                </style>
+                              </object>
+                            </child>
+                            <child>
                               <object class="GtkBox">
                                 <property name="orientation">vertical</property>
                                 <property name="spacing">2</property>
@@ -158,53 +154,117 @@
                                   </object>
                                 </child>
                               </object>
-                                </child>
-                                <child>
-                                  <object class="GtkMenuButton" id="group_menu_button">
-                                    <property name="icon-name">view-more-symbolic</property>
-                                    <property name="tooltip-text">Grup işlemleri</property>
-                                    <property name="valign">center</property>
-                                    <property name="visible">false</property>
-                                    <style>
-                                      <class name="flat"/>
-                                      <class name="circular"/>
-                                    </style>
-                                  </object>
-                                </child>
-                                <child>
-                                  <!-- Görünüm: ızgara ya da liste (ayar: appearance.host_view). -->
-                                  <object class="GtkBox">
-                                    <property name="valign">center</property>
-                                    <style>
-                                      <class name="linked"/>
-                                    </style>
-                                    <child>
-                                      <object class="GtkToggleButton" id="grid_view_button">
-                                        <property name="icon-name">view-grid-symbolic</property>
-                                        <property name="tooltip-text">Izgara görünümü</property>
-                                        <property name="active">true</property>
-                                      </object>
-                                    </child>
-                                    <child>
-                                      <object class="GtkToggleButton" id="list_view_button">
-                                        <property name="icon-name">view-list-symbolic</property>
-                                        <property name="tooltip-text">Liste görünümü</property>
-                                        <property name="group">grid_view_button</property>
-                                      </object>
-                                    </child>
-                                  </object>
-                                </child>
+                            </child>
+                            <child>
+                              <object class="GtkMenuButton" id="group_menu_button">
+                                <property name="icon-name">view-more-symbolic</property>
+                                <property name="tooltip-text">Grup işlemleri</property>
+                                <property name="valign">center</property>
+                                <property name="visible">false</property>
+                                <style>
+                                  <class name="flat"/>
+                                  <class name="circular"/>
+                                </style>
                               </object>
                             </child>
                             <child>
-                              <!-- Gruplar ve hostlar koddan doldurulur. -->
-                              <object class="GtkBox" id="shelves_box">
-                                <property name="orientation">vertical</property>
-                                <property name="spacing">22</property>
+                              <!-- Seçim kipi: birden çok hostta toplu işlem. -->
+                              <object class="GtkToggleButton" id="selection_button">
+                                <property name="icon-name">selection-mode-symbolic</property>
+                                <property name="tooltip-text">Birden çok host seç</property>
+                                <property name="valign">center</property>
+                                <style>
+                                  <class name="flat"/>
+                                </style>
+                              </object>
+                            </child>
+                            <child>
+                              <!-- Görünüm: ızgara ya da liste (ayar: appearance.host_view). -->
+                              <object class="GtkBox">
+                                <property name="valign">center</property>
+                                <style>
+                                  <class name="linked"/>
+                                </style>
+                                <child>
+                                  <object class="GtkToggleButton" id="grid_view_button">
+                                    <property name="icon-name">view-grid-symbolic</property>
+                                    <property name="tooltip-text">Izgara görünümü</property>
+                                    <property name="active">true</property>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkToggleButton" id="list_view_button">
+                                    <property name="icon-name">view-list-symbolic</property>
+                                    <property name="tooltip-text">Liste görünümü</property>
+                                    <property name="group">grid_view_button</property>
+                                  </object>
+                                </child>
                               </object>
                             </child>
                           </object>
-                        </property>
+                        </child>
+                        <child>
+                          <object class="SshAlperenHostGrid" id="grid">
+                            <property name="vexpand">true</property>
+                          </object>
+                        </child>
+                        <child>
+                          <!-- Seçim kipinde toplu işlemler (home.rs: bulk_*). -->
+                          <object class="GtkRevealer" id="selection_revealer">
+                            <property name="transition-type">slide-up</property>
+                            <property name="child">
+                              <object class="GtkActionBar">
+                                <child type="start">
+                                  <object class="GtkLabel" id="selection_label">
+                                    <property name="margin-start">6</property>
+                                  </object>
+                                </child>
+                                <child type="start">
+                                  <object class="GtkButton">
+                                    <property name="label">Tümü</property>
+                                    <property name="tooltip-text">Ekrandaki tüm hostları seç ya da seçimi kaldır</property>
+                                    <property name="action-name">home.select-all</property>
+                                  </object>
+                                </child>
+                                <child type="end">
+                                  <object class="GtkButton">
+                                    <property name="label">Bitti</property>
+                                    <property name="action-name">home.selection-done</property>
+                                  </object>
+                                </child>
+                                <child type="end">
+                                  <object class="GtkButton">
+                                    <property name="label">Sil…</property>
+                                    <property name="tooltip-text">Uygulamada kayıtlı seçili hostları sil</property>
+                                    <property name="action-name">home.bulk-delete</property>
+                                    <style>
+                                      <class name="destructive-action"/>
+                                    </style>
+                                  </object>
+                                </child>
+                                <child type="end">
+                                  <object class="GtkButton">
+                                    <property name="label">Etiket ekle…</property>
+                                    <property name="action-name">home.bulk-tag</property>
+                                  </object>
+                                </child>
+                                <child type="end">
+                                  <object class="GtkButton">
+                                    <property name="label">Favori</property>
+                                    <property name="tooltip-text">Seçilileri favorilere ekle (hepsi favoriyse çıkar)</property>
+                                    <property name="action-name">home.bulk-favorite</property>
+                                  </object>
+                                </child>
+                                <child type="end">
+                                  <object class="GtkMenuButton" id="bulk_group_button">
+                                    <property name="label">Gruba taşı</property>
+                                    <property name="always-show-arrow">true</property>
+                                  </object>
+                                </child>
+                              </object>
+                            </property>
+                          </object>
+                        </child>
                       </object>
                     </property>
                   </object>

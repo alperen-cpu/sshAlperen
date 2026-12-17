@@ -8,7 +8,7 @@ CARGO ?= cargo
 DEV_CONFIG := $(CURDIR)/target/dev-config
 LOG ?= debug
 
-.PHONY: help run run-clean inspect watch release fmt lint test keyring-test smoke screenshot check audit install uninstall deb deny tools clean publish
+.PHONY: help run run-clean inspect watch release fmt lint test keyring-test smoke perf screenshot check audit install uninstall deb deny tools clean publish
 
 help: ## Komutları listele
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) \
@@ -76,12 +76,15 @@ keyring-test: ## Ana parolayı hatırlama testi (geçici gnome-keyring; ADR 0010
 smoke: ## Arayüz duman testi: şablonlar, CSS, açılış (GTK uyarısı = hata)
 	scripts/smoke.sh
 
+perf: ## Performans testi: 1000 sahte hostla arayüz akıcı mı (HOSTS=n ile değiştir)
+	PERF_HOSTS=$(or $(HOSTS),1000) scripts/perf.sh
+
 screenshot: ## Arayüz görüntüsü: target/screenshot.png (SCHEME=dark ile koyu)
 	scripts/screenshot.sh target/screenshot.png $(or $(SCHEME),light)
 
-check: ## Bir işi bitirmeden önce: biçim + lint + test + smoke + audit + deny
+check: ## Bir işi bitirmeden önce: biçim + lint + test + smoke + perf + audit + deny
 	$(CARGO) fmt --all --check
-	@$(MAKE) --no-print-directory lint test smoke audit deny
+	@$(MAKE) --no-print-directory lint test smoke perf audit deny
 
 audit: ## Bağımlılıklarda bilinen güvenlik açığı (RustSec)
 	@command -v cargo-audit >/dev/null || { echo "cargo-audit yok: make tools"; exit 1; }

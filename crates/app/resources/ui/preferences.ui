@@ -81,6 +81,18 @@
 
         <child>
           <object class="AdwPreferencesGroup">
+            <property name="title">Hostlar</property>
+            <child>
+              <object class="AdwSwitchRow" id="reachability_row">
+                <property name="title">Erişilebilirliği göster</property>
+                <property name="subtitle">Kartlardaki nokta: açılışta ve 10 dakikada bir hostun SSH portuna yalnızca bağlantı denenir, oturum açılmaz. Atlama sunucusu ya da ProxyCommand kullanan hostlar denenmez</property>
+              </object>
+            </child>
+          </object>
+        </child>
+
+        <child>
+          <object class="AdwPreferencesGroup">
             <property name="title">Güncellemeler</property>
             <child>
               <object class="AdwSwitchRow" id="check_updates_row">

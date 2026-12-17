@@ -1,16 +1,20 @@
 //! "Tüm hostlar" ekranındaki grup kutucuğu. Düzen `resources/ui/group-card.ui`.
-//! Kutucuk yalnızca gösterir; tıklama (gruba girme) `HomePage`te, menü
-//! öğeleri `home.rename-group` / `home.delete-group` eylemlerindedir.
+//! Kutucuk yalnızca gösterir; tıklama `activated` sinyalini verir (gruba
+//! girme `HomePage`te), menü öğeleri `home.rename-group` /
+//! `home.delete-group` eylemlerindedir. Kart `HostGrid` içinde yeniden
+//! kullanılır; `bind` her şeyi baştan kurar.
 
-use std::cell::OnceCell;
+use std::cell::{OnceCell, RefCell};
+use std::sync::OnceLock;
 
 use adw::subclass::prelude::*;
-use domain::GroupSummary;
+use domain::{GroupName, GroupSummary};
+use gtk::glib::subclass::Signal;
 use gtk::prelude::*;
 use gtk::{gio, glib};
 
 use super::host_card::{
-    ContextMenu, action_item, actions, attach_context_menu, mirror_menu_button,
+    ContextMenu, action_item, actions, attach_context_menu, mirror_menu_button, on_activate,
 };
 
 mod imp {
@@ -27,6 +31,8 @@ mod imp {
         pub menu_button: TemplateChild<gtk::MenuButton>,
         /// Sağ tık menüsü; ⋮ düğmesiyle aynı menüyü gösterir.
         pub context_menu: OnceCell<ContextMenu>,
+        /// Bağlı grup (bırakılan hostun taşınacağı yer).
+        pub name: RefCell<Option<GroupName>>,
     }
 
     #[glib::object_subclass]
@@ -45,8 +51,19 @@ mod imp {
     }
 
     impl ObjectImpl for GroupCard {
+        fn signals() -> &'static [Signal] {
+            static SIGNALS: OnceLock<Vec<Signal>> = OnceLock::new();
+            SIGNALS.get_or_init(|| vec![Signal::builder("activated").build()])
+        }
+
         fn constructed(&self) {
             self.parent_constructed();
+            let weak = self.obj().downgrade();
+            on_activate(&*self.obj(), move || {
+                if let Some(card) = weak.upgrade() {
+                    card.emit_by_name::<()>("activated", &[]);
+                }
+            });
             let _ = self.context_menu.set(attach_context_menu(
                 &*self.obj(),
                 mirror_menu_button(&self.menu_button),
@@ -79,6 +96,7 @@ impl Default for GroupCard {
 impl GroupCard {
     pub fn bind(&self, group: &GroupSummary) {
         let imp = self.imp();
+        imp.name.replace(Some(group.name.clone()));
         imp.title_label.set_label(group.name.as_str());
         imp.count_label.set_label(&match group.hosts {
             0 => "Boş".to_string(),
@@ -87,6 +105,20 @@ impl GroupCard {
         self.set_tooltip_text(Some(group.name.as_str()));
         let menu = group_menu(group.name.as_str());
         imp.menu_button.set_menu_model(Some(&menu));
+    }
+}
+
+impl GroupCard {
+    pub fn name(&self) -> Option<GroupName> {
+        self.imp().name.borrow().clone()
+    }
+
+    pub fn connect_activated<F: Fn(&Self) + 'static>(&self, f: F) -> glib::SignalHandlerId {
+        self.connect_closure(
+            "activated",
+            false,
+            glib::closure_local!(move |card: &Self| f(card)),
+        )
     }
 }
 

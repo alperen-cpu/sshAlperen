@@ -62,6 +62,9 @@ src/
     signals.rs           belge servislerinin ortak sinyalleri/yöntemleri (makro)
     settings_service.rs  ayarların tek sahibi (settings.toml)
     library_service.rs   host kütüphanesinin tek sahibi (hosts.toml: favori, grup, etiket, kayıtlı hostlar)
+    snippet_service.rs   komut parçacıklarının tek sahibi (snippets.toml; ADR 0015)
+    sessions_service.rs  kapanışta açık oturumların tek sahibi (sessions.toml; ADR 0016)
+    reach_service.rs     kartlardaki erişilebilirlik: SSH portuna yalnızca TCP bağlantısı (ADR 0014)
     hosts_service.rs     host listesinin tek sahibi: ListStore + reload
     host_object.rs       HostEntry'yi liste modelinde taşıyan GObject
     session_request.rs   SessionSpec'i sinyallerle taşıyan sarmalayıcı
@@ -73,11 +76,14 @@ src/
     files.rs             yerel (gio) ve uzak (SFTP) dosya işlemleri tek arayüzde; aktarımlar
     updates.rs           sürüm denetimi, indirme, imza doğrulama, kurulum (ADR 0012)
   devtools.rs          yalnızca geliştirme sürümü: ekran görüntüsü (make screenshot)
+  perf.rs              yalnızca geliştirme sürümü: 1000 sahte hostla performans senaryosu (make perf)
   ui/                  widget'lar; her biri GObject alt sınıfı
     window.rs            sekmeler, oturumlar, eylemler, bildirimler
     home.rs              sabit "Hostlar" sekmesi: görünümler (tümü/favoriler/etiketler), gruplar, hostlar, arama
     host_card.rs         ızgaradaki host kutucuğu; kart ve kenar çubuğu eylem adları
     group_card.rs        "Tüm hostlar"daki grup kutucuğu (tıklayınca gruba girilir)
+    host_grid.rs         kart ızgarası: yalnızca görünen satırları kuran sanal liste (RowsView), seçim kipi
+    batched.rs           uzun listeleri kaydırdıkça parça parça kuran yardımcı (SFTP yer seçimi)
     host_editor.rs       host ekleme/düzenleme paneli, sağdan açılır (parola, anahtar seçimi, uygulamaya aktar)
     keychain_page.rs     Anahtarlık ekranı: kasadaki anahtarlar
     key_card.rs          Anahtarlıktaki anahtar kutucuğu
@@ -88,6 +94,8 @@ src/
     sftp_page.rs         sabit "SFTP" sekmesi: iki dosya paneli, aktarım listesi (ADR 0011)
     file_pane.rs         SFTP'deki tek panel: yer seçimi, yol çubuğu, dosya listesi
     terminal_page.rs     tek oturum: VTE + oturum durumu
+    snippets_popover.rs  başlıktaki parçacık menüsü: ara, tıkla, terminale yaz (ADR 0015)
+    snippets_dialog.rs   parçacık yönetimi: ekle, düzenle, sil
     preferences.rs       tercihler penceresi
     palette.rs           terminal renkleri
 resources/
@@ -110,7 +118,10 @@ data/                  (depo kökünde) .desktop dosyası ve uygulama simgesi: m
 ```
 
 - İlk iki sekme (Hostlar, SFTP) sabittir (pinned) ve kapatılamaz; oturumlar yanında açılır.
-- **Yeni bölüm** (port yönlendirme, snippet'ler…): `home.ui`de
+- **Uzun listeler**: yüzlerce öğe tek seferde kurulmaz. Host ızgarası sanal
+  (`host_grid.rs`), diğer listeler `batched.rs` ile parça parça kurulur.
+  `make perf` 1000 hostla ana döngünün tıkanmadığını denetler.
+- **Yeni bölüm** (port yönlendirme…): `home.ui`de
   `section_list`e satır, `content_stack`e sayfa; sayfa kendi `ui/<ad>.rs`
   dosyasında. Boş yer tutucu bölüm eklenmez; bölüm, özelliğiyle birlikte gelir.
 - Bağımlılık yönü: `ui` → `model` → (`domain`, `store`, `ssh-config`).

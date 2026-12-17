@@ -30,6 +30,10 @@ erişim, kullanıcının config dosyaları.
 | SFTP bağlantısında parola sorusu | Terminal yok: kasanın cevaplamadığı sorular uygulama penceresinde sorulur, cevap yalnızca o soruya gider ve saklanmaz; askpass yardımcısı terminale düşmez (ADR 0011) |
 | Sahte güncelleme (ele geçirilmiş GitHub hesabı/sürüm sayfası, araya giren saldırgan) | Her dosya `ssh-keygen -Y sign` ile imzalı; ortak anahtar programa gömülü, doğrulama sistemdeki `ssh-keygen -Y verify` ile (ad alanı `sshalperen-release`). İmza tutmazsa hiçbir şey kurulmaz. Dosya adresi yalnızca bu deponun `releases/download/v<sürüm>/` yolu olabilir; yanıt ve indirme boyutu sınırlı (ADR 0012) |
 | Güncellemenin programı bozması/yarım kalması | Kullanıcı kurulumunda aynı dizinde geçici dosya + `fsync` + `rename`; bağlantı ya da başkasına ait dosya değiştirilmez. `.deb` kurulumunda `pkexec apt-get` (yönetici onayı sistem penceresinde) (ADR 0012) |
+| Erişilebilirlik yoklamasının sunucuda saldırı gibi görünmesi ya da bilgi sızdırması | Yalnızca TCP bağlantısı kurulup kapatılır; veri, kullanıcı adı, anahtar gönderilmez; 10 dakikada bir, en çok 16 eşzamanlı, 5 sn zaman aşımı. Proxy/atlama sunucusu arkasındaki hostlara bakılmaz, sistem proxy'si kullanılmaz; adres doğrulanmış tipten geçer. Sonuç diske/günlüğe yazılmaz. Tercihlerden kapatılabilir (ADR 0014) |
+| Komut parçacığıyla terminale kaçış dizisi ya da gizli bilgi sızması | Parçacık komutu satır sonu ve sekme dışında denetim karakteri içeremez (ESC, NUL…); terminale kullanıcı yazmış gibi gider, uygulama çalıştırmaz. Parçacıklar şifrelenmez: form ve liste "parola yazma" uyarısını gösterir (ADR 0015) |
+| Yayın (tüm bölmelere yaz) açıkken yanlış sunucuda komut | Yalnızca seçili sekmenin bölmeleri; açıkken bölmeler turuncu çerçeveli, başlık düğmesi işaretli; tek bölme kalınca kapanır (ADR 0015) |
+| Oturum listesinin (`sessions.toml`) bilgi vermesi ya da kendiliğinden bağlanma | Yalnızca hedefler (host kimliği/adres), içerik ve gizli bilgi yok; `0600`; okunan değerler yeniden doğrulanır; geri açma yalnızca kullanıcı isteyince ve normal bağlanma yolundan (ADR 0016) |
 | Uzak sunucudan gelen kötü niyetli terminal kaçış dizileri | Terminal motoru VTE (GNOME Terminal ile aynı, sürekli bakımı yapılan kod) |
 | Tedarik zinciri | Sabitlenmiş `Cargo.lock`, `cargo-deny` (açıklar, lisanslar, yalnızca crates.io), `cargo-audit`; ikisi de `make check` içinde |
 | Bellek güvenliği | Rust; çekirdek crate'lerde `#![forbid(unsafe_code)]` |
@@ -59,7 +63,10 @@ kendisindeki açıklar (Ubuntu güncellemeleriyle kapanır).
    işletim sistemi algılamasıdır (sabit komut; oturumun kendi bağlantısı
    paylaşılır, olmazsa `BatchMode`; ADR 0006) ve GitHub'a yapılan sürüm
    denetimidir (yalnızca `User-Agent: sshAlperen/<sürüm>` gider; tercihlerden
-   kapatılabilir; indirilen güncelleme imzası doğrulanmadan kurulmaz; ADR 0012).
+   kapatılabilir; indirilen güncelleme imzası doğrulanmadan kurulmaz; ADR 0012)
+   ve kartlardaki erişilebilirlik noktası için hostun SSH portuna kurulan
+   veri göndermeyen TCP bağlantısıdır (proxy arkasındaki hostlara bakılmaz;
+   tercihlerden kapatılabilir; ADR 0014).
 6. Günlüklere terminal içeriği, parola, anahtar yazılmaz.
 7. `unsafe` yalnızca gtk-rs makrolarının ürettiği bağlama kodunda bulunur
    (`app` crate'i); elle `unsafe` yazılmaz.

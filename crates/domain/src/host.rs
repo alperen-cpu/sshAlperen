@@ -17,6 +17,9 @@ pub struct HostEntry {
     pub identity_file: Option<String>,
     /// `ProxyJump` (yalnızca uygulamaya aktarırken kullanılır).
     pub proxy_jump: Option<String>,
+    /// `ProxyCommand` tanımlı mı (`none` dışında). Değeri hiçbir yerde
+    /// kullanılmaz; yalnızca hosta doğrudan ulaşılamayacağını bildirir.
+    pub proxy_command: bool,
 }
 
 impl HostEntry {
@@ -28,6 +31,7 @@ impl HostEntry {
             port: None,
             identity_file: None,
             proxy_jump: None,
+            proxy_command: false,
         }
     }
 
@@ -66,6 +70,7 @@ mod tests {
             port: Some(2222),
             identity_file: None,
             proxy_jump: None,
+            proxy_command: false,
         }
     }
 

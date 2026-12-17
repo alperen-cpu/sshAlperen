@@ -15,9 +15,12 @@ pub mod host;
 pub mod keygen;
 pub mod library;
 pub mod os;
+pub mod reach;
+pub mod restore;
 pub mod session;
 pub mod settings;
 pub mod sftp;
+pub mod snippet;
 pub mod update;
 pub mod validate;
 pub mod vault;
@@ -29,10 +32,13 @@ pub use library::{
     HostMeta, SavedHost, SavedId, TagName, format_tags, parse_tags,
 };
 pub use os::OsKind;
+pub use reach::{ProbeTarget, Reachability};
+pub use restore::{OpenSessions, PaneRef};
 pub use session::{
     CommandLine, Destination, ExitStatus, InvalidTransition, JumpHosts, Programs, ResolvedTarget,
     RuntimePath, SessionEvent, SessionSpec, SessionState,
 };
 pub use settings::Settings;
+pub use snippet::{Snippet, SnippetDraft, SnippetLibrary};
 pub use validate::{HostAlias, Hostname, IdentityFile, Port, Username, ValidationError};
 pub use vault::{Credential, KeyId, Secret, VaultData, VaultKey};

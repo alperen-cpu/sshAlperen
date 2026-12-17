@@ -41,6 +41,30 @@
                       </object>
                     </child>
                     <child>
+                      <!-- Yayın: yalnızca seçili sekme bölünmüşken görünür. -->
+                      <object class="GtkToggleButton" id="broadcast_button">
+                        <property name="icon-name">network-transmit-symbolic</property>
+                        <property name="tooltip-text">Tüm bölmelere yaz (Ctrl+Shift+B)</property>
+                        <property name="action-name">win.broadcast</property>
+                        <property name="visible">false</property>
+                        <property name="valign">center</property>
+                        <style>
+                          <class name="flat"/>
+                          <class name="broadcast-button"/>
+                        </style>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkMenuButton" id="snippets_button">
+                        <property name="icon-name">insert-text-symbolic</property>
+                        <property name="tooltip-text">Komut parçacıkları (Ctrl+Shift+S)</property>
+                        <property name="valign">center</property>
+                        <style>
+                          <class name="flat"/>
+                        </style>
+                      </object>
+                    </child>
+                    <child>
                       <object class="GtkButton">
                         <property name="icon-name">tab-new-symbolic</property>
                         <property name="tooltip-text">Yerel terminal (Ctrl+Shift+T)</property>
@@ -119,6 +143,20 @@
       <item>
         <attribute name="label">Bölmeyi ayrı sekmeye al</attribute>
         <attribute name="action">win.detach-pane</attribute>
+      </item>
+      <item>
+        <attribute name="label">Tüm bölmelere yaz</attribute>
+        <attribute name="action">win.broadcast</attribute>
+      </item>
+    </section>
+    <section>
+      <item>
+        <attribute name="label">Komut parçacıkları…</attribute>
+        <attribute name="action">win.manage-snippets</attribute>
+      </item>
+      <item>
+        <attribute name="label">Önceki oturumları aç</attribute>
+        <attribute name="action">win.restore-sessions</attribute>
       </item>
     </section>
     <section>

@@ -42,6 +42,16 @@ iş "ileride" diye koda yarım bırakılmaz; buraya yazılır.
 - [x] Hostlar ekranında ızgara/liste görünümü (ayar: `appearance.host_view`)
 - [x] Terminal takılmaları: varsayılan çizici OpenGL (`gl`; ADR 0013)
 - [x] Yüzlerce hostta donma: kart menüleri açılırken kurulur, yenilemeler birleşir (275 host: ~10 sn → ~0,15 sn)
+- [x] Sanal kart ızgarası: yalnızca pencerede görünen satırlar kurulur, kaydırdıkça yeniden kullanılır (1000 hostta arama 487 → ~110 ms, ekranda ~30 kart). `GtkListView` ~200 satırı bağlı tuttuğu için kendi `RowsView`imiz
+- [x] SFTP host seçme listesi yalnızca görünürken ve partilerle kurulur (her bağlanmada iki panelde 550 satır yeniden kuruluyordu)
+- [x] Kartlar bir kademe küçüldü (simge kutusu 48 → 42 px, kart en az 196 → 176 px); etiketsiz kart da aynı yükseklikte
+- [x] Açılışta Hostlar ekranı bir kez kurulur (önce yalnız kayıtlı hostlarla, sonra config ile iki kez kuruluyordu)
+- [x] Performans testi: `make perf`, 1000 sahte hostla arama/kaydırma/görünüm/seçim/SFTP; adımda 300 ms'den uzun tıkanma = hata (`make check` içinde)
+- [ ] 5000+ host: veri tarafı (sıralama, süzme, kopyalama) doğrusal; debug derlemede bazı adımlar 0,3–0,6 sn
+- [x] "Son kullanılanlar" görünümü (kenar çubuğu; en son bağlanılan 10 host)
+- [x] Kartta erişilebilirlik noktası: SSH portuna yalnızca TCP bağlantısı, 10 dakikada bir; proxy arkasındakilere bakılmaz; tercihlerden kapatılır (ADR 0014)
+- [x] Toplu işlem: seçim kipi; gruba taşı, etiket ekle, favori, sil (yalnızca kayıtlı hostlar)
+- [x] Önceki oturumları geri açma: kapanışta hedefler kaydedilir, açılışta "Geri aç" (ADR 0016)
 - [x] Host düzenleme Termius gibi sağdan açılan panel
 - [x] İzinleri açık ya da Windows satır sonlu anahtar dosyası kendiliğinden çözülür: düzeltilmiş kopya geçici dosyayla verilir, uyarı/soru yok (ADR 0008 eki)
 - [x] Windows satır sonlu (\r\n) anahtar: içe aktarırken düzeltilir
@@ -73,7 +83,7 @@ iş "ileride" diye koda yarım bırakılmaz; buraya yazılır.
 - [x] SFTP: değiştirilme zamanı korunur (dosya ve klasör)
 - [ ] SFTP: dosyayı yerelde açıp düzenleme, terminal oturumuyla bağlantı paylaşımı, sütuna göre sıralama
 - [ ] Kayıtlı port yönlendirme kuralları (L/R/D)
-- [ ] Snippet'ler
+- [x] Komut parçacıkları: başlıktaki menü (Ctrl+Shift+S), yönetim penceresi; kaçış dizisi içeremez (ADR 0015)
 
 ## Görsel kimlik (Faz 3 sonrası)
 
@@ -85,5 +95,6 @@ iş "ileride" diye koda yarım bırakılmaz; buraya yazılır.
 
 ## Faz 4: Gelişmiş
 
-- [ ] Birden çok sunucuya aynı komutu gönderme
+- [x] Bölmelere yayın: bölünmüş sekmede yazılanlar tüm bölmelere (Ctrl+Shift+B; ADR 0015)
+- [ ] Sekmeler arası (birden çok sekmeye) aynı komutu gönderme
 - [ ] Oturum kaydı (isteğe bağlı, yerel)

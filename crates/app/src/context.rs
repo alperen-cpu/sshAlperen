@@ -9,7 +9,10 @@ use domain::Programs;
 use domain::session::choose_shell;
 
 use crate::model::askpass::AskpassServer;
-use crate::model::{HostsService, LibraryService, SettingsService, VaultService};
+use crate::model::{
+    HostsService, LibraryService, ReachService, SessionsService, SettingsService, SnippetService,
+    VaultService,
+};
 
 #[derive(Debug)]
 pub struct AppContext {
@@ -17,6 +20,12 @@ pub struct AppContext {
     pub hosts: HostsService,
     pub library: LibraryService,
     pub vault: VaultService,
+    /// Kartlardaki erişilebilirlik noktası (ADR 0014).
+    pub reach: ReachService,
+    /// Komut parçacıkları (ADR 0015).
+    pub snippets: SnippetService,
+    /// Kapanışta açık olan oturumlar (ADR 0016).
+    pub sessions: SessionsService,
     /// Kasadaki parolaları ssh'ye veren köprü; açılamadıysa `None` (ADR 0008).
     pub askpass: Option<Rc<AskpassServer>>,
     pub programs: Programs,
@@ -32,7 +41,18 @@ impl AppContext {
         // kullanıcının dosyası düzeltilene kadar asla ezilmez (bkz. Persisted).
         let (settings, warning) = SettingsService::load();
         warnings.extend(warning);
-        let (library, warning) = LibraryService::load();
+        let (library, warning) = match crate::perf::hosts() {
+            // Performans testi: gerçek kütüphane yerine bellekte sahte hostlar.
+            Some(n) => (
+                LibraryService::in_memory(crate::perf::fake_library(n)),
+                None,
+            ),
+            None => LibraryService::load(),
+        };
+        warnings.extend(warning);
+        let (snippets, warning) = SnippetService::load();
+        warnings.extend(warning);
+        let (sessions, warning) = SessionsService::load();
         warnings.extend(warning);
 
         let ssh = find_program("ssh").unwrap_or_else(|| {
@@ -52,6 +72,9 @@ impl AppContext {
             hosts: HostsService::default(),
             library,
             vault: VaultService::load(),
+            reach: ReachService::default(),
+            snippets,
+            sessions,
             askpass: AskpassServer::start().map(Rc::new),
             programs: Programs {
                 ssh,

@@ -6,6 +6,10 @@
 //! adlandırma, silme) burada; aktarımlar sayfanın işidir: panel yalnızca
 //! "buraya bırakıldı" (`transfer-requested`, `files-dropped`) ve "karşıya
 //! kopyala" (`copy-to-other`) sinyallerini verir.
+//!
+//! Host seçme listesi yalnızca görünürken kurulur: host listesi değişince
+//! (her bağlanmada) iki panelin yüzlerce satırı arka planda yeniden
+//! kurulmaz, "eskidi" diye işaretlenir. Satırlar partiler halinde eklenir.
 
 use std::cell::{Cell, OnceCell, RefCell};
 use std::future::Future;
@@ -20,8 +24,12 @@ use domain::{HostItem, SessionSpec};
 use gtk::glib::subclass::Signal;
 use gtk::{gdk, gio, glib};
 
+use super::batched::Batched;
 use super::dialogs;
 use super::host_card::os_icon_name;
+
+/// Seçme listesine bir seferde eklenen satır sayısı.
+const CHOOSER_BATCH: usize = 40;
 use crate::model::files::{Entry, EntryKind, EntryObject, Location};
 use crate::model::sftp::SftpClient;
 
@@ -63,6 +71,8 @@ mod imp {
         #[template_child]
         pub chooser_search: TemplateChild<gtk::SearchEntry>,
         #[template_child]
+        pub chooser_scroller: TemplateChild<gtk::ScrolledWindow>,
+        #[template_child]
         pub chooser_list: TemplateChild<gtk::ListBox>,
         #[template_child]
         pub loading_label: TemplateChild<gtk::Label>,
@@ -77,6 +87,11 @@ mod imp {
 
         pub connector: RefCell<Option<Connector>>,
         pub hosts: RefCell<Vec<HostItem>>,
+        /// Seçme listesi host listesinin gerisinde mi? (Görününce kurulur.)
+        pub chooser_stale: Cell<bool>,
+        /// Seçme listesinin yeniden kurulması sırada mı?
+        pub chooser_queued: Cell<bool>,
+        pub chooser_rows: OnceCell<Batched>,
         pub target: RefCell<Option<Target>>,
         pub location: RefCell<Option<Location>>,
         pub dir: RefCell<Vec<u8>>,
@@ -198,8 +213,38 @@ impl FilePane {
 
     /// Seçilebilecek hostlar (config + kayıtlı).
     pub fn set_hosts(&self, hosts: Vec<HostItem>) {
-        self.imp().hosts.replace(hosts);
-        self.rebuild_chooser();
+        let imp = self.imp();
+        if *imp.hosts.borrow() == hosts {
+            return;
+        }
+        imp.hosts.replace(hosts);
+        imp.chooser_stale.set(true);
+        // Art arda gelen değişiklikler tek kurulumda birleşir.
+        if !imp.chooser_queued.replace(true) {
+            glib::idle_add_local_once(glib::clone!(
+                #[weak(rename_to = pane)]
+                self,
+                move || {
+                    pane.imp().chooser_queued.set(false);
+                    pane.refresh_chooser_if_shown();
+                }
+            ));
+        }
+    }
+
+    /// Seçme listesi eskidiyse ve görünüyorsa yeniden kurar.
+    fn refresh_chooser_if_shown(&self) {
+        let imp = self.imp();
+        if imp.chooser_stale.get()
+            && self.is_mapped()
+            && imp.stack.visible_child_name().as_deref() == Some("chooser")
+        {
+            self.rebuild_chooser();
+        }
+    }
+
+    pub(crate) fn chooser_scroller(&self) -> gtk::ScrolledWindow {
+        self.imp().chooser_scroller.clone()
     }
 
     pub fn location(&self) -> Option<Location> {
@@ -243,6 +288,7 @@ impl FilePane {
     pub fn show_chooser(&self) {
         let imp = self.imp();
         imp.stack.set_visible_child_name("chooser");
+        self.refresh_chooser_if_shown();
         imp.path_entry.set_sensitive(false);
         self.update_actions();
         self.update_status();
@@ -297,6 +343,8 @@ impl FilePane {
 
     fn setup_chooser(&self) {
         let imp = self.imp();
+        let _ = imp.chooser_rows.set(Batched::new(&imp.chooser_scroller));
+        self.connect_map(|pane| pane.refresh_chooser_if_shown());
         imp.chooser_search.connect_search_changed(glib::clone!(
             #[weak(rename_to = pane)]
             self,
@@ -316,6 +364,7 @@ impl FilePane {
 
     fn rebuild_chooser(&self) {
         let imp = self.imp();
+        imp.chooser_stale.set(false);
         let list = &imp.chooser_list;
         list.remove_all();
         let query = imp.chooser_search.text().to_string();
@@ -350,7 +399,15 @@ impl FilePane {
             .cloned()
             .collect();
         hosts.sort_by_key(|h| h.label.to_lowercase());
-        for host in hosts {
+        let Some(rows) = imp.chooser_rows.get() else {
+            return;
+        };
+        let pane = self.downgrade();
+        rows.fill(hosts.len(), CHOOSER_BATCH, move |i| {
+            let Some(pane) = pane.upgrade() else {
+                return false;
+            };
+            let host = hosts[i].clone();
             let icon = host
                 .meta
                 .os()
@@ -358,12 +415,13 @@ impl FilePane {
                 .unwrap_or_else(|| "network-server-symbolic".into());
             let r = row(&host.label, &host.subtitle, &icon);
             r.connect_activated(glib::clone!(
-                #[weak(rename_to = pane)]
-                self,
+                #[weak]
+                pane,
                 move |_| pane.open_target(Target::Host(Box::new(host.clone())))
             ));
-            list.append(&r);
-        }
+            pane.imp().chooser_list.append(&r);
+            true
+        });
     }
 
     /// Yer düğmesi: seçme listesini açar; açıksa (ve bir yer açıksa) kapatır.

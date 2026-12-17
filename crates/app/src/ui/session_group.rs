@@ -11,6 +11,10 @@
 //! Odaktaki oturum (son tıklanan/yazılan) izlenir: bölme ve kapatma ona
 //! uygulanır, sekme başlığı ve simgesi ondan gelir. Bölme sayısı ya da odak
 //! değişince `changed` sinyali gider.
+//!
+//! Yayın (broadcast): açıkken bir bölmeye yazılan her şey (tuşlar,
+//! yapıştırma) gruptaki diğer canlı bölmelere de gider. Yalnızca birden çok
+//! bölme varken açılabilir; bölmeler turuncu çerçeveyle işaretlenir.
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -25,6 +29,8 @@ use super::terminal_page::TerminalPage;
 
 /// Odaktaki bölmeyi belirten CSS sınıfı (yalnızca birden çok bölme varken).
 const FOCUSED_CLASS: &str = "focused-pane";
+/// Yayın açıkken bölmelerin CSS sınıfı.
+const BROADCAST_CLASS: &str = "broadcast-pane";
 
 /// Bir bölmenin hangi kenarına eklenecek.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -67,6 +73,8 @@ mod imp {
     #[derive(Debug, Default)]
     pub struct SessionGroup {
         pub focused: RefCell<glib::WeakRef<TerminalPage>>,
+        /// Yazılanlar tüm bölmelere gidiyor mu.
+        pub broadcast: Cell<bool>,
     }
 
     #[glib::object_subclass]
@@ -218,6 +226,30 @@ impl SessionGroup {
         self.pages().is_empty()
     }
 
+    pub fn is_broadcasting(&self) -> bool {
+        self.imp().broadcast.get()
+    }
+
+    /// Yayını açar/kapatır; tek bölmede açılmaz.
+    pub fn set_broadcast(&self, on: bool) {
+        let on = on && self.pages().len() > 1;
+        if self.imp().broadcast.replace(on) != on {
+            self.changed();
+        }
+    }
+
+    /// `source`a yazılanları diğer canlı bölmelere iletir (yayın açıksa).
+    pub fn broadcast_from(&self, source: &TerminalPage, data: &[u8]) {
+        if !self.is_broadcasting() {
+            return;
+        }
+        for page in self.pages() {
+            if &page != source && page.is_live() {
+                page.feed_input(data);
+            }
+        }
+    }
+
     /// Bir oturum odak aldı (`TerminalPage` bildirir).
     pub fn set_focused(&self, page: &TerminalPage) {
         let changed = self.imp().focused.borrow().upgrade().as_ref() != Some(page);
@@ -252,8 +284,18 @@ impl SessionGroup {
 
     fn update_focus_marks(&self) {
         let pages = self.pages();
+        // Bölme kalmadıysa yayın kendiliğinden kapanır.
+        if pages.len() < 2 {
+            self.imp().broadcast.set(false);
+        }
+        let broadcast = self.imp().broadcast.get();
         let focused = self.focused();
         for page in &pages {
+            if broadcast {
+                page.add_css_class(BROADCAST_CLASS);
+            } else {
+                page.remove_css_class(BROADCAST_CLASS);
+            }
             page.set_header_visible(pages.len() > 1);
             if pages.len() > 1 && Some(page) == focused.as_ref() {
                 page.add_css_class(FOCUSED_CLASS);
