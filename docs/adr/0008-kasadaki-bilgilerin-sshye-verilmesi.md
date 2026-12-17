@@ -71,3 +71,27 @@ satır sonları bellekte düzeltilir, kasadaki anahtarlar gibi çalışma dizini
 - Bilinçli seçim: ssh'nin izin denetimi, anahtarın başkalarınca okunmuş
   olabileceğini haber vermek içindir; bu uyarı artık gösterilmez. Kullanıcı
   açıkça uyarı istemedi; kendi dosyasının izinlerini düzeltmek onun işidir.
+
+## Ek (2026-12-17): Anahtar parolası pencerede sorulup kasaya kaydedilir
+Kasada parolası olmayan anahtarla bağlanınca ssh soruyu terminalde
+soruyordu; girilen parola uygulamaya ulaşmadığı için her bağlantıda yeniden
+soruluyordu. Terminale yazılanı yakalamak (tuşları okumak) yerine soru artık
+uygulamanın penceresinde sorulur:
+
+- Yalnızca kaydedileceği yer belliyse: kasadaki anahtar (geçici dosyanın
+  yolu) ya da hostun anahtar dosyası (`-i`; host kimliği olan oturumlarda)
+  ve kasa açıkken. Soru **tam** bu yolun sorusu olmalıdır
+  (`AskpassPlan::learn_passphrase`); başka anahtarın sorusu terminale düşer.
+- Pencerede "Kasaya kaydet" (varsayılan açık). Kasadaki anahtarın parolası
+  anahtara (`VaultKey::passphrase`), dosyanın parolası hostun kimlik
+  bilgisine (`Credential::key_passphrase`) yazılır; mevcut parola korunur.
+  Düzenleme panelindeki "Anahtar parolası" alanında görünür.
+- Kasadaki parola kabul edilmezse ssh tekrar sorar; pencere "kabul
+  edilmedi" diyerek açılır, yeni parola eskisinin yerine yazılır.
+- "Terminalde yaz" ile vazgeçilirse eskisi gibi terminalde sorulur, hiçbir
+  şey kaydedilmez. SFTP'de (terminal yok) "Vazgeç".
+- Yardımcı anahtar parolası sorusunda uygulamanın cevabını uzun bekler
+  (pencere açık olabilir); uygulama soracak bir şeyi yoksa hemen "terminalde
+  sor" der.
+- `~/.ssh/config`teki `IdentityFile` ya da varsayılan anahtarlar (oturumda
+  `-i` yok) için yol önceden bilinmez; onlar terminalde sorulmaya devam eder.
