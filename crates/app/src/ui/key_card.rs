@@ -9,7 +9,7 @@ use domain::{KeyId, VaultKey};
 use gtk::prelude::*;
 use gtk::{gio, glib};
 
-use super::host_card::{action_item, attach_context_menu};
+use super::host_card::{ContextMenu, action_item, attach_context_menu, mirror_menu_button};
 
 pub mod actions {
     pub const COPY_PUBLIC: &str = "keychain.copy-public";
@@ -33,7 +33,7 @@ mod imp {
         pub copy_button: TemplateChild<gtk::Button>,
         #[template_child]
         pub menu_button: TemplateChild<gtk::MenuButton>,
-        pub context_menu: OnceCell<gtk::PopoverMenu>,
+        pub context_menu: OnceCell<ContextMenu>,
         pub key_id: RefCell<Option<KeyId>>,
     }
 
@@ -55,7 +55,10 @@ mod imp {
     impl ObjectImpl for KeyCard {
         fn constructed(&self) {
             self.parent_constructed();
-            let _ = self.context_menu.set(attach_context_menu(&*self.obj()));
+            let _ = self.context_menu.set(attach_context_menu(
+                &*self.obj(),
+                mirror_menu_button(&self.menu_button),
+            ));
         }
 
         fn dispose(&self) {
@@ -138,8 +141,5 @@ impl KeyCard {
         danger.append_item(&action_item("Sil…", actions::DELETE, &target));
         menu.append_section(None, &danger);
         imp.menu_button.set_menu_model(Some(&menu));
-        if let Some(context) = imp.context_menu.get() {
-            context.set_menu_model(Some(&menu));
-        }
     }
 }

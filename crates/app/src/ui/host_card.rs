@@ -7,6 +7,7 @@
 //! yer (`HomePage::accept_host_drops`) onu `HostKey::from_token` ile doğrular.
 
 use std::cell::{OnceCell, RefCell};
+use std::rc::Rc;
 
 use adw::subclass::prelude::*;
 use domain::{GroupName, HostItem, HostKey, OsKind};
@@ -61,8 +62,10 @@ mod imp {
         pub favorite_button: TemplateChild<gtk::Button>,
         #[template_child]
         pub menu_button: TemplateChild<gtk::MenuButton>,
-        /// Sağ tık menüsü; ⋮ düğmesiyle aynı menü modelini gösterir.
-        pub context_menu: OnceCell<gtk::PopoverMenu>,
+        /// Sağ tık menüsü; ⋮ düğmesiyle aynı menüyü gösterir.
+        pub context_menu: OnceCell<ContextMenu>,
+        /// Menünün kurulacağı bilgi; menü ancak açılırken kurulur.
+        pub menu_source: RefCell<Option<(HostItem, Vec<GroupName>)>>,
         /// Sürüklenirken taşınan host kimliği.
         pub token: RefCell<String>,
         /// Simgeye eklenen işletim sistemi renk sınıfı (yeniden bağlarken kaldırılır).
@@ -87,8 +90,21 @@ mod imp {
     impl ObjectImpl for HostCard {
         fn constructed(&self) {
             self.parent_constructed();
-            let _ = self.context_menu.set(attach_context_menu(&*self.obj()));
-            attach_drag_source(&self.obj());
+            let obj = self.obj();
+            let weak = obj.downgrade();
+            let _ = self.context_menu.set(attach_context_menu(&*obj, move || {
+                weak.upgrade()
+                    .and_then(|card| card.menu())
+                    .map(|m| m.upcast())
+            }));
+            // ⋮ menüsü de açılırken kurulur.
+            self.menu_button.set_create_popup_func(|button| {
+                let card = button
+                    .ancestor(super::HostCard::static_type())
+                    .and_downcast::<super::HostCard>();
+                button.set_menu_model(card.and_then(|c| c.menu()).as_ref());
+            });
+            attach_drag_source(&obj);
         }
 
         fn dispose(&self) {
@@ -228,11 +244,17 @@ impl HostCard {
             imp.favorite_button.remove_css_class("is-favorite");
         }
 
-        let menu = card_menu(item, groups);
-        imp.menu_button.set_menu_model(Some(&menu));
-        if let Some(context_menu) = imp.context_menu.get() {
-            context_menu.set_menu_model(Some(&menu));
-        }
+        imp.menu_source
+            .replace(Some((item.clone(), groups.to_vec())));
+    }
+
+    /// Kartın menüsü (bağlanmadıysa `None`); her açılışta yeniden kurulur.
+    fn menu(&self) -> Option<gio::Menu> {
+        self.imp()
+            .menu_source
+            .borrow()
+            .as_ref()
+            .map(|(item, groups)| card_menu(item, groups))
     }
 }
 
@@ -286,32 +308,63 @@ fn chip(text: &str) -> gtk::Label {
         .build()
 }
 
-/// Bir widget'a sağ tık menüsü ekler; menü modeli sonradan verilir.
-/// Dönen menü, widget'ın `dispose`unda `unparent` edilmelidir.
-pub fn attach_context_menu(widget: &impl IsA<gtk::Widget>) -> gtk::PopoverMenu {
-    let menu = gtk::PopoverMenu::from_model(None::<&gio::MenuModel>);
-    menu.set_parent(widget);
-    menu.set_has_arrow(false);
-    menu.set_halign(gtk::Align::Start);
-
+/// Kartın sağ tık menüsü. Menü ve modeli ilk sağ tıkta kurulur: yüzlerce
+/// kartın her biri açılışta kendi `PopoverMenu`sünü kursaydı ekran
+/// saniyelerce donardı. `model` tıklama anında sorulur (`None`: menü yok).
+/// Kart yok edilirken `ContextMenu::unparent` çağrılmalı.
+pub fn attach_context_menu(
+    widget: &impl IsA<gtk::Widget>,
+    model: impl Fn() -> Option<gio::MenuModel> + 'static,
+) -> ContextMenu {
+    let handle = ContextMenu::default();
+    let popover = handle.0.clone();
     let click = gtk::GestureClick::builder()
         .button(gdk::BUTTON_SECONDARY)
         .build();
-    click.connect_pressed(glib::clone!(
-        #[weak]
-        menu,
-        move |gesture, _, x, y| {
-            gesture.set_state(gtk::EventSequenceState::Claimed);
-            if menu.menu_model().is_none() {
-                return;
-            }
-            // Koordinatlar widget'a göredir; tam sayıya yuvarlamak yeterli.
-            menu.set_pointing_to(Some(&gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
-            menu.popup();
-        }
-    ));
+    click.connect_pressed(move |gesture, _, x, y| {
+        let Some(model) = model() else {
+            return;
+        };
+        gesture.set_state(gtk::EventSequenceState::Claimed);
+        let Some(widget) = gesture.widget() else {
+            return;
+        };
+        let menu = popover
+            .borrow_mut()
+            .get_or_insert_with(|| {
+                let menu = gtk::PopoverMenu::from_model(None::<&gio::MenuModel>);
+                menu.set_parent(&widget);
+                menu.set_has_arrow(false);
+                menu.set_halign(gtk::Align::Start);
+                menu
+            })
+            .clone();
+        menu.set_menu_model(Some(&model));
+        // Koordinatlar widget'a göredir; tam sayıya yuvarlamak yeterli.
+        menu.set_pointing_to(Some(&gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
+        menu.popup();
+    });
     widget.add_controller(click);
-    menu
+    handle
+}
+
+/// `attach_context_menu`ün kurduğu (ya da henüz kurmadığı) menü.
+#[derive(Debug, Default)]
+pub struct ContextMenu(Rc<RefCell<Option<gtk::PopoverMenu>>>);
+
+impl ContextMenu {
+    /// Kart yok edilirken: menü kurulduysa karttan ayrılır.
+    pub fn unparent(&self) {
+        if let Some(menu) = self.0.take() {
+            menu.unparent();
+        }
+    }
+}
+
+/// Sağ tık, ⋮ düğmesinin o anki menüsünü gösterir (küçük, sabit menülü kartlar).
+pub fn mirror_menu_button(button: &gtk::MenuButton) -> impl Fn() -> Option<gio::MenuModel> + use<> {
+    let button = button.downgrade();
+    move || button.upgrade().and_then(|b| b.menu_model())
 }
 
 /// Kart menüsü: bağlan, düzenle; favori, gruba taşı, gruptan çıkar; sil.
