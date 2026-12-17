@@ -5,17 +5,18 @@
   <requires lib="gtk" version="4.0"/>
   <requires lib="Adw" version="1.0"/>
   <template class="SshAlperenGroupCard" parent="AdwBin">
+    <property name="focusable">true</property>
     <style>
       <class name="host-tile"/>
       <class name="group-tile"/>
     </style>
     <property name="child">
       <object class="GtkBox">
-        <property name="spacing">12</property>
+        <property name="spacing">10</property>
         <child>
           <object class="GtkImage">
             <property name="icon-name">folder-symbolic</property>
-            <property name="pixel-size">22</property>
+            <property name="pixel-size">19</property>
             <property name="valign">center</property>
             <style>
               <class name="host-avatar"/>

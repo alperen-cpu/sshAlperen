@@ -28,6 +28,13 @@ pub mod win {
     pub const EDIT_HOST: &str = "edit-host";
     /// GitHub'a son sürümü sorar (ADR 0012).
     pub const CHECK_UPDATES: &str = "check-updates";
+    /// Başlıktaki parçacık menüsünü açar (ADR 0015).
+    pub const SNIPPETS: &str = "snippets";
+    pub const MANAGE_SNIPPETS: &str = "manage-snippets";
+    /// Seçili sekmede yazılanları tüm bölmelere gönderir (durumlu, `b`).
+    pub const BROADCAST: &str = "broadcast";
+    /// Önceki açılışta açık olan oturumları yeniden açar (ADR 0016).
+    pub const RESTORE_SESSIONS: &str = "restore-sessions";
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -73,6 +80,14 @@ pub const SHORTCUTS: &[Shortcut] = &[
     Shortcut {
         action: win::NEW_HOST,
         accels: &["<Ctrl><Shift>n"],
+    },
+    Shortcut {
+        action: win::SNIPPETS,
+        accels: &["<Ctrl><Shift>s"],
+    },
+    Shortcut {
+        action: win::BROADCAST,
+        accels: &["<Ctrl><Shift>b"],
     },
     // GNOME standardı. Ctrl+, terminal programları için anlamlı bir tuş üretmez.
     Shortcut {

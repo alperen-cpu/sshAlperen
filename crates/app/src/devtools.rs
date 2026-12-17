@@ -5,7 +5,8 @@
 //! değişikliklerini ekran başında olmadan görmek için (`make screenshot`).
 //! Pencere içeriğini GTK'nın kendi çiziminden alır; ekranın geri kalanını
 //! görmez. `SSHALPEREN_SCREENSHOT_ACTIONS=local-tab,edit-host=s:1`: görüntüden
-//! önce bu pencere eylemlerini sırayla çalıştırır (`=` sonrası metin parametre).
+//! önce bu pencere eylemlerini sırayla çalıştırır (`=` sonrası metin parametre;
+//! `home.` önekli olanlar ana ekranın eylemleridir).
 //!
 //! `SSHALPEREN_SMOKE=1` (duman testi): normal akışta açılmayan bileşenlerin
 //! şablonlarını bir kez yükler ki şablon/kod uyuşmazlığı yakalansın.
@@ -20,6 +21,19 @@ pub fn screenshot_requested() -> bool {
     crate::DEVEL && std::env::var_os("SSHALPEREN_SCREENSHOT").is_some()
 }
 
+/// Test kiplerinden biri mi (duman, ekran görüntüsü, performans)? Bunlarda
+/// sahte hostlar vardır; uygulama ağa çıkmasın (ör. erişilebilirlik yoklaması).
+pub fn test_mode() -> bool {
+    crate::DEVEL
+        && [
+            "SSHALPEREN_SMOKE",
+            "SSHALPEREN_SCREENSHOT",
+            "SSHALPEREN_PERF",
+        ]
+        .iter()
+        .any(|v| std::env::var_os(v).is_some())
+}
+
 /// Ortam değişkeni verilmişse ekran görüntüsünü planlar.
 pub fn schedule_screenshot(window: &impl IsA<gtk::Window>) {
     let Some(path) = std::env::var_os("SSHALPEREN_SCREENSHOT") else {
@@ -27,6 +41,23 @@ pub fn schedule_screenshot(window: &impl IsA<gtk::Window>) {
     };
     let window = window.as_ref().clone();
     let actions = std::env::var("SSHALPEREN_SCREENSHOT_ACTIONS").unwrap_or_default();
+    // Ana ekran eylemleri (`home.`) ilk kareden önce: arka planda açılan
+    // pencereye bileşik sunucu yeni kare göndermeyebilir, sonradan yapılan
+    // değişiklik çizilmez. Diyalog açmazlar, pencerenin çizilmesini beklemezler.
+    let (early, late): (Vec<&str>, Vec<&str>) = actions
+        .split(',')
+        .map(str::trim)
+        .partition(|a| a.starts_with("home."));
+    // Ana ekranın ilk kurulumu da aynı öncelikte sırada; ondan sonra çalışır.
+    let early = early.join(",");
+    let target = window.downgrade();
+    glib::idle_add_local_full(glib::Priority::HIGH_IDLE, move || {
+        if let Some(window) = target.upgrade() {
+            run_actions(&window, &early);
+        }
+        glib::ControlFlow::Break
+    });
+    let actions = late.join(",");
     // Eylemler pencere çizildikten sonra çalışsın (diyaloglar ancak o zaman açılır).
     glib::timeout_add_local_once(
         Duration::from_millis(600),
@@ -65,7 +96,15 @@ fn run_actions(window: &gtk::Window, actions: &str) {
             Some((a, p)) => (a, Some(p.to_variant())),
             None => (action, None),
         };
-        if let Err(e) = window.activate_action(&format!("win.{action}"), param.as_ref()) {
+        // `home.` ile başlayan eylemler ana ekranındır (ör. `home.select-all`).
+        let result = match (
+            action.strip_prefix("home."),
+            window.downcast_ref::<crate::ui::Window>(),
+        ) {
+            (Some(_), Some(win)) => win.home_page().activate_action(action, param.as_ref()),
+            _ => window.activate_action(&format!("win.{action}"), param.as_ref()),
+        };
+        if let Err(e) = result {
             tracing::warn!("eylem çalıştırılamadı: {action}: {e}");
         }
     }

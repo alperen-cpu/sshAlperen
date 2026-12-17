@@ -41,6 +41,8 @@ mod imp {
         pub scrollback_row: TemplateChild<adw::SpinRow>,
         #[template_child]
         pub check_updates_row: TemplateChild<adw::SwitchRow>,
+        #[template_child]
+        pub reachability_row: TemplateChild<adw::SwitchRow>,
 
         pub service: OnceCell<SettingsService>,
     }
@@ -136,6 +138,7 @@ impl PreferencesDialog {
             .set_value(f64::from(settings.terminal.scrollback_lines));
 
         imp.check_updates_row.set_active(settings.updates.check);
+        imp.reachability_row.set_active(settings.hosts.reachability);
     }
 
     fn connect_handlers(&self) {
@@ -171,6 +174,15 @@ impl PreferencesDialog {
             move |row| {
                 let check = row.is_active();
                 dialog.service().update(|s| s.updates.check = check);
+            }
+        ));
+
+        imp.reachability_row.connect_active_notify(glib::clone!(
+            #[weak(rename_to = dialog)]
+            self,
+            move |row| {
+                let on = row.is_active();
+                dialog.service().update(|s| s.hosts.reachability = on);
             }
         ));
 

@@ -145,6 +145,7 @@ impl Parser {
             .into_iter()
             .map(|alias| {
                 let mut host = HostEntry::new(alias);
+                let mut seen_proxy_command = false;
                 let name = host.alias.as_str().to_string();
                 for block in &self.blocks {
                     let Some(patterns) = &block.patterns else {
@@ -165,6 +166,11 @@ impl Parser {
                             }
                             "proxyjump" if host.proxy_jump.is_none() => {
                                 host.proxy_jump = Some(value.clone());
+                            }
+                            // İlk değer geçerlidir (OpenSSH kuralı); `none` proxy yok demektir.
+                            "proxycommand" if !seen_proxy_command => {
+                                seen_proxy_command = true;
+                                host.proxy_command = !value.eq_ignore_ascii_case("none");
                             }
                             _ => {}
                         }
@@ -297,6 +303,17 @@ mod tests {
         assert_eq!(r.hosts[0].user.as_deref(), Some("alice"));
         assert_eq!(r.hosts[0].port, Some(2200));
         assert_eq!(r.hosts[1].user.as_deref(), Some("root"));
+    }
+
+    #[test]
+    fn proxy_command_is_only_flagged() {
+        let r = parse(
+            "Host a\n  ProxyCommand ssh -W %h:%p gw\nHost b\n  ProxyCommand none\nHost *\n  ProxyCommand nc %h %p\nHost c\n",
+        );
+        assert!(r.hosts[0].proxy_command);
+        // İlk değer geçerli: `none` sonradan gelen joker ayarı ezer.
+        assert!(!r.hosts[1].proxy_command);
+        assert!(r.hosts[2].proxy_command);
     }
 
     #[test]

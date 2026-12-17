@@ -135,6 +135,11 @@ impl SftpPage {
         self.emit_by_name::<()>("toast", &[&msg.to_string()]);
     }
 
+    /// Sağ panelin yer seçme listesinin kaydırıcısı (performans testi).
+    pub(crate) fn chooser_scroller(&self) -> gtk::ScrolledWindow {
+        self.imp().right.chooser_scroller()
+    }
+
     fn panes(&self) -> [FilePane; 2] {
         [self.imp().left.get(), self.imp().right.get()]
     }

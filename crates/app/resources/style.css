@@ -174,8 +174,13 @@ button.suggested-action {
 
 /* --- Host ızgarası --- */
 
+/* Anahtarlık ekranı. */
 .host-page {
   padding: 14px 28px 28px;
+}
+
+.host-page-header {
+  padding: 14px 28px 10px;
 }
 
 .shelf-title {
@@ -184,38 +189,70 @@ button.suggested-action {
   margin-left: 4px;
 }
 
+/* Izgara satırları (host_grid.rs: RowsView). */
+.card-row {
+  padding: 0 28px 12px;
+}
+
+.card-row.title-row {
+  padding: 8px 28px 10px;
+}
+
 flowbox.host-grid > flowboxchild {
   padding: 0;
-  border-radius: 20px;
+  border-radius: 17px;
 }
 
 .host-tile {
-  min-width: 196px;
-  padding: 14px 10px 16px 16px;
-  border-radius: 20px;
+  min-width: 176px;
+  padding: 12px 8px 13px 13px;
+  border-radius: 17px;
   background-color: var(--ls-surface);
   box-shadow: 0 1px 2px var(--ls-shadow), 0 0 0 1px var(--ls-line);
 }
 
+.host-tile:hover,
 flowbox.host-grid > flowboxchild:hover .host-tile {
   box-shadow: 0 4px 14px var(--ls-shadow), 0 0 0 1px var(--ls-accent);
 }
 
-/* Liste görünümü: kart tek satır (host_card.rs: set_list_layout). */
-flowbox.host-grid.list > flowboxchild {
-  border-radius: 14px;
+.host-tile:focus-visible {
+  outline: 2px solid var(--ls-accent);
+  outline-offset: 1px;
 }
 
+/* Seçim kipinde seçili kart. */
+.host-tile.selected {
+  background-color: var(--ls-selected);
+  box-shadow: 0 0 0 2px var(--ls-accent);
+}
+
+/* Erişilebilirlik noktası (ADR 0014). */
+.status-dot {
+  min-width: 8px;
+  min-height: 8px;
+  border-radius: 999px;
+}
+
+.status-dot.up {
+  background-color: #2ec27e;
+}
+
+.status-dot.down {
+  background-color: var(--ls-error);
+}
+
+/* Liste görünümü: kart tek satır (host_card.rs: set_list_layout). */
 .host-tile.list {
   min-width: 0;
-  padding: 8px 8px 8px 10px;
-  border-radius: 14px;
+  padding: 6px 6px 6px 9px;
+  border-radius: 13px;
 }
 
 .host-tile.list .host-avatar {
-  min-width: 36px;
-  min-height: 36px;
-  border-radius: 12px;
+  min-width: 32px;
+  min-height: 32px;
+  border-radius: 11px;
 }
 
 /* Sürükle-bırak: sürüklenen kart soluk, bırakılabilecek yer vurgulu. */
@@ -231,9 +268,9 @@ button:drop(active) {
 }
 
 .host-avatar {
-  min-width: 48px;
-  min-height: 48px;
-  border-radius: 16px;
+  min-width: 42px;
+  min-height: 42px;
+  border-radius: 14px;
   background-color: var(--ls-selected);
   color: var(--ls-accent-text);
 }
@@ -451,6 +488,22 @@ button:drop(active) {
 
 .focused-pane .pane-header {
   background-color: alpha(@accent_bg_color, 0.15);
+}
+
+/* Yayın açık (session_group.rs): yazılanlar tüm bölmelere gider; turuncu çerçeve. */
+.broadcast-pane,
+.broadcast-pane.focused-pane {
+  outline: 2px solid alpha(@warning_color, 0.85);
+  outline-offset: -2px;
+}
+
+.broadcast-pane .pane-header {
+  background-color: alpha(@warning_bg_color, 0.22);
+}
+
+.broadcast-button:checked {
+  color: @warning_color;
+  background-color: alpha(@warning_bg_color, 0.18);
 }
 
 /* Bölme sürüklenirken sekme çubuğu: bırakınca ayrı sekme olur. */

@@ -1,0 +1,39 @@
+# ADR 0015: Komut parçacıkları ve bölmelere yayın
+
+- Durum: Kabul edildi
+- Tarih: 2026-12-17
+- İlgili: SECURITY ilke 2 (gizli bilgi yalnızca kasada), ADR 0009 (bölünmüş ekran).
+
+## Bağlam
+Çok sunucu yöneten kullanıcı aynı komutları (`df -h`, `systemctl status …`,
+`tail -f …`) tekrar tekrar yazıyor; bazen aynı komutu birkaç sunucuda aynı
+anda çalıştırmak istiyor.
+
+## Karar
+- **Parçacık:** ad + komut + "hemen çalıştır" (sonuna Enter). Model
+  `domain::snippet`, dosya `snippets.toml` (`store`, `0600`, atomik), servis
+  `SnippetService`. Ad: kırpılmış, 64 karakter, denetim karaktersiz. Komut:
+  en çok 4096 karakter; satır sonu ve sekme dışında **denetim karakteri
+  içeremez** (ESC ile başlayan kaçış dizileri, NUL vb.). En çok 500 parçacık.
+  Dosyadan okunan geçersiz kayıt atılır.
+- **Gönderme:** başlıktaki parçacık menüsü (Ctrl+Shift+S) seçilen
+  parçacığı odaktaki bölmeye, kullanıcı yazmış gibi (`feed_child`) yazar.
+  Satır sonları Enter'a (`\r`) çevrilir. Komut bir kabuktan ya da argv'den
+  geçmez; uygulama hiçbir şey çalıştırmaz, terminaldeki program ne yaparsa
+  o olur (kullanıcının elle yazmasıyla aynı). Bitmiş oturuma gönderilmez.
+- **Gizli bilgi:** parçacıklar şifrelenmez. Yönetim penceresi ve form
+  "parola ya da anahtar yazma" uyarısını gösterir. Kasaya koymak (ADR 0007)
+  düşünüldü; kilitliyken menünün boş kalması ve parçacıkların çoğunun gizli
+  olmaması nedeniyle yapılmadı.
+- **Yayın (broadcast):** bölünmüş bir sekmede "Tüm bölmelere yaz"
+  (Ctrl+Shift+B) açıkken bir bölmeye yazılan her şey (VTE `commit`: tuşlar,
+  yapıştırma) sekmedeki diğer canlı bölmelere de gider. Yalnızca o sekmede
+  geçerlidir, başka sekmelere gitmez; bölme sayısı bire inince kendiliğinden
+  kapanır. Açıkken bölmeler turuncu çerçeveli, başlıktaki düğme işaretlidir.
+  Parçacık da yayın açıksa tüm bölmelere gider.
+
+## Sonuçlar
+- Yayın yanlış sunucuda komut çalıştırma riskini artırır; bu yüzden
+  görünür işaret zorunlu ve kapsam tek sekmedir.
+- `feed_child` ile gelen metin yeniden `commit` yaymadığı için yayın döngüye
+  girmez.

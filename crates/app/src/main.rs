@@ -10,6 +10,7 @@ mod askpass_helper;
 mod context;
 mod devtools;
 mod model;
+mod perf;
 mod ui;
 
 use std::io::IsTerminal;

@@ -5,6 +5,7 @@
   <requires lib="gtk" version="4.0"/>
   <requires lib="Adw" version="1.0"/>
   <template class="SshAlperenHostCard" parent="AdwBin">
+    <property name="focusable">true</property>
     <style>
       <class name="host-tile"/>
     </style>
@@ -12,14 +13,14 @@
       <!-- Liste görünümünde yatay olur (host_card.rs: set_list_layout). -->
       <object class="GtkBox" id="layout_box">
         <property name="orientation">vertical</property>
-        <property name="spacing">12</property>
+        <property name="spacing">10</property>
         <child>
           <object class="GtkBox" id="header_box">
             <child>
               <!-- Boyut CSS'te (.host-avatar); simge genişlemez, kartı uzatmaz. -->
               <object class="GtkImage" id="avatar_icon">
                 <property name="icon-name">network-server-symbolic</property>
-                <property name="pixel-size">24</property>
+                <property name="pixel-size">21</property>
                 <property name="halign">start</property>
                 <property name="valign">start</property>
                 <style>
@@ -33,9 +34,21 @@
               </object>
             </child>
             <child>
+              <!-- Seçim kipinde görünür; tıklamayı kart alır (host_card.rs). -->
+              <object class="GtkCheckButton" id="select_check">
+                <property name="visible">false</property>
+                <property name="can-target">false</property>
+                <property name="can-focus">false</property>
+                <property name="valign">start</property>
+                <style>
+                  <class name="selection-mode"/>
+                </style>
+              </object>
+            </child>
+            <child>
               <object class="GtkButton" id="favorite_button">
                 <property name="valign">start</property>
-                <property name="action-name">home.toggle-favorite</property>
+                <!-- Eylem adı bind() içinde, hedefle birlikte verilir. -->
                 <style>
                   <class name="flat"/>
                   <class name="circular"/>
@@ -61,12 +74,28 @@
             <property name="orientation">vertical</property>
             <property name="spacing">2</property>
             <child>
-              <object class="GtkLabel" id="title_label">
-                <property name="xalign">0</property>
-                <property name="ellipsize">end</property>
-                <style>
-                  <class name="heading"/>
-                </style>
+              <object class="GtkBox">
+                <property name="spacing">6</property>
+                <child>
+                  <!-- Erişilebilirlik noktası (ADR 0014); bilinmiyorsa gizli. -->
+                  <object class="GtkBox" id="status_dot">
+                    <property name="visible">false</property>
+                    <property name="valign">center</property>
+                    <style>
+                      <class name="status-dot"/>
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkLabel" id="title_label">
+                    <property name="xalign">0</property>
+                    <property name="hexpand">true</property>
+                    <property name="ellipsize">end</property>
+                    <style>
+                      <class name="heading"/>
+                    </style>
+                  </object>
+                </child>
               </object>
             </child>
             <child>

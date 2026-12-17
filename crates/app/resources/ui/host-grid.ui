@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Hostlar ekranının kart ızgarası: gruplar ve hostlar tek listede, satır
+     satır. Satırlar ve kartlar koddan kurulur. Davranış: src/ui/host_grid.rs -->
+<interface>
+  <requires lib="gtk" version="4.0"/>
+  <requires lib="Adw" version="1.0"/>
+  <template class="SshAlperenHostGrid" parent="AdwBin">
+    <property name="child">
+      <object class="GtkScrolledWindow" id="scroller">
+        <property name="hscrollbar-policy">never</property>
+        <property name="vexpand">true</property>
+        <property name="child">
+          <!-- Yalnızca görünen satırları kuran sanal liste (host_grid.rs: RowsView). -->
+          <object class="SshAlperenRowsView" id="view"/>
+        </property>
+      </object>
+    </property>
+  </template>
+</interface>

@@ -52,9 +52,13 @@ pub fn run() -> glib::ExitCode {
         settings.connect_changed(|s| apply_color_scheme(s.get().appearance.color_scheme));
         // Kapanırken bekleyen kayıtları kaybetme.
         let library = ctx.library.clone();
+        let snippets = ctx.snippets.clone();
+        let sessions = ctx.sessions.clone();
         app.connect_shutdown(move |_| {
             settings.flush();
             library.flush();
+            snippets.flush();
+            sessions.flush();
             // Geçici anahtarlar ve soketler.
             store::runtime::cleanup();
         });
@@ -68,6 +72,7 @@ pub fn run() -> glib::ExitCode {
         if DEVEL {
             crate::devtools::schedule_screenshot(&window);
             crate::devtools::load_hidden_templates();
+            crate::perf::schedule(&window);
         }
     });
 

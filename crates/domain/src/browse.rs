@@ -6,8 +6,12 @@
 //!   hostlar; gruptaki hostlar hem burada hem grubun içinde görünür.
 //! - Arama yapılırken gruplara bakılmaz; eşleşen tüm hostlar düz listelenir.
 //! - Grup, favoriler, etiket görünümleri: yalnızca o hostlar.
+//! - Son kullanılanlar: en son bağlanılan `RECENT_LIMIT` host, yeniden eskiye.
 
 use crate::library::{GroupName, HostItem, TagName};
+
+/// "Son kullanılanlar" görünümündeki en fazla host.
+pub const RECENT_LIMIT: usize = 10;
 
 /// Seçili görünüm.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -15,6 +19,7 @@ pub enum HostFilter {
     #[default]
     All,
     Favorites,
+    Recent,
     Group(GroupName),
     Tag(TagName),
 }
@@ -24,6 +29,7 @@ impl HostFilter {
         match self {
             HostFilter::All => "Tüm hostlar".into(),
             HostFilter::Favorites => "Favoriler".into(),
+            HostFilter::Recent => "Son kullanılanlar".into(),
             HostFilter::Group(g) => g.to_string(),
             HostFilter::Tag(t) => format!("#{t}"),
         }
@@ -33,13 +39,18 @@ impl HostFilter {
         match self {
             HostFilter::All => true,
             HostFilter::Favorites => item.meta.favorite,
+            HostFilter::Recent => item.meta.last_used().is_some(),
             HostFilter::Group(g) => item.meta.group().is_some_and(|x| x.same_as(g)),
             HostFilter::Tag(t) => item.meta.has_tag(t),
         }
     }
 
     pub fn count(&self, items: &[HostItem]) -> usize {
-        items.iter().filter(|i| self.matches(i)).count()
+        let n = items.iter().filter(|i| self.matches(i)).count();
+        match self {
+            HostFilter::Recent => n.min(RECENT_LIMIT),
+            _ => n,
+        }
     }
 }
 
@@ -89,6 +100,21 @@ pub fn arrange(
                 .collect(),
             hosts: matching(&|_| true),
         },
+        HostFilter::Recent => {
+            // Arama, en son kullanılan hostlar arasında yapılır.
+            let mut recent: Vec<HostItem> = items
+                .iter()
+                .filter(|i| i.meta.last_used().is_some())
+                .cloned()
+                .collect();
+            recent.sort_by_key(|a| std::cmp::Reverse(a.meta.last_used()));
+            recent.truncate(RECENT_LIMIT);
+            recent.retain(|i| i.matches(query));
+            Listing {
+                groups: Vec::new(),
+                hosts: recent,
+            }
+        }
         filter => Listing {
             groups: Vec::new(),
             hosts: matching(&|i| filter.matches(i)),
@@ -176,5 +202,29 @@ mod tests {
             ["db"]
         );
         assert_eq!(HostFilter::Favorites.count(&items), 1);
+    }
+
+    #[test]
+    fn recent_view_is_newest_first_and_limited() {
+        let mut lib = HostLibrary::default();
+        let names: Vec<String> = (0..15).map(|i| format!("h{i:02}")).collect();
+        for (i, name) in names.iter().enumerate() {
+            let key = HostKey::Config(HostAlias::new(name).unwrap());
+            lib.mark_used(&key, 100 + i as u64);
+        }
+        let mut entries: Vec<HostEntry> = names
+            .iter()
+            .map(|s| HostEntry::new(HostAlias::new(s).unwrap()))
+            .collect();
+        entries.push(HostEntry::new(HostAlias::new("never").unwrap()));
+        let items = lib.items(&entries);
+        let listing = arrange(&items, &[], &HostFilter::Recent, "");
+        assert_eq!(listing.hosts.len(), RECENT_LIMIT);
+        assert_eq!(listing.hosts[0].label, "h14");
+        assert_eq!(listing.hosts[9].label, "h05");
+        assert_eq!(HostFilter::Recent.count(&items), RECENT_LIMIT);
+        let listing = arrange(&items, &[], &HostFilter::Recent, "h13");
+        assert_eq!(labels(&listing), ["h13"]);
+        assert!(arrange(&items, &[], &HostFilter::Recent, "h01").is_empty());
     }
 }

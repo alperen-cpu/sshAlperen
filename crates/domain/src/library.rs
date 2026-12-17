@@ -20,6 +20,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::host::HostEntry;
 use crate::os::OsKind;
+use crate::reach::ProbeTarget;
 use crate::session::{Destination, JumpHosts, SessionSpec};
 use crate::validate::{HostAlias, Hostname, IdentityFile, Port, Username, ValidationError};
 
@@ -447,6 +448,8 @@ pub struct HostItem {
     pub identity: Option<IdentityFile>,
     pub jump: Option<JumpHosts>,
     pub meta: HostMeta,
+    /// Erişilebilirlik denetiminin adresi; proxy arkasındaysa `None` (ADR 0014).
+    pub probe: Option<ProbeTarget>,
 }
 
 impl HostItem {
@@ -459,6 +462,7 @@ impl HostItem {
             identity: None,
             jump: None,
             meta,
+            probe: ProbeTarget::for_config(entry),
         }
     }
 
@@ -473,9 +477,11 @@ impl HostItem {
         if let Some(port) = conn.port.filter(|p| p.get() != 22) {
             subtitle.push_str(&format!(":{port}"));
         }
+        let probe = ProbeTarget::for_saved(&conn.hostname, conn.port, conn.jump.is_some());
         Some(Self {
             key: HostKey::Saved(host.id),
             label: conn.label.to_string(),
+            probe,
             subtitle,
             destination: Destination::Address {
                 user: conn.user,
@@ -575,6 +581,15 @@ impl HostLibrary {
 
     pub fn set_tags(&mut self, key: &HostKey, tags: Vec<TagName>) {
         self.edit_meta(key, |m| m.set_tags(tags));
+    }
+
+    /// Hosta etiket ekler (zaten varsa değişmez).
+    pub fn add_tag(&mut self, key: &HostKey, tag: &TagName) {
+        let mut tags = self.meta(key).tags();
+        if !tags.iter().any(|t| t.same_as(tag)) {
+            tags.push(tag.clone());
+            self.set_tags(key, tags);
+        }
     }
 
     pub fn set_os(&mut self, key: &HostKey, os: Option<OsKind>) {
@@ -1284,5 +1299,15 @@ mod tests {
         let text = toml::to_string_pretty(&lib).unwrap();
         let back: HostLibrary = toml::from_str(&text).unwrap();
         assert_eq!(back.sanitized().meta(&key("web")).last_used(), Some(42));
+    }
+
+    #[test]
+    fn add_tag_keeps_existing_and_ignores_duplicates() {
+        let mut lib = HostLibrary::default();
+        let tag = |s: &str| TagName::new(s).unwrap();
+        lib.set_tags(&key("web"), vec![tag("prod")]);
+        lib.add_tag(&key("web"), &tag("http"));
+        lib.add_tag(&key("web"), &tag("PROD"));
+        assert_eq!(lib.meta(&key("web")).tags(), [tag("http"), tag("prod")]);
     }
 }

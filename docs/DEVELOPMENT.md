@@ -97,8 +97,18 @@ make run LOG=sshalperen=debug,warn
    uyarısı bile varsa başarısız olur (bozuk şablon, geçersiz CSS özelliği…).
    Masaüstü oturumu yoksa atlanır. Yeni bir pencere eylemi eklenince
    betikteki eylem listesine de ekle.
-5. `cargo audit`: bağımlılıklarda bilinen açık
-6. `cargo deny check`: lisans, kaynak ve açık politikası (`deny.toml`)
+5. `scripts/perf.sh` (`make perf`): performans testi. Uygulamayı geçici ev
+   dizininde, bellekte 1000 sahte hostla (`SSHALPEREN_PERF`, yalnızca
+   geliştirme sürümü; gerçek dosyalara dokunmaz) açar ve `src/perf.rs`
+   senaryosunu oynatır: arama, kaydırma, liste/ızgara, görünümler, bağlanma,
+   toplu seçim ve işlem, SFTP yer seçimi. Ana döngü bir adımda 300 ms'den
+   uzun tıkanırsa başarısız olur. Yazılımsal çiziciyle (cairo) çalışır: GPU
+   sürücüsünün bir kerelik gölgelendirici derlemesi ölçüme karışmasın.
+   `make perf HOSTS=5000` ile host sayısı, `PERF_LOG=sshalperen::perf=debug`
+   ile tek tek tıkanmalar (`target/perf.log`) görülür. Ekranlara uzun liste
+   eklerken senaryoya bir adım ekle.
+6. `cargo audit`: bağımlılıklarda bilinen açık
+7. `cargo deny check`: lisans, kaynak ve açık politikası (`deny.toml`)
 
 Bağımlılık eklerken ya da güncellerken `make audit deny` ayrıca çalıştırılmalı.
 
