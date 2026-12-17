@@ -14,6 +14,7 @@ use std::time::Duration;
 
 use domain::askpass::{
     ENV_NO_TTY, ENV_SOCKET, ENV_TOKEN, HostKeyQuestion, MAX_PROMPT, REPLY_SECRET, hides_input,
+    is_key_passphrase_prompt,
 };
 use zeroize::Zeroizing;
 
@@ -51,9 +52,13 @@ fn ask_app(prompt: &str, waits_user: bool) -> Option<Zeroizing<String>> {
     let token = std::env::var(ENV_TOKEN).ok()?;
     let mut stream = UnixStream::connect(socket).ok()?;
     let timeout = Duration::from_secs(10);
-    // Host anahtarı sorusunda (ve terminalsiz oturumda her soruda) uygulama
-    // kullanıcının cevabını bekler.
-    let read_timeout = if waits_user || HostKeyQuestion::parse(prompt).is_some() {
+    // Host anahtarı ve anahtar parolası sorusunda (ve terminalsiz oturumda
+    // her soruda) uygulama kullanıcının penceredeki cevabını bekleyebilir.
+    // Soracak bir şeyi yoksa hemen "terminalde sor" der.
+    let read_timeout = if waits_user
+        || HostKeyQuestion::parse(prompt).is_some()
+        || is_key_passphrase_prompt(prompt)
+    {
         Duration::from_secs(30 * 60)
     } else {
         timeout

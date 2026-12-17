@@ -9,6 +9,10 @@
 //! Kural: bir parola yalnızca **o hostun** parola sorusuna ve **bir kez**
 //! verilir. Atlama sunucusunun ya da başka bir hostun sorusuna verilmez;
 //! yanlışsa ikinci deneme kullanıcıya sorulur.
+//!
+//! Anahtar parolası kasada yoksa (ya da kasadaki kabul edilmediyse) ve
+//! kaydedileceği yer belliyse (`learn_passphrase`), soru terminal yerine
+//! uygulamanın penceresinde sorulur; kullanıcı isterse kasaya yazılır.
 
 use crate::vault::Secret;
 
@@ -58,6 +62,29 @@ impl Answer {
 pub struct AskpassPlan {
     password: Option<Answer>,
     passphrase: Option<Answer>,
+    learn: Option<Learn>,
+}
+
+/// Uygulamanın sorup kasaya kaydedebileceği anahtar parolası sorusu.
+#[derive(Debug, Clone)]
+struct Learn {
+    exact: String,
+    /// Bu bağlantıda pencerede kaç kez soruldu.
+    asked: u32,
+}
+
+/// `ssh`nin anahtar dosyası parolası sorusu (`Enter passphrase for key '…': `).
+/// Yardımcı bu soruda uygulamanın cevabını uzun bekler (pencere açılabilir).
+pub fn is_key_passphrase_prompt(prompt: &str) -> bool {
+    prompt
+        .trim_start()
+        .to_lowercase()
+        .starts_with("enter passphrase for key '")
+}
+
+fn passphrase_prompt(key_path: &str) -> String {
+    let key_path: String = key_path.chars().take(100).collect();
+    format!("enter passphrase for key '{key_path}':").to_lowercase()
 }
 
 impl AskpassPlan {
@@ -81,9 +108,8 @@ impl AskpassPlan {
     /// Anahtar dosyasının parolası: `"Enter passphrase for key '%.100s': "`
     /// (`ssh` yolu 100 karakterde keser).
     pub fn with_passphrase(mut self, key_path: &str, secret: Secret) -> Self {
-        let key_path: String = key_path.chars().take(100).collect();
         self.passphrase = Some(Answer {
-            exact: format!("enter passphrase for key '{key_path}':").to_lowercase(),
+            exact: passphrase_prompt(key_path),
             prefix: None,
             secret,
             used: false,
@@ -103,6 +129,47 @@ impl AskpassPlan {
         self
     }
 
+    /// Bu anahtarın parolası kasada yoksa ya da kabul edilmezse pencerede
+    /// sorulabilir (kaydedileceği yer uygulamada bellidir).
+    pub fn learn_passphrase(mut self, key_path: &str) -> Self {
+        self.learn = Some(Learn {
+            exact: passphrase_prompt(key_path),
+            asked: 0,
+        });
+        self
+    }
+
+    /// Kasanın cevaplamadığı soru pencerede sorulacak anahtar parolası mı?
+    /// Öyleyse bu bağlantıda önceki deneme sayısı (kasadan verilen dahil):
+    /// `0` ilk soru, fazlası "parola kabul edilmedi" demektir.
+    pub fn learn_attempt(&mut self, prompt: &str) -> Option<u32> {
+        let lower = prompt.trim().to_lowercase();
+        let learn = self.learn.as_mut()?;
+        if lower != learn.exact {
+            return None;
+        }
+        let from_vault = self
+            .passphrase
+            .as_ref()
+            .is_some_and(|a| a.used && a.exact == lower);
+        let prior = learn.asked + u32::from(from_vault);
+        learn.asked += 1;
+        Some(prior)
+    }
+
+    /// Pencerede girilen parola: yeniden bağlanınca kasadan verilir gibi
+    /// kullanılsın (bu cevap zaten verildi).
+    pub fn remember_passphrase(&mut self, secret: Secret) {
+        if let Some(learn) = &self.learn {
+            self.passphrase = Some(Answer {
+                exact: learn.exact.clone(),
+                prefix: None,
+                secret,
+                used: true,
+            });
+        }
+    }
+
     /// Yeniden bağlanırken: her cevap bir kez daha verilebilir.
     pub fn rearm(&mut self) {
         for a in [&mut self.password, &mut self.passphrase]
@@ -110,6 +177,9 @@ impl AskpassPlan {
             .flatten()
         {
             a.used = false;
+        }
+        if let Some(learn) = &mut self.learn {
+            learn.asked = 0;
         }
     }
 
@@ -263,6 +333,35 @@ mod tests {
         assert!(p.answer(q).is_none());
         assert!(!hides_input(q));
         assert!(hides_input("root@x's password: "));
+    }
+
+    #[test]
+    fn learning_passphrase_counts_attempts() {
+        let path = "/run/user/1000/sshalperen/key-1";
+        let prompt = format!("Enter passphrase for key '{path}': ");
+        // Kasada yok: ilk soru pencerede (0), yanlışsa ikinci (1).
+        let mut p = AskpassPlan::default().learn_passphrase(path);
+        assert_eq!(p.answer(&prompt), None);
+        assert_eq!(p.learn_attempt(&prompt), Some(0));
+        assert_eq!(p.learn_attempt(&prompt), Some(1));
+        assert_eq!(p.learn_attempt("Enter passphrase for key '/other': "), None);
+        // Girilen parola yeniden bağlanınca kasadan verilir.
+        p.remember_passphrase(Secret::new("pp"));
+        p.rearm();
+        assert_eq!(
+            p.answer(&prompt).map(|s| s.expose().to_string()),
+            Some("pp".into())
+        );
+
+        // Kasadaki yanlışsa: ikinci soru pencerede, "kabul edilmedi" (1).
+        let mut p = AskpassPlan::default()
+            .with_passphrase(path, Secret::new("eski"))
+            .learn_passphrase(path);
+        assert!(p.answer(&prompt).is_some());
+        assert_eq!(p.answer(&prompt), None);
+        assert_eq!(p.learn_attempt(&prompt), Some(1));
+        assert!(is_key_passphrase_prompt(&prompt));
+        assert!(!is_key_passphrase_prompt("root@h's password: "));
     }
 
     #[test]

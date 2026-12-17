@@ -45,6 +45,14 @@ enum Placement {
     Split(SessionGroup, gtk::Orientation),
 }
 
+/// Pencerede öğrenilen anahtar parolasının kasada yazılacağı yer.
+enum LearnTarget {
+    /// Anahtarlıktaki anahtar (parolası anahtarın kendisinde).
+    Key(domain::KeyId),
+    /// Hostun anahtar dosyası (`Credential::key_passphrase`).
+    Host(HostKey),
+}
+
 /// Anahtarı çalışma dizinine (bellekte, `0700`) `0600` geçici dosya olarak
 /// yazar; sekme kapanınca silinir (ADR 0008).
 fn write_temp_key(text: &str) -> Option<(IdentityFile, std::path::PathBuf)> {
@@ -219,6 +227,16 @@ impl Window {
         let Some(server) = &self.ctx().askpass else {
             return;
         };
+        let weak = self.downgrade();
+        server.set_passphrase_handler(Rc::new(move |question| {
+            let win = weak.clone();
+            Box::pin(async move {
+                match win.upgrade() {
+                    Some(win) => passphrase_dialog(&win, &question).await,
+                    None => None,
+                }
+            })
+        }));
         let win = self.downgrade();
         server.set_prompt_handler(Rc::new(move |prompt| {
             let win = win.clone();
@@ -1162,9 +1180,25 @@ impl Window {
             }
         }
 
+        // Kasada olmayan (ya da kabul edilmeyen) anahtar parolası pencerede
+        // sorulup kasaya yazılabilir: anahtarın yolu ve yazılacağı yer.
+        let mut learn: Option<(String, LearnTarget)> = None;
+
         let Some((data, credential)) = found else {
+            if let (Some(host), Some(identity)) = (spec.host(), spec.identity())
+                && ctx.vault.is_unlocked()
+            {
+                learn = Some((
+                    expand_home(identity.as_str()),
+                    LearnTarget::Host(host.clone()),
+                ));
+            }
             if let Some(server) = &ctx.askpass {
+                if let Some((path, _)) = &learn {
+                    plan = plan.learn_passphrase(path);
+                }
                 let (env, token) = register(server, plan);
+                self.set_learner(server, &token, &spec, learn);
                 secrets.env = env;
                 secrets.token = Some(token);
             }
@@ -1182,6 +1216,7 @@ impl Window {
             if let Some(pass) = &key.passphrase {
                 plan = plan.with_passphrase(file.as_str(), pass.clone());
             }
+            learn = Some((file.as_str().to_string(), LearnTarget::Key(key.id.clone())));
             spec = spec.with_identity(file);
             secrets.key_file = Some(path);
         }
@@ -1193,6 +1228,15 @@ impl Window {
             && let Some(identity) = spec.identity()
         {
             plan = plan.with_passphrase(&expand_home(identity.as_str()), pass.clone());
+        }
+        if learn.is_none()
+            && credential.key.is_none()
+            && let (Some(host), Some(identity)) = (spec.host(), spec.identity())
+        {
+            learn = Some((
+                expand_home(identity.as_str()),
+                LearnTarget::Host(host.clone()),
+            ));
         }
 
         if let Some(password) = &credential.password {
@@ -1207,11 +1251,53 @@ impl Window {
         }
 
         if let Some(server) = &ctx.askpass {
+            if let Some((path, _)) = &learn {
+                plan = plan.learn_passphrase(path);
+            }
             let (env, token) = register(server, plan);
+            self.set_learner(server, &token, &spec, learn);
             secrets.env = env;
             secrets.token = Some(token);
         }
         (spec, secrets)
+    }
+
+    /// Pencerede girilen anahtar parolasının kasaya yazılması (kullanıcı
+    /// "Kasaya kaydet"i seçtiyse). Düzenleme panelinde de görünür.
+    fn set_learner(
+        &self,
+        server: &askpass::AskpassServer,
+        token: &str,
+        spec: &SessionSpec,
+        learn: Option<(String, LearnTarget)>,
+    ) {
+        let Some((_, target)) = learn else {
+            return;
+        };
+        let win = self.downgrade();
+        let save = Rc::new(move |secret: Secret| {
+            let Some(win) = win.upgrade() else {
+                return;
+            };
+            let result = win.ctx().vault.update(|v| match &target {
+                LearnTarget::Key(id) => v.set_key_passphrase(id, Some(secret)),
+                LearnTarget::Host(host) => v.set_host_key_passphrase(host, secret),
+            });
+            match result {
+                Ok(()) => win.toast("Anahtar parolası kasaya kaydedildi"),
+                Err(e) => {
+                    tracing::warn!("anahtar parolası kasaya yazılamadı: {e}");
+                    win.toast(&format!("Anahtar parolası kaydedilemedi: {e}"));
+                }
+            }
+        });
+        server.set_learner(
+            token,
+            askpass::Learner {
+                title: spec.title(),
+                save,
+            },
+        );
     }
 
     /// Oturumu başlatır; `secrets` kasadan gelen ortam ve temizlikler.
@@ -1924,6 +2010,58 @@ async fn host_key_dialog(win: &Window, question: &domain::askpass::HostKeyQuesti
 
 /// Terminalsiz bağlantının (SFTP) sorusu: parola gizli yazılır. `None`:
 /// vazgeçildi.
+/// Anahtar parolası: pencerede sorulur, istenirse kasaya kaydedilir.
+/// Vazgeçilirse terminalde sorulur (terminali olan oturumda).
+async fn passphrase_dialog(
+    win: &Window,
+    question: &askpass::PassphraseQuestion,
+) -> Option<askpass::PassphraseAnswer> {
+    const OK: &str = "ok";
+    const CANCEL: &str = "cancel";
+    let entry = gtk::PasswordEntry::builder()
+        .activates_default(true)
+        .show_peek_icon(true)
+        .build();
+    entry.update_property(&[gtk::accessible::Property::Label("Anahtar parolası")]);
+    let remember = gtk::CheckButton::builder()
+        .label("Kasaya kaydet (sonraki bağlantılarda sorulmaz)")
+        .active(true)
+        .build();
+    let content = gtk::Box::new(gtk::Orientation::Vertical, 12);
+    content.append(&entry);
+    content.append(&remember);
+    let mut body = format!(
+        "“{}” için SSH anahtarının parolasını gir.",
+        domain::sftp::display_name(question.title.as_bytes())
+    );
+    if question.retry {
+        body.push_str(" Önceki parola kabul edilmedi.");
+    }
+    let dialog = adw::AlertDialog::builder()
+        .heading("Anahtar parolası")
+        .body(body)
+        .extra_child(&content)
+        .default_response(OK)
+        .close_response(CANCEL)
+        .build();
+    let cancel = if question.tty {
+        "Terminalde yaz"
+    } else {
+        "Vazgeç"
+    };
+    dialog.add_responses(&[(CANCEL, cancel), (OK, "Bağlan")]);
+    dialog.set_response_appearance(OK, adw::ResponseAppearance::Suggested);
+    dialog.present(Some(win));
+    entry.grab_focus();
+    let response = dialog.choose_future(Some(win)).await;
+    let secret = Secret::new(entry.text().as_str());
+    entry.set_text("");
+    (response == OK && !secret.is_empty()).then(|| askpass::PassphraseAnswer {
+        secret,
+        remember: remember.is_active(),
+    })
+}
+
 async fn prompt_dialog(win: &Window, prompt: &str) -> Option<Secret> {
     const OK: &str = "ok";
     const CANCEL: &str = "cancel";

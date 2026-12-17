@@ -15,6 +15,11 @@
 //! sorular `set_prompt_handler` ile kurulan pencerede sorulur
 //! (`register_without_tty`).
 //!
+//! Anahtar parolası kasada yoksa ya da kabul edilmediyse ve oturum
+//! kaydedileceği yeri bildirdiyse (`learn_passphrase`), soru terminal yerine
+//! `set_passphrase_handler` penceresinde sorulur; kullanıcı isterse parola
+//! kasaya yazılır (ADR 0008 eki).
+//!
 //! Güvenlik: soket yalnızca kullanıcıya açık dizindedir, bağlanan sürecin
 //! kullanıcı kimliği ayrıca denetlenir; belirteç tahmin edilemez; okunan
 //! veri sınırlıdır; hiçbir soru ya da cevap günlüğe yazılmaz.
@@ -43,12 +48,51 @@ type Handler = Rc<RefCell<Option<HostKeyHandler>>>;
 /// Terminalsiz oturumun sorusunu kullanıcıya soran işlev; `None`: vazgeçildi.
 pub type PromptHandler = Rc<dyn Fn(String) -> Pin<Box<dyn Future<Output = Option<Secret>>>>>;
 
+/// Pencerede sorulan anahtar parolası.
+#[derive(Debug, Clone)]
+pub struct PassphraseQuestion {
+    /// Oturumun adı (host).
+    pub title: String,
+    /// Önceki parola (kasadaki ya da az önce girilen) kabul edilmedi.
+    pub retry: bool,
+    /// Vazgeçilirse terminalde sorulabilir mi (SFTP'de terminal yok).
+    pub tty: bool,
+}
+
+/// Kullanıcının cevabı: parola ve kasaya kaydedilsin mi.
+#[derive(Debug)]
+pub struct PassphraseAnswer {
+    pub secret: Secret,
+    pub remember: bool,
+}
+
+/// Anahtar parolasını pencerede soran işlev; `None`: vazgeçildi.
+pub type PassphraseHandler =
+    Rc<dyn Fn(PassphraseQuestion) -> Pin<Box<dyn Future<Output = Option<PassphraseAnswer>>>>>;
+
+/// Oturumun öğrendiği parolayı nereye yazacağı (pencere kurar: kasa).
+pub struct Learner {
+    pub title: String,
+    pub save: Rc<dyn Fn(Secret)>,
+}
+
+impl std::fmt::Debug for Learner {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("Learner")
+            .field("title", &self.title)
+            .finish_non_exhaustive()
+    }
+}
+
 /// Soruları yanıtlamak için gereken, oturumdan bağımsız durum.
 #[derive(Clone, Default)]
 struct Shared {
     plans: Plans,
     host_key: Handler,
     prompt: Rc<RefCell<Option<PromptHandler>>>,
+    passphrase: Rc<RefCell<Option<PassphraseHandler>>>,
+    /// Belirteç → öğrenilen anahtar parolasının yazılacağı yer.
+    learners: Rc<RefCell<HashMap<String, Rc<Learner>>>>,
     /// Terminali olmayan oturumların belirteçleri.
     no_tty: Rc<RefCell<HashSet<String>>>,
 }
@@ -122,6 +166,20 @@ impl AskpassServer {
         self.shared.prompt.replace(Some(handler));
     }
 
+    /// Anahtar parolası sorusunu soracak işlev (pencere kurar).
+    pub fn set_passphrase_handler(&self, handler: PassphraseHandler) {
+        self.shared.passphrase.replace(Some(handler));
+    }
+
+    /// Oturumun planı `learn_passphrase` içeriyorsa: pencerede girilen
+    /// parolanın (kullanıcı isterse) yazılacağı yer.
+    pub fn set_learner(&self, token: &str, learner: Learner) {
+        self.shared
+            .learners
+            .borrow_mut()
+            .insert(token.to_string(), Rc::new(learner));
+    }
+
     /// Terminali olmayan oturumu kaydeder: kasanın cevaplamadığı sorular
     /// pencerede sorulur, yardımcı terminale düşmez.
     pub fn register_without_tty(&self, plan: AskpassPlan) -> (Vec<String>, String) {
@@ -160,6 +218,7 @@ impl AskpassServer {
     pub fn unregister(&self, token: &str) {
         self.shared.plans.borrow_mut().remove(token);
         self.shared.no_tty.borrow_mut().remove(token);
+        self.shared.learners.borrow_mut().remove(token);
     }
 }
 
@@ -202,16 +261,45 @@ async fn serve(connection: &gio::SocketConnection, shared: &Shared) -> Result<()
                 .get_mut(token)
                 .ok_or("bilinmeyen belirteç")?
                 .answer(prompt);
-            let answer = match answer {
-                Some(secret) => Some(secret),
-                None if shared.no_tty.borrow().contains(token) => {
+            let no_tty = shared.no_tty.borrow().contains(token);
+            let learn = match answer {
+                Some(_) => None,
+                None => plans
+                    .borrow_mut()
+                    .get_mut(token)
+                    .and_then(|plan| plan.learn_attempt(prompt)),
+            };
+            let learner = shared.learners.borrow().get(token).cloned();
+            let handler = shared.passphrase.borrow().clone();
+            let answer = match (answer, learn, learner, handler) {
+                (Some(secret), ..) => Some(secret),
+                // Anahtar parolası pencerede; istenirse kasaya yazılır.
+                (None, Some(prior), Some(learner), Some(handler)) => {
+                    let question = PassphraseQuestion {
+                        title: learner.title.clone(),
+                        retry: prior > 0,
+                        tty: !no_tty,
+                    };
+                    let reply = handler(question).await;
+                    match (reply, plans.borrow_mut().get_mut(token)) {
+                        (Some(reply), Some(plan)) => {
+                            if reply.remember {
+                                (learner.save)(reply.secret.clone());
+                            }
+                            plan.remember_passphrase(reply.secret.clone());
+                            Some(reply.secret)
+                        }
+                        _ => None,
+                    }
+                }
+                (None, ..) if no_tty => {
                     let handler = shared.prompt.borrow().clone();
                     match handler {
                         Some(handler) => handler(prompt.to_string()).await,
                         None => None,
                     }
                 }
-                None => None,
+                _ => None,
             };
             if !plans.borrow().contains_key(token) {
                 return Err("oturum kapandı".into());

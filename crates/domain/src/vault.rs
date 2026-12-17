@@ -248,6 +248,20 @@ impl VaultData {
         }
     }
 
+    /// Hostun anahtar dosyasının parolasını yazar; parola ve diğer bilgiler
+    /// korunur. Host anahtarlıktan anahtar kullanıyorsa o anahtarın
+    /// parolası yazılır (parolası anahtarın kendisinde durur).
+    pub fn set_host_key_passphrase(&mut self, host: &HostKey, passphrase: Secret) {
+        let (password, key) = match self.credential(host) {
+            Some(c) => (c.password.clone(), c.key.clone()),
+            None => (None, None),
+        };
+        match key {
+            Some(id) if self.key(&id).is_some() => self.set_key_passphrase(&id, Some(passphrase)),
+            _ => self.set_credential(host, password, None, Some(passphrase)),
+        }
+    }
+
     pub fn remove_credential(&mut self, host: &HostKey) {
         let token = host.token();
         self.credentials.retain(|c| c.host != token);
@@ -313,6 +327,29 @@ mod tests {
         assert!(v.key(&id).unwrap().passphrase.is_none());
         v.set_key_public(&id, "ssh-ed25519 BBBB".into());
         assert_eq!(v.key(&id).unwrap().public_key, "ssh-ed25519 BBBB");
+    }
+
+    #[test]
+    fn host_key_passphrase_keeps_password() {
+        let mut v = VaultData::default();
+        let host = HostKey::Saved(3);
+        v.set_credential(&host, Some(Secret::new("pw")), None, None);
+        v.set_host_key_passphrase(&host, Secret::new("pp"));
+        let c = v.credential(&host).unwrap();
+        assert_eq!(c.password.as_ref().unwrap().expose(), "pw");
+        assert_eq!(c.key_passphrase.as_ref().unwrap().expose(), "pp");
+
+        // Anahtarlıktan anahtar kullanan hostta anahtarın parolası yazılır.
+        v.add_key(key("a", "a"));
+        let id = KeyId::new("a").unwrap();
+        let other = HostKey::Saved(4);
+        v.set_credential(&other, None, Some(id.clone()), None);
+        v.set_host_key_passphrase(&other, Secret::new("kp"));
+        assert_eq!(
+            v.key(&id).unwrap().passphrase.as_ref().unwrap().expose(),
+            "kp"
+        );
+        assert!(v.credential(&other).unwrap().key_passphrase.is_none());
     }
 
     #[test]

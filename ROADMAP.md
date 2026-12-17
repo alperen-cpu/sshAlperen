@@ -52,6 +52,8 @@ iş "ileride" diye koda yarım bırakılmaz; buraya yazılır.
 - [x] Kartta erişilebilirlik noktası: SSH portuna yalnızca TCP bağlantısı, 10 dakikada bir; proxy arkasındakilere bakılmaz; tercihlerden kapatılır (ADR 0014)
 - [x] Toplu işlem: seçim kipi; gruba taşı, etiket ekle, favori, sil (yalnızca kayıtlı hostlar)
 - [x] Önceki oturumları geri açma: kapanışta hedefler kaydedilir, açılışta "Geri aç" (ADR 0016)
+- [x] Anahtar parolası kasada yoksa pencerede sorulur ve "Kasaya kaydet" ile saklanır; düzenleme panelinde görünür (ADR 0008 eki)
+- [ ] `~/.ssh/config`teki `IdentityFile`/varsayılan anahtarların parolasını da öğrenme (yol önceden bilinmiyor)
 - [x] Host düzenleme Termius gibi sağdan açılan panel
 - [x] İzinleri açık ya da Windows satır sonlu anahtar dosyası kendiliğinden çözülür: düzeltilmiş kopya geçici dosyayla verilir, uyarı/soru yok (ADR 0008 eki)
 - [x] Windows satır sonlu (\r\n) anahtar: içe aktarırken düzeltilir
