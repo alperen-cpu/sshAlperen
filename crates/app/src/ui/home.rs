@@ -5,9 +5,10 @@
 //!   `HostLibrary::items`, neyin görüneceği `domain::arrange` işidir.
 //! - Solda görünümler: tüm hostlar, favoriler, anahtarlık, etiketler. Gruplar Termius
 //!   gibi "Tüm hostlar" ekranında kutucuktur; tıklanınca gruba girilir.
-//! - Herhangi bir veri değişince kenar çubuğu ve ızgara baştan kurulur.
-//!   Yüzlerce host için yeterince hızlıdır; binlerce host gerekirse tek bir
-//!   `GtkGridView` + bölüm başlıklarına geçilmelidir.
+//! - Herhangi bir veri değişince kenar çubuğu ve ızgara baştan kurulur;
+//!   art arda gelen değişiklikler tek yenilemede birleşir. Kart menüleri
+//!   ancak açılırken kurulur (275 hostta yenileme ~10 sn → ~0,15 sn). Binlerce
+//!   host gerekirse tek bir `GtkGridView` + bölüm başlıklarına geçilmelidir.
 //! - Sayfa oturum açmaz; isteği `session-requested` sinyaliyle pencereye
 //!   bildirir. Kullanıcı mesajları `toast` sinyaliyle gider.
 
@@ -89,6 +90,10 @@ mod imp {
         pub visible: RefCell<Vec<HostItem>>,
         /// Kenar çubuğunda seçili görünüm.
         pub filter: RefCell<HostFilter>,
+        /// Yenileme sırada mı? Art arda gelen değişiklikler tek yenilemede birleşir.
+        pub refresh_pending: Cell<bool>,
+        /// Kartların kurulduğu görünüm (ızgara/liste); ayar değişince karşılaştırılır.
+        pub shown_view: Cell<HostView>,
         /// Kenar çubuğu satırlarının görünümleri (satır sırasıyla; başlık satırı `None`).
         pub nav_filters: RefCell<Vec<Option<Nav>>>,
     }
@@ -289,7 +294,7 @@ impl HomePage {
         page.accept_host_drops(&*imp.back_button, |lib, key| lib.set_group(key, None));
         page.setup_search();
         page.setup_view_toggle();
-        page.refresh();
+        page.refresh_now();
         page
     }
 
@@ -317,8 +322,11 @@ impl HomePage {
             #[weak(rename_to = page)]
             self,
             move |_| {
+                // Ayarların çoğu (yazı tipi, tema…) bu ekranı ilgilendirmez.
                 page.sync_view_toggle();
-                page.rebuild_content();
+                if page.host_view() != page.imp().shown_view.get() {
+                    page.rebuild_content();
+                }
             }
         ));
     }
@@ -413,8 +421,26 @@ impl HomePage {
             .cloned()
     }
 
-    /// Veriler değişti: listeyi, kenar çubuğunu ve ızgarayı yeniden kurar.
+    /// Veriler değişti: yenilemeyi sıraya koyar. Kütüphane, kasa ve host
+    /// listesi çoğu zaman art arda değişir (ör. kasa açılınca işaretler
+    /// eşitlenir); hepsi ana döngünün bir sonraki boş anında tek yenilemede
+    /// birleşir.
     fn refresh(&self) {
+        if self.imp().refresh_pending.replace(true) {
+            return;
+        }
+        glib::idle_add_local_once(glib::clone!(
+            #[weak(rename_to = page)]
+            self,
+            move || {
+                page.imp().refresh_pending.set(false);
+                page.refresh_now();
+            }
+        ));
+    }
+
+    /// Listeyi, kenar çubuğunu ve ızgarayı hemen yeniden kurar.
+    fn refresh_now(&self) {
         let items = self.library().get().items(&self.config_entries());
         self.imp().items.replace(items);
         self.rebuild_nav();
@@ -596,6 +622,12 @@ impl HomePage {
     // --- İçerik: gruplar ve hostlar ---
 
     fn rebuild_content(&self) {
+        let started = std::time::Instant::now();
+        self.build_content();
+        tracing::debug!(ms = started.elapsed().as_millis(), "host ekranı kuruldu");
+    }
+
+    fn build_content(&self) {
         let imp = self.imp();
         let keychain = imp.showing_keychain.get();
         imp.search_clamp.set_visible(!keychain);
@@ -746,7 +778,9 @@ impl HomePage {
         groups: &[GroupName],
     ) -> gtk::Box {
         let flow = Self::flow_box();
-        let list = self.host_view() == HostView::List;
+        let view = self.host_view();
+        self.imp().shown_view.set(view);
+        let list = view == HostView::List;
         if list {
             flow.set_max_children_per_line(1);
             flow.set_row_spacing(8);

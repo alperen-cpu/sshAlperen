@@ -9,7 +9,9 @@ use domain::GroupSummary;
 use gtk::prelude::*;
 use gtk::{gio, glib};
 
-use super::host_card::{action_item, actions, attach_context_menu};
+use super::host_card::{
+    ContextMenu, action_item, actions, attach_context_menu, mirror_menu_button,
+};
 
 mod imp {
     use super::*;
@@ -24,7 +26,7 @@ mod imp {
         #[template_child]
         pub menu_button: TemplateChild<gtk::MenuButton>,
         /// Sağ tık menüsü; ⋮ düğmesiyle aynı menüyü gösterir.
-        pub context_menu: OnceCell<gtk::PopoverMenu>,
+        pub context_menu: OnceCell<ContextMenu>,
     }
 
     #[glib::object_subclass]
@@ -45,7 +47,10 @@ mod imp {
     impl ObjectImpl for GroupCard {
         fn constructed(&self) {
             self.parent_constructed();
-            let _ = self.context_menu.set(attach_context_menu(&*self.obj()));
+            let _ = self.context_menu.set(attach_context_menu(
+                &*self.obj(),
+                mirror_menu_button(&self.menu_button),
+            ));
         }
 
         fn dispose(&self) {
@@ -82,9 +87,6 @@ impl GroupCard {
         self.set_tooltip_text(Some(group.name.as_str()));
         let menu = group_menu(group.name.as_str());
         imp.menu_button.set_menu_model(Some(&menu));
-        if let Some(context_menu) = imp.context_menu.get() {
-            context_menu.set_menu_model(Some(&menu));
-        }
     }
 }
 
