@@ -151,34 +151,43 @@ impl SnippetsPopover {
                     || s.command().to_lowercase().contains(&query)
             })
             .collect();
-        for snippet in &found {
+        for (index, snippet) in found.iter().enumerate() {
             let name = gtk::Label::builder()
                 .label(snippet.name())
                 .xalign(0.0)
+                .hexpand(true)
                 .ellipsize(gtk::pango::EllipsizeMode::End)
-                .css_classes(["heading"])
+                .css_classes(["snippet-pop-name"])
                 .build();
+            // Ne olacağı: Enter da basılır mı, yalnızca yazılır mı.
+            let hint = gtk::Label::builder()
+                .label(if snippet.runs() {
+                    "↵ çalıştırır"
+                } else {
+                    "yalnızca yazar"
+                })
+                .css_classes(["snippet-pop-hint"])
+                .build();
+            let top = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+            top.append(&name);
+            top.append(&hint);
             let command = gtk::Label::builder()
                 .label(snippet.command().lines().next().unwrap_or_default())
                 .xalign(0.0)
                 .ellipsize(gtk::pango::EllipsizeMode::End)
-                .css_classes(["dim-label", "monospace", "caption"])
+                .css_classes(["snippet-pop-command"])
                 .build();
-            let text = gtk::Box::new(gtk::Orientation::Vertical, 2);
-            text.set_hexpand(true);
-            text.append(&name);
+            let text = gtk::Box::new(gtk::Orientation::Vertical, 0);
+            text.append(&top);
             text.append(&command);
-            let row_box = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-            row_box.append(&text);
-            if snippet.runs() {
-                let run = gtk::Image::from_icon_name("media-playback-start-symbolic");
-                run.add_css_class("dim-label");
-                row_box.append(&run);
-            }
             let row = gtk::ListBoxRow::builder()
-                .child(&row_box)
+                .child(&text)
                 .tooltip_text(snippet.command())
                 .build();
+            // İlk satır Enter'ın seçeceği satırdır (tuvalde yeşil).
+            if index == 0 {
+                row.add_css_class("default-row");
+            }
             imp.list.append(&row);
         }
         imp.ids.replace(found.iter().map(|s| s.id()).collect());

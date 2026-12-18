@@ -31,8 +31,17 @@ mod imp {
     #[derive(Default)]
     pub struct TerminalPage {
         pub terminal: vte4::Terminal,
-        /// Bağlantı bitince görünen şerit.
+        /// Bağlantı bitince altta görünen kart.
         pub bar: gtk::Revealer,
+        /// ssh ilk çıktısını verene kadar ortada "Bağlanıyor" ekranı.
+        pub connecting: gtk::Box,
+        pub connecting_title: gtk::Label,
+        pub connecting_command: gtk::Label,
+        /// Başlatılamadı (ör. host anahtarı değişti) ekranı.
+        pub failed: gtk::Box,
+        pub failed_message: gtk::Label,
+        /// Süreç başladıktan sonra terminale bir şey yazıldı mı.
+        pub got_output: Cell<bool>,
         /// Bölünmüş ekrandaki başlık şeridi (tek bölmede gizli).
         pub header: gtk::Box,
         pub header_label: gtk::Label,
@@ -42,6 +51,8 @@ mod imp {
         pub header_address: gtk::Label,
         /// Yayın açıkken görünen "YAYIN" rozeti.
         pub header_badge: gtk::Label,
+        /// Avatar harfi ve renk sınıfı (işletim sistemine göre; pencere verir).
+        pub avatar: Cell<Option<(&'static str, &'static str)>>,
         pub bar_label: gtk::Label,
         pub spec: OnceCell<SessionSpec>,
         pub command: OnceCell<CommandLine>,
@@ -94,16 +105,34 @@ mod imp {
             let obj = self.obj();
             let term = &self.terminal;
             term.set_hexpand(true);
+            // Bölünmüşken köşeler yuvarlak (style.css: .split-pane).
+            obj.set_overflow(gtk::Overflow::Hidden);
             term.set_vexpand(true);
             term.set_scroll_on_keystroke(true);
             term.set_property("pointer-autohide", true);
-            palette::follow_style(term);
+            palette::apply(term);
 
+            let overlay = gtk::Overlay::new();
+            overlay.set_child(Some(term));
+            overlay.add_overlay(&obj.build_connecting());
+            overlay.add_overlay(&obj.build_failed());
+            overlay.add_overlay(&obj.build_bar());
             let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
             content.append(&obj.build_header());
-            content.append(&obj.build_bar());
-            content.append(term);
+            content.append(&overlay);
             obj.set_child(Some(&content));
+
+            // İlk çıktı gelince "Bağlanıyor" ekranı kalkar.
+            term.connect_contents_changed(glib::clone!(
+                #[weak]
+                obj,
+                move |_| {
+                    let imp = obj.imp();
+                    if !imp.got_output.replace(true) {
+                        imp.connecting.set_visible(false);
+                    }
+                }
+            ));
 
             // Seçilen metin panoya kopyalanır (sürükleme bitince, bir kez).
             let pending = Rc::new(Cell::new(None::<glib::SourceId>));
@@ -224,20 +253,23 @@ glib::wrapper! {
 }
 
 impl TerminalPage {
-    /// Bölünmüş ekranda bölmenin başlık şeridi: oturum adı, ayrı sekmeye al,
-    /// kapat. Şeridin kendisi sürüklenebilir (içerik: bu sayfa).
+    /// Bölünmüş ekranda bölmenin başlık şeridi (tuvaldeki gibi): tutamak,
+    /// harf avatarı, oturum adı, adres, YAYIN rozeti, ayrı sekmeye al, kapat.
+    /// Şeridin kendisi sürüklenebilir (içerik: bu sayfa).
     fn build_header(&self) -> gtk::Box {
         let imp = self.imp();
         let header = &imp.header;
         header.set_visible(false);
-        header.set_spacing(4);
+        header.set_spacing(8);
         header.add_css_class("pane-header");
         header.set_cursor_from_name(Some("grab"));
         header.set_tooltip_text(Some(
             "Sürükle: sekme çubuğuna bırakınca ayrı sekme olur, başka bölmenin kenarına bırakınca oraya taşınır",
         ));
-        let grip = gtk::Image::from_icon_name("list-drag-handle-symbolic");
-        grip.add_css_class("dim-label");
+        let grip = gtk::Label::builder()
+            .label("⠿")
+            .css_classes(["pane-muted"])
+            .build();
         let avatar = &imp.header_avatar;
         avatar.set_valign(gtk::Align::Center);
         avatar.add_css_class("pane-avatar");
@@ -249,7 +281,7 @@ impl TerminalPage {
         address.set_xalign(0.0);
         address.set_hexpand(true);
         address.set_ellipsize(pango::EllipsizeMode::End);
-        address.add_css_class("dim-label");
+        address.add_css_class("pane-muted");
         let badge = &imp.header_badge;
         badge.set_label("YAYIN");
         badge.set_visible(false);
@@ -257,9 +289,10 @@ impl TerminalPage {
         badge.set_tooltip_text(Some("Yazdıkların bu sekmedeki tüm bölmelere gidiyor"));
         badge.add_css_class("broadcast-badge");
         let detach = gtk::Button::builder()
-            .icon_name("window-new-symbolic")
+            .label("⇱")
             .tooltip_text("Ayrı sekmeye al")
-            .css_classes(["flat", "circular"])
+            .valign(gtk::Align::Center)
+            .css_classes(["pane-button"])
             .build();
         detach.connect_clicked(glib::clone!(
             #[weak(rename_to = page)]
@@ -267,9 +300,10 @@ impl TerminalPage {
             move |_| page.emit_by_name::<()>("detach-requested", &[])
         ));
         let close = gtk::Button::builder()
-            .icon_name("window-close-symbolic")
+            .label("✕")
             .tooltip_text("Bölmeyi kapat")
-            .css_classes(["flat", "circular"])
+            .valign(gtk::Align::Center)
+            .css_classes(["pane-button"])
             .build();
         close.connect_clicked(glib::clone!(
             #[weak(rename_to = page)]
@@ -293,12 +327,24 @@ impl TerminalPage {
             None,
             move |_, _, _| Some(gdk::ContentProvider::for_value(&page.to_value()))
         ));
+        // Sürüklerken imleçte beyaz çip: avatar ve ad (tuvalde C).
         drag.connect_drag_begin(glib::clone!(
-            #[weak]
-            header,
-            move |source, _| {
-                let icon = gtk::WidgetPaintable::new(Some(&header));
-                source.set_icon(Some(&icon), 16, 16);
+            #[weak(rename_to = page)]
+            self,
+            move |_, drag| {
+                let imp = page.imp();
+                let avatar = gtk::Label::builder()
+                    .label(imp.header_avatar.label())
+                    .valign(gtk::Align::Center)
+                    .css_classes(imp.header_avatar.css_classes())
+                    .build();
+                let chip = gtk::Box::builder()
+                    .spacing(8)
+                    .css_classes(["drag-chip"])
+                    .build();
+                chip.append(&avatar);
+                chip.append(&gtk::Label::new(Some(&page.title())));
+                gtk::DragIcon::for_drag(drag).set_child(Some(&chip));
             }
         ));
         header.add_controller(drag);
@@ -310,21 +356,42 @@ impl TerminalPage {
         let imp = self.imp();
         let title = self.title();
         imp.header_label.set_label(&title);
-        let initial: String = title
-            .chars()
-            .next()
-            .into_iter()
-            .flat_map(char::to_uppercase)
-            .collect();
-        imp.header_avatar.set_label(&initial);
-        imp.header_avatar
-            .set_css_classes(&["pane-avatar", tag_color_class(&title)]);
+        self.update_avatar();
         let address = self
             .spec()
             .and_then(SessionSpec::subtitle)
             .unwrap_or_default();
         imp.header_address.set_label(&address);
         imp.header.set_visible(visible);
+    }
+
+    /// Başlık şeridindeki harf avatarı: işletim sistemi biliniyorsa onun
+    /// harfi ve rengi (sekmedeki gibi), değilse adın baş harfi.
+    pub fn set_avatar(&self, letter: &'static str, class: &'static str) {
+        self.imp().avatar.set(Some((letter, class)));
+        self.update_avatar();
+    }
+
+    fn update_avatar(&self) {
+        let imp = self.imp();
+        let avatar = &imp.header_avatar;
+        match imp.avatar.get() {
+            Some((letter, class)) => {
+                avatar.set_label(letter);
+                avatar.set_css_classes(&["pane-avatar", class]);
+            }
+            None => {
+                let title = self.title();
+                let initial: String = title
+                    .chars()
+                    .next()
+                    .into_iter()
+                    .flat_map(char::to_uppercase)
+                    .collect();
+                avatar.set_label(&initial);
+                avatar.set_css_classes(&["pane-avatar", tag_color_class(&title)]);
+            }
+        }
     }
 
     /// Yayın açıkken başlık şeridindeki rozet (`SessionGroup`).
@@ -347,7 +414,114 @@ impl TerminalPage {
             glib::closure_local!(move |page: &Self| f(page)),
         )
     }
-    /// Bağlantı bitince görünen şerit: durum, çıktıyı kopyala, yeniden bağlan.
+    /// Tuvaldeki A: ortada dönen simge, ad, komut ve "Vazgeç".
+    fn build_connecting(&self) -> gtk::Box {
+        let imp = self.imp();
+        let spinner = adw::Spinner::builder()
+            .width_request(40)
+            .height_request(40)
+            .halign(gtk::Align::Center)
+            .build();
+        imp.connecting_title.add_css_class("state-title");
+        imp.connecting_command.add_css_class("state-command");
+        imp.connecting_command.set_wrap(true);
+        imp.connecting_command
+            .set_wrap_mode(pango::WrapMode::WordChar);
+        imp.connecting_command
+            .set_justify(gtk::Justification::Center);
+        let cancel = gtk::Button::builder()
+            .label("Vazgeç")
+            .halign(gtk::Align::Center)
+            .css_classes(["state-button"])
+            .build();
+        cancel.connect_clicked(glib::clone!(
+            #[weak(rename_to = page)]
+            self,
+            move |_| page.emit_by_name::<()>("close-requested", &[])
+        ));
+        let column = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .spacing(10)
+            .halign(gtk::Align::Center)
+            .valign(gtk::Align::Center)
+            .build();
+        column.append(&spinner);
+        column.append(&imp.connecting_title);
+        column.append(&imp.connecting_command);
+        column.append(&cancel);
+        let screen = &imp.connecting;
+        screen.add_css_class("state-screen");
+        screen.set_visible(false);
+        screen.append(&column);
+        column.set_hexpand(true);
+        screen.clone()
+    }
+
+    /// Tuvaldeki D: kırmızı ünlem, "Başlatılamadı", ssh'nin sebebi,
+    /// "Çıktıyı kopyala" ve "Sekmeyi kapat".
+    fn build_failed(&self) -> gtk::Box {
+        let imp = self.imp();
+        let icon = gtk::Label::builder()
+            .label("!")
+            .halign(gtk::Align::Center)
+            .css_classes(["state-error-icon"])
+            .build();
+        let title = gtk::Label::builder()
+            .label("Başlatılamadı")
+            .css_classes(["state-title"])
+            .build();
+        let message = &imp.failed_message;
+        message.set_wrap(true);
+        message.set_justify(gtk::Justification::Center);
+        message.set_max_width_chars(70);
+        message.set_selectable(true);
+        message.add_css_class("state-message");
+        let copy = gtk::Button::builder()
+            .label("Çıktıyı kopyala")
+            .tooltip_text("Terminalde görünen metni panoya kopyalar")
+            .css_classes(["state-button"])
+            .build();
+        copy.connect_clicked(glib::clone!(
+            #[weak(rename_to = page)]
+            self,
+            move |_| page.copy_screen()
+        ));
+        let close = gtk::Button::builder()
+            .label("Sekmeyi kapat")
+            .css_classes(["state-button"])
+            .build();
+        close.connect_clicked(glib::clone!(
+            #[weak(rename_to = page)]
+            self,
+            move |_| page.emit_by_name::<()>("close-requested", &[])
+        ));
+        let buttons = gtk::Box::builder()
+            .spacing(8)
+            .halign(gtk::Align::Center)
+            .margin_top(6)
+            .build();
+        buttons.append(&copy);
+        buttons.append(&close);
+        let column = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .spacing(8)
+            .halign(gtk::Align::Center)
+            .valign(gtk::Align::Center)
+            .hexpand(true)
+            .build();
+        column.append(&icon);
+        column.append(&title);
+        column.append(message);
+        column.append(&buttons);
+        let screen = &imp.failed;
+        screen.add_css_class("state-screen");
+        screen.set_visible(false);
+        screen.append(&column);
+        screen.clone()
+    }
+
+    /// Tuvaldeki B: bağlantı bitince altta kart; "Çıktıyı kopyala" ve
+    /// "Yeniden bağlan Ctrl+Shift+R".
     fn build_bar(&self) -> gtk::Revealer {
         let imp = self.imp();
         let label = &imp.bar_label;
@@ -358,16 +532,25 @@ impl TerminalPage {
             .label("Çıktıyı kopyala")
             .tooltip_text("Terminalde görünen metni panoya kopyalar")
             .valign(gtk::Align::Center)
+            .css_classes(["state-button"])
             .build();
         copy.connect_clicked(glib::clone!(
             #[weak(rename_to = page)]
             self,
             move |_| page.copy_screen()
         ));
+        let reconnect_label = gtk::Box::builder().spacing(6).build();
+        reconnect_label.append(&gtk::Label::new(Some("Yeniden bağlan")));
+        reconnect_label.append(
+            &gtk::Label::builder()
+                .label("Ctrl+Shift+R")
+                .css_classes(["button-accel"])
+                .build(),
+        );
         let reconnect = gtk::Button::builder()
-            .label("Yeniden bağlan")
+            .child(&reconnect_label)
             .valign(gtk::Align::Center)
-            .css_classes(["suggested-action"])
+            .css_classes(["state-button", "primary"])
             .build();
         reconnect.connect_clicked(glib::clone!(
             #[weak(rename_to = page)]
@@ -378,13 +561,16 @@ impl TerminalPage {
             }
         ));
         let row = gtk::Box::builder()
-            .spacing(8)
+            .spacing(10)
             .css_classes(["session-bar"])
             .build();
         row.append(label);
         row.append(&copy);
         row.append(&reconnect);
         imp.bar.set_child(Some(&row));
+        imp.bar.set_valign(gtk::Align::End);
+        imp.bar
+            .set_transition_type(gtk::RevealerTransitionType::SlideUp);
         imp.bar.clone()
     }
 
@@ -396,6 +582,9 @@ impl TerminalPage {
         if !text.is_empty() {
             term.clipboard().set_text(text);
             self.imp().bar_label.set_label("Çıktı panoya kopyalandı.");
+            self.imp()
+                .failed_message
+                .set_tooltip_text(Some("Çıktı panoya kopyalandı."));
         }
     }
 
@@ -461,6 +650,7 @@ impl TerminalPage {
         let Some(command) = self.imp().command.get() else {
             return;
         };
+        self.show_connecting();
         let argv: Vec<&str> = command.argv().iter().map(String::as_str).collect();
         let env = self.imp().env.borrow().clone();
         let env: Vec<&str> = env.iter().map(String::as_str).collect();
@@ -482,6 +672,56 @@ impl TerminalPage {
                 }
             ),
         );
+    }
+
+    /// Ekran görüntüsü için durum ekranı (`devtools`, `terminal-demo=`):
+    /// `connecting`, `exited` ya da `hostkey` (tuvaldeki A, B, D).
+    pub fn show_sample_state(&self, kind: &str) {
+        if !crate::devtools::screenshot_requested() {
+            return;
+        }
+        let imp = self.imp();
+        match kind {
+            "connecting" => {
+                imp.connecting_title.set_label("web-01 · prod");
+                imp.connecting_command.set_label("ssh deploy@10.0.1.11");
+                imp.connecting.set_visible(true);
+            }
+            "exited" => {
+                imp.terminal.feed(
+                    b"\x1b[2J\x1b[H\x1b[32mdeploy@web-01\x1b[0m:\x1b[34m~\x1b[0m$ sudo reboot\r\n\
+                      Connection to 10.0.1.11 closed by remote host.\r\n\
+                      \x1b[90mBa\xc4\x9flant\xc4\xb1 kapal\xc4\xb1. Yeniden ba\xc4\x9flanmak i\xc3\xa7in Enter\x1b[0m",
+                );
+                imp.bar_label.set_label(
+                    "Bağlantı sona erdi (çıkış 255). Enter ile de yeniden bağlanabilirsin.",
+                );
+                imp.bar.set_reveal_child(true);
+            }
+            "hostkey" => {
+                imp.failed_message.set_label(
+                    "ssh: Host key for 10.0.1.11 has changed. Sunucunun kimliği değişmiş; bu \
+                     bir saldırı ya da yeniden kurulum olabilir. Uygulama host anahtarı \
+                     denetimini gevşetmez.",
+                );
+                imp.failed.set_visible(true);
+            }
+            _ => {}
+        }
+    }
+
+    /// ssh oturumunda ilk çıktıya kadar "Bağlanıyor" ekranı (yerel kabukta yok).
+    fn show_connecting(&self) {
+        let imp = self.imp();
+        imp.got_output.set(false);
+        let ssh = !matches!(self.spec(), Some(SessionSpec::LocalShell) | None);
+        if ssh {
+            imp.connecting_title.set_label(&self.title());
+            imp.connecting_command
+                .set_label(&self.spec().map(SessionSpec::preview).unwrap_or_default());
+        }
+        imp.connecting.set_visible(ssh);
+        imp.failed.set_visible(false);
     }
 
     /// Bitmiş bir oturumu aynı tanımla yeniden başlatır. Önceki çıktı kaydırma
@@ -534,17 +774,41 @@ impl TerminalPage {
                 return;
             }
         };
-        let (bar, label) = (&self.imp().bar, &self.imp().bar_label);
+        let imp = self.imp();
+        let (bar, label) = (&imp.bar, &imp.bar_label);
+        if state.is_finished() {
+            imp.connecting.set_visible(false);
+        }
+        imp.failed.set_visible(false);
         match &state {
             SessionState::Exited(status) if !status.success() => {
-                label.set_label(&format!(
-                    "Bağlantı sona erdi ({status}). Enter ile de yeniden bağlanabilirsin."
-                ));
-                bar.set_reveal_child(true);
+                let output = imp
+                    .terminal
+                    .text_format(vte4::Format::Text)
+                    .unwrap_or_default();
+                // Host anahtarı değiştiyse yeniden bağlanmak işe yaramaz:
+                // tuvaldeki D ekranı (denetim gevşetilmez).
+                if let Some(reason) = domain::session::host_key_changed(&output) {
+                    imp.failed_message.set_label(&format!(
+                        "ssh: {reason}. Sunucunun kimliği değişmiş; bu bir saldırı ya da \
+                         yeniden kurulum olabilir. Uygulama host anahtarı denetimini gevşetmez."
+                    ));
+                    imp.failed.set_visible(true);
+                    bar.set_reveal_child(false);
+                } else {
+                    label.set_label(&format!(
+                        "Bağlantı sona erdi ({status}). Enter ile de yeniden bağlanabilirsin."
+                    ));
+                    bar.set_reveal_child(true);
+                }
+                imp.terminal.feed(
+                    "\r\n\x1b[90mBağlantı kapalı. Yeniden bağlanmak için Enter\x1b[0m".as_bytes(),
+                );
             }
             SessionState::Failed(msg) => {
-                label.set_label(&format!("Başlatılamadı: {msg}"));
-                bar.set_reveal_child(true);
+                imp.failed_message.set_label(msg);
+                imp.failed.set_visible(true);
+                bar.set_reveal_child(false);
             }
             _ => bar.set_reveal_child(false),
         }

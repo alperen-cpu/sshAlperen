@@ -29,6 +29,8 @@ use super::terminal_page::TerminalPage;
 
 /// Odaktaki bölmeyi belirten CSS sınıfı (yalnızca birden çok bölme varken).
 const FOCUSED_CLASS: &str = "focused-pane";
+/// Bölünmüşken her bölme ayrı, yuvarlak köşeli bir kutudur (tuvaldeki gibi).
+const SPLIT_CLASS: &str = "split-pane";
 /// Yayın açıkken bölmelerin CSS sınıfı.
 const BROADCAST_CLASS: &str = "broadcast-pane";
 
@@ -112,6 +114,7 @@ glib::wrapper! {
 impl SessionGroup {
     pub fn new(first: &TerminalPage) -> Self {
         let group: Self = glib::Object::new();
+        group.add_css_class("session-group");
         group.set_child(Some(first));
         group.imp().focused.replace(first.downgrade());
         group.update_focus_marks();
@@ -167,6 +170,7 @@ impl SessionGroup {
         let paned = gtk::Paned::builder()
             .orientation(edge.orientation())
             .wide_handle(true)
+            .css_classes(["terminal-split"])
             .shrink_start_child(false)
             .shrink_end_child(false)
             .build();
@@ -290,6 +294,11 @@ impl SessionGroup {
         }
         let broadcast = self.imp().broadcast.get();
         let focused = self.focused();
+        if pages.len() > 1 {
+            self.add_css_class("is-split");
+        } else {
+            self.remove_css_class("is-split");
+        }
         for page in &pages {
             if broadcast {
                 page.add_css_class(BROADCAST_CLASS);
@@ -297,6 +306,11 @@ impl SessionGroup {
                 page.remove_css_class(BROADCAST_CLASS);
             }
             page.set_header_visible(pages.len() > 1);
+            if pages.len() > 1 {
+                page.add_css_class(SPLIT_CLASS);
+            } else {
+                page.remove_css_class(SPLIT_CLASS);
+            }
             page.set_broadcast_badge(broadcast);
             if pages.len() > 1 && Some(page) == focused.as_ref() {
                 page.add_css_class(FOCUSED_CLASS);

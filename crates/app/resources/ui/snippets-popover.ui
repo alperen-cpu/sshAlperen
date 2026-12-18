@@ -4,11 +4,15 @@
 <interface>
   <requires lib="gtk" version="4.0"/>
   <template class="SshAlperenSnippetsPopover" parent="GtkPopover">
+    <property name="has-arrow">false</property>
+    <style>
+      <class name="snippet-pop"/>
+    </style>
     <property name="child">
       <object class="GtkBox">
         <property name="orientation">vertical</property>
         <property name="spacing">6</property>
-        <property name="width-request">320</property>
+        <property name="width-request">314</property>
         <child>
           <object class="GtkSearchEntry" id="search_entry">
             <property name="placeholder-text">Parçacık ara</property>
@@ -29,7 +33,7 @@
                       <object class="GtkListBox" id="list">
                         <property name="selection-mode">none</property>
                         <style>
-                          <class name="navigation-sidebar"/>
+                          <class name="snippet-pop-list"/>
                         </style>
                       </object>
                     </child>
@@ -56,11 +60,19 @@
           </object>
         </child>
         <child>
+          <object class="GtkSeparator"/>
+        </child>
+        <child>
           <object class="GtkButton" id="manage_button">
-            <property name="label">Parçacıkları yönet…</property>
+            <property name="child">
+              <object class="GtkLabel">
+                <property name="label">Parçacıkları yönet…</property>
+                <property name="xalign">0</property>
+              </object>
+            </property>
             <property name="action-name">win.manage-snippets</property>
             <style>
-              <class name="flat"/>
+              <class name="manage-link"/>
             </style>
           </object>
         </child>

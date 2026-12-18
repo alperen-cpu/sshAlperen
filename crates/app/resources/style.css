@@ -1406,11 +1406,82 @@ actionbar.selection-bar button.bar-done {
   }
 }
 
-/* Oturum bitince terminalin üstündeki şerit (terminal_page.rs). */
+/* Terminalin durum ekranları (terminal_page.rs), tuvaldeki A, B, D. */
+.state-screen {
+  background-color: #0d1117;
+  color: #c9d1d9;
+}
+
+.state-screen spinner,
+.state-screen .spinner {
+  color: #3fb950;
+}
+
+.state-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: #e6edf3;
+}
+
+.state-command {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 12.5px;
+  color: #8b949e;
+}
+
+.state-message {
+  font-size: 12.5px;
+  color: #8b949e;
+}
+
+.state-error-icon {
+  min-width: 52px;
+  min-height: 52px;
+  margin-bottom: 6px;
+  border-radius: 14px;
+  background-color: #4c1414;
+  color: #ff7b72;
+  font-size: 20px;
+}
+
+button.state-button {
+  min-height: 32px;
+  padding: 0 14px;
+  border-radius: 8px;
+  background-color: #21262d;
+  box-shadow: inset 0 0 0 1px #30363d;
+  color: #e6edf3;
+  font-weight: 600;
+}
+
+button.state-button:hover {
+  background-color: #30363d;
+}
+
+button.state-button.primary {
+  background-color: #0a7a5c;
+  box-shadow: none;
+  color: #ffffff;
+}
+
+button.state-button.primary:hover {
+  background-color: #0d9472;
+}
+
+.button-accel {
+  font-weight: 400;
+  opacity: 0.75;
+}
+
+/* Bağlantı bitince altta kart (tuvalde B). */
 .session-bar {
-  padding: 6px 12px;
-  background-color: alpha(var(--ls-accent), 0.14);
-  border-bottom: 1px solid alpha(@borders, 0.6);
+  margin: 14px;
+  padding: 10px 12px 10px 16px;
+  border-radius: 12px;
+  background-color: #2a1608;
+  box-shadow: inset 0 0 0 1px #7c2d12;
+  color: #fed7aa;
+  font-size: 12.5px;
 }
 
 /* Sağdan açılan host düzenleme paneli (host_editor.rs), tuvaldeki gibi:
@@ -1783,42 +1854,32 @@ button.danger-outline:hover {
   background-color: #fef2f2;
 }
 
-/* Bölünmüş ekran: odaktaki bölme ince vurgu çizgisiyle belli olur
-   (yalnızca birden çok bölme varken; ui/session_group.rs). */
-.focused-pane {
-  outline: 1px solid alpha(var(--ls-accent), 0.7);
-  outline-offset: -1px;
-}
-
 /* Sekme sürüklenirken bırakılınca oturumun geleceği yarı (ui/window.rs). */
 .drop-preview {
-  background-color: alpha(var(--ls-accent), 0.18);
-  border: 2px dashed alpha(var(--ls-accent), 0.85);
+  background-color: alpha(#3fb950, 0.08);
+  border: 2px dashed #3fb950;
+  border-radius: 10px;
+}
+
+/* Bölme sürüklenirken imleçteki çip. */
+.drag-chip {
+  padding: 8px 14px 8px 10px;
   border-radius: 8px;
+  background-color: #ffffff;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.35);
+  color: #111827;
+  font-weight: 600;
 }
 
-/* Bölünmüş ekranda bölmenin başlık şeridi (tutup sürüklenir). */
-.pane-header {
-  padding: 2px 4px 2px 8px;
-  min-height: 26px;
-  background-color: alpha(currentColor, 0.05);
-  border-bottom: 1px solid alpha(currentColor, 0.1);
-  font-size: 0.9em;
+.drag-chip .pane-avatar {
+  min-width: 18px;
+  min-height: 18px;
 }
 
-.focused-pane .pane-header {
-  background-color: alpha(var(--ls-accent), 0.12);
-}
-
-/* Yayın açık (session_group.rs): yazılanlar tüm bölmelere gider; turuncu çerçeve. */
-.broadcast-pane,
-.broadcast-pane.focused-pane {
-  outline: 2px solid alpha(@warning_color, 0.85);
-  outline-offset: -2px;
-}
-
-.broadcast-pane .pane-header {
-  background-color: alpha(@warning_bg_color, 0.22);
+.drop-label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #56d364;
 }
 
 .broadcast-button,
@@ -1987,16 +2048,72 @@ menubutton.row-more > button {
   color: var(--ls-fg);
 }
 
-/* Bölme başlığı: harf avatarı ve yayın rozeti (terminal_page.rs). */
+/* Terminal (tuvaldeki gibi her zaman koyu; palette.rs ile aynı zemin).
+   Bölünmüşken bölmeler 6 px aralıklı, yuvarlak köşeli kutular. */
+.session-group {
+  background-color: #0d1117;
+}
+
+.session-group.is-split {
+  padding: 4px;
+  background-color: #0a0d12;
+}
+
+/* Aralık: 2 px ayırıcı + iki yanda 2 px kenarlık (tuvalde 6 px). */
+paned.terminal-split > separator {
+  min-width: 2px;
+  min-height: 2px;
+  background: none;
+  background-color: #0a0d12;
+  box-shadow: none;
+  border: none;
+}
+
+.split-pane {
+  border-radius: 12px;
+  border: 2px solid #0a0d12;
+  background-color: #0d1117;
+}
+
+.split-pane.focused-pane {
+  border-color: alpha(#3fb950, 0.35);
+}
+
+/* Yayın açık (session_group.rs): yazılanlar tüm bölmelere gider. */
+.split-pane.broadcast-pane,
+.split-pane.broadcast-pane.focused-pane {
+  border-color: #c2410c;
+}
+
+/* Terminal metni kenara yapışmasın (tuvalde 14 px). */
+.session-group vte-terminal {
+  padding: 10px 14px;
+}
+
+/* Bölmenin başlık şeridi (tutup sürüklenir). */
+.pane-header {
+  min-height: 34px;
+  padding: 0 6px 0 10px;
+  background-color: #161b22;
+  border-bottom: 1px solid #222a33;
+  font-size: 12.5px;
+  color: #c9d1d9;
+}
+
+.pane-muted {
+  color: #8b949e;
+}
+
 .pane-avatar {
   min-width: 16px;
   min-height: 16px;
   border-radius: 4px;
-  font-size: 0.7em;
+  font-size: 9px;
   font-weight: 700;
-  color: white;
+  color: #ffffff;
   background-color: #475569;
 }
+
 .pane-avatar.tag-c0 { background-color: #dc2626; }
 .pane-avatar.tag-c1 { background-color: #d97706; }
 .pane-avatar.tag-c2 { background-color: #2563eb; }
@@ -2008,28 +2125,38 @@ menubutton.row-more > button {
 
 .pane-title {
   font-weight: 600;
-  margin: 0 4px 0 2px;
 }
 
 .broadcast-badge {
-  padding: 1px 7px;
+  min-height: 20px;
+  padding: 0 7px;
   border-radius: 5px;
-  font-size: 0.8em;
-  font-weight: 700;
-  color: #9a3412;
-  background-color: #ffedd5;
+  font-size: 11px;
+  font-weight: 600;
+  color: #fdba74;
+  background-color: #431407;
 }
 
-@media (prefers-color-scheme: dark) {
-  .broadcast-badge {
-    color: #fdba74;
-    background-color: #431407;
-  }
+button.pane-button {
+  min-width: 26px;
+  min-height: 26px;
+  padding: 0;
+  border-radius: 6px;
+  background: none;
+  box-shadow: none;
+  color: #8b949e;
+  font-weight: 400;
+}
+
+button.pane-button:hover {
+  background-color: #222a33;
+  color: #c9d1d9;
 }
 
 /* Yayın açıkken altta yüzen uyarı (window.ui). */
 .broadcast-strip {
-  padding: 6px 6px 6px 14px;
+  padding: 8px 8px 8px 14px;
+  font-size: 12.5px;
   border-radius: 12px;
   color: #fed7aa;
   background-color: #431407;
@@ -2038,6 +2165,10 @@ menubutton.row-more > button {
 }
 
 .broadcast-strip button {
+  min-height: 28px;
+  padding: 0 12px;
+  border-radius: 8px;
+  box-shadow: none;
   color: white;
   background-color: #c2410c;
   font-weight: 600;
@@ -2045,6 +2176,81 @@ menubutton.row-more > button {
 
 .broadcast-strip button:hover {
   background-color: #ea580c;
+}
+
+/* Terminaldeki parçacık menüsü (snippets_popover.rs), tuvaldeki gibi. */
+popover.snippet-pop > contents {
+  padding: 8px;
+  border-radius: 14px;
+  background-color: var(--ls-surface);
+  box-shadow: 0 18px 44px rgba(0, 0, 0, 0.35), 0 0 0 1px var(--ls-line);
+}
+
+popover.snippet-pop entry {
+  min-height: 34px;
+  border-radius: 9px;
+  background-color: var(--ls-bg);
+  box-shadow: none;
+  outline: none;
+}
+
+list.snippet-pop-list {
+  background: none;
+}
+
+list.snippet-pop-list > row {
+  margin-top: 2px;
+  padding: 7px 10px;
+  border-radius: 8px;
+}
+
+list.snippet-pop-list > row:hover,
+list.snippet-pop-list > row.default-row {
+  background-color: var(--ls-selected);
+}
+
+.snippet-pop-name {
+  font-weight: 600;
+  color: var(--ls-fg);
+}
+
+.snippet-pop-hint {
+  font-size: 11px;
+  color: var(--ls-muted);
+}
+
+list.snippet-pop-list > row.default-row .snippet-pop-name,
+list.snippet-pop-list > row.default-row .snippet-pop-hint {
+  color: var(--ls-selected-fg);
+}
+
+.snippet-pop-command {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 11.5px;
+  color: var(--ls-chip-fg);
+}
+
+popover.snippet-pop separator {
+  margin: 0;
+  background-color: var(--ls-line);
+}
+
+button.manage-link {
+  min-height: 32px;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: none;
+  box-shadow: none;
+  color: var(--ls-accent-text);
+  font-weight: 600;
+}
+
+button.manage-link > label {
+  margin: 0;
+}
+
+button.manage-link:hover {
+  background-color: var(--ls-hover);
 }
 
 /* Tercihler: solda bölüm listesi (preferences.ui). */

@@ -480,9 +480,27 @@ impl ExitStatus {
 impl fmt::Display for ExitStatus {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            ExitStatus::Code(c) => write!(f, "çıkış kodu {c}"),
+            ExitStatus::Code(c) => write!(f, "çıkış {c}"),
             ExitStatus::Signal(s) => write!(f, "sinyal {s}"),
         }
+    }
+}
+
+/// `ssh` çıktısında "host anahtarı değişti" uyarısı varsa ssh'nin kısa
+/// cümlesi (ör. `Host key for 10.0.1.11 has changed`). Uygulama bu durumda
+/// bağlanmayı denetimi gevşeterek tekrarlamaz; yalnızca açıklar.
+pub fn host_key_changed(output: &str) -> Option<String> {
+    let warned = output.contains("REMOTE HOST IDENTIFICATION HAS CHANGED");
+    let line = output
+        .lines()
+        .map(str::trim)
+        .find(|l| l.starts_with("Host key for ") && l.contains(" has changed"));
+    match line {
+        Some(line) => {
+            let end = line.find(" has changed").map_or(line.len(), |i| i + 12);
+            Some(line[..end].to_string())
+        }
+        None => warned.then(|| "Host key has changed".to_string()),
     }
 }
 
@@ -541,6 +559,27 @@ impl SessionState {
 
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn detects_changed_host_key() {
+        // OpenSSH 10 çıktısı (kısaltılmış).
+        let out = "@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@\n\
+@    WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED!     @\n\
+@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@@\n\
+IT IS POSSIBLE THAT SOMEONE IS DOING SOMETHING NASTY!\n\
+Host key for 10.0.1.11 has changed and you have requested strict checking.\n\
+Host key verification failed.\n";
+        assert_eq!(
+            host_key_changed(out).as_deref(),
+            Some("Host key for 10.0.1.11 has changed")
+        );
+        assert_eq!(
+            host_key_changed("@ WARNING: REMOTE HOST IDENTIFICATION HAS CHANGED! @").as_deref(),
+            Some("Host key has changed")
+        );
+        assert!(host_key_changed("Connection to 10.0.1.11 closed by remote host.").is_none());
+    }
+
     use super::*;
 
     fn programs() -> Programs {

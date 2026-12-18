@@ -110,6 +110,8 @@ mod imp {
         #[template_child]
         pub drop_preview: TemplateChild<gtk::Box>,
         #[template_child]
+        pub drop_label: TemplateChild<gtk::Label>,
+        #[template_child]
         pub broadcast_strip: TemplateChild<gtk::Box>,
         #[template_child]
         pub broadcast_label: TemplateChild<gtk::Label>,
@@ -1055,6 +1057,12 @@ impl Window {
             Edge::Top => (bx, by, bw, bh / 2.0),
             Edge::Bottom => (bx, by + bh / 2.0, bw, bh / 2.0),
         };
+        imp.drop_label.set_label(match edge {
+            Edge::Left => "Bırak: sola böl",
+            Edge::Right => "Bırak: sağa böl",
+            Edge::Top => "Bırak: üste böl",
+            Edge::Bottom => "Bırak: alta böl",
+        });
         let preview = &imp.drop_preview;
         preview.set_margin_start(px as i32);
         preview.set_margin_top(py as i32);
@@ -1295,6 +1303,13 @@ impl Window {
     }
 
     /// Seçili sekme bir oturum sekmesiyse onun grubu.
+    /// Ekran görüntüsü için odaktaki bölmede durum ekranı (`devtools`).
+    pub fn show_sample_terminal(&self, kind: &str) {
+        if let Some(page) = self.current_group().and_then(|g| g.focused()) {
+            page.show_sample_state(kind);
+        }
+    }
+
     fn current_group(&self) -> Option<SessionGroup> {
         if !self.showing_tabs() {
             return None;
@@ -1673,7 +1688,23 @@ impl Window {
             (None, _) => "network-server-symbolic".into(),
         };
         tab.set_icon(Some(&gio::ThemedIcon::new(&icon)));
+        for page in &pages {
+            let (letter, class) = self.page_badge(page);
+            page.set_avatar(letter, class);
+        }
         self.imp().tab_strip.refresh();
+    }
+
+    /// Oturumun harf avatarı: yerel kabukta $, hostta işletim sistemi.
+    fn page_badge(&self, page: &TerminalPage) -> (&'static str, &'static str) {
+        if matches!(page.spec(), Some(SessionSpec::LocalShell)) {
+            return LOCAL_BADGE;
+        }
+        let os = page
+            .spec()
+            .and_then(SessionSpec::host)
+            .and_then(|key| self.ctx().library.get().meta(key).os());
+        os_badge(os)
     }
 
     /// Sekme şeridindeki avatar ve durum noktası (odaktaki bölmeden).
@@ -1686,15 +1717,7 @@ impl Window {
             return TabInfo::default();
         };
         let local = matches!(page.spec(), Some(SessionSpec::LocalShell));
-        let (letter, color_class) = if local {
-            LOCAL_BADGE
-        } else {
-            let os = page
-                .spec()
-                .and_then(SessionSpec::host)
-                .and_then(|key| self.ctx().library.get().meta(key).os());
-            os_badge(os)
-        };
+        let (letter, color_class) = self.page_badge(&page);
         let (dot_class, dot_tooltip) = if pages.iter().any(|p| p.state().is_finished()) {
             ("closed", "Bağlantı kapalı. Yeniden bağlanmak için Enter")
         } else if local {
@@ -1906,9 +1929,9 @@ impl Window {
         }
         self.imp().broadcast_button.set_visible(broadcasting);
         let panes = self.current_group().map_or(0, |g| g.pages().len());
-        self.imp()
-            .broadcast_label
-            .set_label(&format!("Yazdıkların bu sekmedeki {panes} bölmeye gidiyor"));
+        self.imp().broadcast_label.set_label(&format!(
+            "◉ Yazdıkların bu sekmedeki {panes} bölmeye gidiyor"
+        ));
         self.imp().broadcast_strip.set_visible(broadcasting);
         self.imp().snippets_button.set_sensitive(on_session);
         if let Some(action) = self

@@ -13,7 +13,7 @@
 //! `type=metin` arama kutusuna yazar; `toast=restore` örnek bildirim gösterir;
 //! `vault-demo` geçici ev dizininde boş bir kasa açar; `delay=ms` kalan
 //! eylemleri o kadar bekletir; `key-editor=generate` anahtar panelini
-//! örnek doldurup kaydeder; `late:home.new-group`
+//! örnek doldurup kaydeder; `terminal-demo=exited` terminal durum ekranı; `late:home.new-group`
 //! gibi önekli ana ekran eylemi pencere çizildikten sonra çalışır).
 //!
 //! `SSHALPEREN_SMOKE=1` (duman testi): normal akışta açılmayan bileşenlerin
@@ -240,6 +240,13 @@ fn run_actions(window: &gtk::Window, actions: &str) {
             if let Some(win) = window.downcast_ref::<crate::ui::Window>() {
                 win.home_page()
                     .show_sample_key_editor(param.as_ref().and_then(|p| p.str()).unwrap_or(""));
+            }
+            continue;
+        }
+        // `terminal-demo=connecting|exited|hostkey`: terminal durum ekranı.
+        if action == "terminal-demo" {
+            if let Some(win) = window.downcast_ref::<crate::ui::Window>() {
+                win.show_sample_terminal(param.as_ref().and_then(|p| p.str()).unwrap_or(""));
             }
             continue;
         }
