@@ -35,3 +35,11 @@ zorunda kalmadan yedek alabilmeli.
 - Ana parola sonradan değişse de eski yedek eski parolayla açılır.
 - Yedek dosyası, kasanın çalınmasıyla aynı tehdide açıktır; güvenliği ana
   parolanın gücüne bağlıdır.
+
+## Ek (2026-12-18): yedekten geri yükleme
+"Yedekten geri yükle…" (Tercihler › Kasa, Anahtarlık kasa menüsü): dosya
+seçilir, yedeğin ana parolası sorulur ve yedek o parolayla **açılarak**
+doğrulanır; yanlış parola ya da bozuk dosya hiçbir şeyi değiştirmez. Mevcut
+kasa silinmez, aynı dizinde `vault.bin.onceki` (`0600`) olarak saklanır;
+yedek atomik olarak `vault.bin`in yerine yazılır ve kasa açık kalır. Ana
+parola anahtarlıkta hatırlanıyorsa yedeğin parolasıyla güncellenir.

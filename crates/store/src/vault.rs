@@ -151,6 +151,30 @@ impl VaultFile {
         Ok(())
     }
 
+    /// Yedekten geri yükler (ADR 0018 eki): `src` önce `password` ile açılarak
+    /// doğrulanır (yanlış parola ya da bozuk dosya hiçbir şeyi değiştirmez).
+    /// Mevcut kasa varsa aynı dizinde `vault.bin.onceki` olarak saklanır, sonra
+    /// yedeğin baytları atomik olarak kasanın yerine yazılır. Kilidi açık döner.
+    /// Yavaştır (Argon2).
+    pub fn restore_from(&self, src: &Path, password: &Secret) -> Result<UnlockedVault, VaultError> {
+        let mut vault = VaultFile::at(src).unlock(password)?;
+        let bytes = secure_fs::read_private_bytes(src)?
+            .ok_or_else(|| VaultError::Corrupt("yedek dosyası yok".into()))?;
+        if let Some(current) = secure_fs::read_private_bytes(&self.path)? {
+            secure_fs::write_private_atomic(&self.previous_path(), &current)?;
+        }
+        secure_fs::write_private_atomic(&self.path, &bytes)?;
+        vault.path = self.path.clone();
+        Ok(vault)
+    }
+
+    /// Geri yüklemeden önceki kasanın saklandığı yer.
+    pub fn previous_path(&self) -> PathBuf {
+        let mut name = self.path.as_os_str().to_os_string();
+        name.push(".onceki");
+        PathBuf::from(name)
+    }
+
     /// Kasayı açar. Yavaştır (Argon2): arayüz iş parçacığında çağrılmamalı.
     pub fn unlock(&self, password: &Secret) -> Result<UnlockedVault, VaultError> {
         let bytes = secure_fs::read_private_bytes(&self.path)?
@@ -356,6 +380,38 @@ mod tests {
         let copy = VaultFile::at(&dest);
         assert!(copy.unlock(&Secret::new("dogru-parola-1")).is_ok());
         assert!(vf.backup_to(vf.path()).is_err(), "kendi üstüne yazılmaz");
+    }
+
+    #[test]
+    fn restore_replaces_vault_and_keeps_previous() {
+        let dir = tempfile::tempdir().unwrap();
+        let vf = file(&dir);
+        let mut old = vf.create(&Secret::new("eski-parola")).unwrap();
+        old.data
+            .set_credential(&HostKey::Saved(1), Some(Secret::new("eski")), None, None);
+        old.save().unwrap();
+        let other = VaultFile::at(dir.path().join("yedek.bin")).with_params(FAST);
+        let mut backup = other.create(&Secret::new("yedek-parola")).unwrap();
+        backup
+            .data
+            .set_credential(&HostKey::Saved(2), Some(Secret::new("yedek")), None, None);
+        backup.save().unwrap();
+
+        // Yanlış parola: hiçbir şey değişmez.
+        assert!(vf
+            .restore_from(other.path(), &Secret::new("yanlis-parola"))
+            .is_err());
+        assert!(vf.unlock(&Secret::new("eski-parola")).is_ok());
+        assert!(!vf.previous_path().exists());
+
+        let restored = vf
+            .restore_from(other.path(), &Secret::new("yedek-parola"))
+            .unwrap();
+        assert_eq!(restored.path, vf.path());
+        assert!(restored.data.credential(&HostKey::Saved(2)).is_some());
+        assert!(vf.unlock(&Secret::new("yedek-parola")).is_ok());
+        let previous = VaultFile::at(vf.previous_path());
+        assert!(previous.unlock(&Secret::new("eski-parola")).is_ok());
     }
 
     #[test]

@@ -148,6 +148,27 @@ impl VaultService {
             .map_err(|e| message(&e))
     }
 
+    /// Yedekten geri yükler; mevcut kasa `vault.bin.onceki` olur. Başarıda
+    /// kasa yedeğin içeriğiyle açık kalır. Ana parola anahtarlıkta
+    /// hatırlanıyorsa yedeğin parolasıyla değiştirilir.
+    pub async fn restore(&self, src: std::path::PathBuf, password: Secret) -> Result<(), String> {
+        let file = self.file().cloned().ok_or("Kasa konumu yok")?;
+        let remembered = password.clone();
+        let vault = gtk::gio::spawn_blocking(move || file.restore_from(&src, &password))
+            .await
+            .map_err(|_| "Geri yüklenemedi".to_string())?
+            .map_err(|e| message(&e))?;
+        self.imp().unlocked.replace(Some(vault));
+        self.note_activity();
+        self.emit_changed();
+        if let Some(path) = self.path()
+            && super::keyring::load(&path).await.is_some()
+        {
+            super::keyring::save(&path, &remembered).await?;
+        }
+        Ok(())
+    }
+
     // --- Otomatik kilit (ADR 0017) ---
 
     /// Sayacın denetim aralığı: kilit, süre dolduktan en geç bu kadar sonra.

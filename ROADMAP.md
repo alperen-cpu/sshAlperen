@@ -61,7 +61,7 @@ iş "ileride" diye koda yarım bırakılmaz; buraya yazılır.
 - [x] Terminalde seçilen metin panoya kopyalanır; bağlantı bitince "Çıktıyı kopyala"
 - [x] Terminalde sağ tık panodakini yapıştırır
 - [x] Kasa: otomatik kilitleme (isteğe bağlı ayar, ADR 0017), şifreli yedek (ADR 0018)
-- [ ] Kasa: yedekten geri yükleme düğmesi (şimdilik dosya elle `vault.bin` olarak kopyalanır)
+- [x] Kasa: yedekten geri yükleme (yedeğin parolasıyla doğrulanır, eski kasa `vault.bin.onceki`; ADR 0018 eki)
 - [x] Anahtarı sunucuya yükleme (ssh-copy-id gibi; kabuksuz, SFTP ile — ADR 0020)
 - [x] Kayıtlı hostu "terminalde de kullan" için config satırı olarak kopyalama (kart menüsü; uygulama config'e yazmaz, kullanıcı yapıştırır)
 - [x] `~/.ssh/config` değişince listeyi kendiliğinden yenileme (yenile düğmesi kaldırıldı)

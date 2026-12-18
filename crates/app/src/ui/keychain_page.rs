@@ -121,6 +121,12 @@ fn install_actions(klass: &mut <imp::KeychainPage as ObjectSubclass>::Class) {
             target.toast("Ana parola değiştirildi");
         });
     });
+    klass.install_action("keychain.restore", None, |page, _, _| {
+        let target = page.clone();
+        vault_ui::restore(page, page.vault(), move || {
+            target.toast("Kasa yedekten geri yüklendi");
+        });
+    });
     klass.install_action("keychain.backup", None, |page, _, _| {
         let target = page.clone();
         vault_ui::backup(page, page.vault(), move |result| match result {

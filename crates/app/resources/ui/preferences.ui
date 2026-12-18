@@ -358,7 +358,16 @@
                             <child>
                               <object class="AdwActionRow" id="vault_backup_row">
                                 <property name="title">Yedek</property>
-                                <property name="subtitle">Kasa dosyası şifreli hâliyle kopyalanır; o anki ana parolayla açılır</property>
+                                <property name="subtitle">Kasa dosyası şifreli hâliyle kopyalanır; geri yüklerken yedeğin ana parolası sorulur</property>
+                                <child>
+                                  <object class="GtkButton" id="vault_restore_button">
+                                    <property name="label">Geri yükle…</property>
+                                    <property name="valign">center</property>
+                                    <style>
+                                      <class name="prefs-button"/>
+                                    </style>
+                                  </object>
+                                </child>
                                 <child>
                                   <object class="GtkButton" id="vault_backup_button">
                                     <property name="label">Yedekle…</property>

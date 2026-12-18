@@ -144,7 +144,7 @@ Dizin `0700`, dosyalar `0600`; başkasının yazabildiği dosya kullanılmaz.
 
 Kasa yedeği (Anahtarlık › ⋯ › Kasayı yedekle…) kasa dosyasının şifreli
 kopyasıdır ve alındığı andaki ana parolayla açılır. Geri yüklemek için
-uygulama kapalıyken yedeği `~/.config/sshalperen/vault.bin` olarak kopyalayın.
+Tercihler › Kasa › Geri yükle… (mevcut kasa `vault.bin.onceki` olarak saklanır).
 Ayrıntılı tehdit modeli: [SECURITY.md](SECURITY.md).
 
 ## Geliştirme

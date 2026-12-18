@@ -277,6 +277,10 @@
         <attribute name="action">keychain.backup</attribute>
       </item>
       <item>
+        <attribute name="label">⇧&#x2002;&#x2009;Yedekten geri yükle…</attribute>
+        <attribute name="action">keychain.restore</attribute>
+      </item>
+      <item>
         <attribute name="label">⏲&#x2002;&#x2009;Otomatik kilitle…</attribute>
         <attribute name="action">win.preferences-vault</attribute>
       </item>

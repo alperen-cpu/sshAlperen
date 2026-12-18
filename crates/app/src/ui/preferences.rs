@@ -69,6 +69,8 @@ mod imp {
         #[template_child]
         pub vault_backup_button: TemplateChild<gtk::Button>,
         #[template_child]
+        pub vault_restore_button: TemplateChild<gtk::Button>,
+        #[template_child]
         pub auto_lock_row: TemplateChild<adw::ComboRow>,
         #[template_child]
         pub scheme_system: TemplateChild<gtk::ToggleButton>,
@@ -187,6 +189,16 @@ impl PreferencesDialog {
                 });
             }
         ));
+        imp.vault_restore_button.connect_clicked(glib::clone!(
+            #[weak(rename_to = dialog)]
+            self,
+            move |_| {
+                let target = dialog.clone();
+                vault_ui::restore(&dialog, dialog.vault(), move || {
+                    target.toast("Kasa yedekten geri yüklendi");
+                });
+            }
+        ));
         imp.vault_backup_button.connect_clicked(glib::clone!(
             #[weak(rename_to = dialog)]
             self,
@@ -240,7 +252,8 @@ impl PreferencesDialog {
         imp.vault_state_button.set_visible(button.is_some());
         imp.vault_state_button.set_label(button.unwrap_or_default());
         imp.vault_password_row.set_sensitive(vault.is_unlocked());
-        imp.vault_backup_row.set_sensitive(vault.exists());
+        imp.vault_backup_row.set_sensitive(vault.is_available());
+        imp.vault_backup_button.set_sensitive(vault.exists());
         let remembered = vault.is_remembered();
         imp.vault_remember_row.set_subtitle(if remembered {
             "Ana parola GNOME Anahtarlığı'nda; oturum açınca sorulmaz"

@@ -342,3 +342,82 @@ pub fn backup(
         });
     });
 }
+
+/// Yedekten geri yükler (ADR 0018 eki): dosya seçilir, yedeğin ana parolası
+/// sorulur (yanlışsa pencere hatayla yeniden açılır). Mevcut kasa
+/// `vault.bin.onceki` olarak saklanır. `on_restored` yalnızca başarıda.
+pub fn restore(
+    parent: &impl IsA<gtk::Widget>,
+    vault: &VaultService,
+    on_restored: impl Fn() + 'static,
+) {
+    let dialog = gtk::FileDialog::builder()
+        .title("Kasa yedeğini seç")
+        .accept_label("Seç")
+        .modal(true)
+        .build();
+    let root = parent.root().and_downcast::<gtk::Window>();
+    let parent: gtk::Widget = parent.clone().upcast();
+    let vault = vault.clone();
+    let on_restored: Rc<dyn Fn()> = Rc::new(on_restored);
+    dialog.open(root.as_ref(), gtk::gio::Cancellable::NONE, move |result| {
+        if let Some(path) = result.ok().and_then(|f| f.path()) {
+            show_restore(parent, vault, path, None, on_restored);
+        }
+    });
+}
+
+fn show_restore(
+    parent: gtk::Widget,
+    vault: VaultService,
+    path: std::path::PathBuf,
+    error: Option<String>,
+    on_restored: Rc<dyn Fn()>,
+) {
+    let password = password_row("Yedeğin ana parolası");
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let body = if vault.exists() {
+        format!(
+            "“{name}” kasanın yerine geçer. Şu anki kasa silinmez, \
+             vault.bin.onceki olarak saklanır."
+        )
+    } else {
+        format!("Kasa “{name}” yedeğinden oluşturulur.")
+    };
+    let dialog = ConfirmDialog::new("⇧", Tone::Warn, "Yedekten geri yükle", &body);
+    dialog.add_extra(&fields(&[&password]));
+    dialog.set_error(error.as_deref());
+    dialog.add_response(CANCEL, "Vazgeç", Look::Plain);
+    dialog.add_response(OK, "Geri yükle", Look::Primary);
+    dialog.set_response_enabled(OK, false);
+    password.connect_changed(glib::clone!(
+        #[weak]
+        dialog,
+        move |row| dialog.set_response_enabled(OK, !row.text().is_empty())
+    ));
+    dialog.set_focus(Some(&password));
+    let present_on = parent.clone();
+    dialog.connect_response(move |_, response| {
+        if response != OK {
+            return;
+        }
+        let secret = Secret::new(password.text().as_str());
+        password.set_text("");
+        let (parent, vault, path, on_restored) = (
+            parent.clone(),
+            vault.clone(),
+            path.clone(),
+            on_restored.clone(),
+        );
+        glib::spawn_future_local(async move {
+            match vault.restore(path.clone(), secret).await {
+                Ok(()) => on_restored(),
+                Err(e) => show_restore(parent, vault, path, Some(e), on_restored),
+            }
+        });
+    });
+    dialog.present(Some(&present_on));
+}
