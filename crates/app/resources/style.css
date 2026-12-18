@@ -1522,10 +1522,22 @@ button.crumb:hover {
   color: var(--ls-muted);
 }
 
-/* Başka panelden ya da dosya yöneticisinden sürüklenen öğe üstteyken. */
-.file-pane scrolledwindow:drop(active) {
-  box-shadow: inset 0 0 0 2px var(--ls-accent);
-  border-radius: 8px;
+/* Başka panelden ya da dosya yöneticisinden sürüklenen öğe üstteyken:
+   kesik yeşil çerçeve, altta ne olacağını söyleyen hap. */
+.file-drop-hint {
+  margin: 6px;
+  border-radius: 10px;
+  border: 2px dashed var(--ls-accent);
+  background-color: alpha(#0a7a5c, 0.06);
+}
+
+.file-drop-pill {
+  margin-bottom: 18px;
+  padding: 7px 12px;
+  border-radius: 9px;
+  background-color: var(--ls-accent);
+  color: var(--ls-accent-fg);
+  font-weight: 600;
 }
 
 .file-pane-status {
@@ -2786,6 +2798,39 @@ popover.ls-menu.bold-first stack > box:first-child > box > box:first-child > box
 
 popover.ls-menu.danger-last stack > box:first-child > box > box:last-child > box > modelbutton:last-child {
   color: var(--ls-banner-error-fg);
+}
+
+popover.ls-menu.primary-first stack > box:first-child > box > box:first-child > box > modelbutton:first-child:not(:disabled) {
+  background-color: var(--ls-selected);
+  color: var(--ls-selected-fg);
+  font-weight: 600;
+}
+
+/* Menü modelinin taşıyamadığı rozetli satır (ör. "Yerelde aç" YENİ). */
+popover.ls-menu button.menu-custom-row {
+  min-height: 32px;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: none;
+  box-shadow: none;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--ls-fg);
+}
+
+popover.ls-menu button.menu-custom-row:hover {
+  background-color: var(--ls-row-line);
+}
+
+popover.ls-menu button.menu-custom-row:disabled {
+  color: var(--ls-muted);
+}
+
+.new-badge {
+  margin-left: 12px;
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--ls-accent-text);
 }
 
 /* --- Ad sorma penceresi (name_dialog.rs; tuvalde .dl / .in / .bt) --- */

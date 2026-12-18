@@ -27,6 +27,7 @@ use gtk::{gdk, gio, glib};
 use super::batched::Batched;
 use super::dialogs;
 use super::host_card::{LOCAL_BADGE, os_badge};
+use super::menus;
 
 /// Yer düğmesinde yerel bilgisayarın avatarı (tuvalde ⌂).
 const LOCAL_HOME_BADGE: (&str, &str) = ("⌂", LOCAL_BADGE.1);
@@ -91,6 +92,10 @@ mod imp {
         pub column_view: TemplateChild<gtk::ColumnView>,
         #[template_child]
         pub status_label: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub drop_hint: TemplateChild<gtk::Box>,
+        #[template_child]
+        pub drop_label: TemplateChild<gtk::Label>,
 
         pub connector: RefCell<Option<Connector>>,
         pub hosts: RefCell<Vec<HostItem>>,
@@ -131,6 +136,8 @@ mod imp {
                 p.emit_by_name::<()>("copy-to-other", &[]);
             });
             klass.install_action("pane.edit-path", None, |p, _, _| p.edit_path());
+            // Tuvalde YENİ: henüz yok, menüde soluk durur (ROADMAP).
+            klass.install_action("pane.open-local", None, |_, _, _| {});
             klass.install_action("pane.toggle-hidden", None, |p, _, _| {
                 let toggle = &p.imp().hidden_toggle;
                 toggle.set_active(!toggle.is_active());
@@ -926,9 +933,11 @@ impl FilePane {
         ));
 
         // Sağ tık menüsü: satırda o öğe, boş alanda dizin işlemleri.
-        let menu = gtk::PopoverMenu::from_model(Some(&context_menu()));
+        let model = context_menu();
+        let menu = gtk::PopoverMenu::from_model(Some(&model));
+        menus::style_popover(&menu, Some(model.upcast_ref()));
+        menu.add_child(&open_local_row(), "open-local");
         menu.set_parent(self);
-        menu.set_has_arrow(false);
         menu.set_halign(gtk::Align::Start);
         let _ = imp.menu.set(menu);
         let click = gtk::GestureClick::builder()
@@ -1153,6 +1162,7 @@ impl FilePane {
             ("pane.rename", selected == 1),
             ("pane.delete", selected > 0),
             ("pane.copy-other", selected > 0),
+            ("pane.open-local", false),
         ] {
             self.action_set_enabled(name, enabled);
         }
@@ -1295,9 +1305,70 @@ impl FilePane {
 
     // --- Bırakma ---
 
+    /// Ekran görüntüsü için (`devtools`): verilen satırları seçer; `menu`
+    /// ise sağ tık menüsünü ilk seçili satırın yanında açar.
+    pub(crate) fn show_sample(&self, rows: &[u32], menu: bool) {
+        let Some(selection) = self.imp().selection.get() else {
+            return;
+        };
+        selection.unselect_all();
+        for row in rows {
+            selection.select_item(*row, false);
+        }
+        if menu && let Some(first) = rows.first() {
+            let y = 28.0 + 32.0 * (*first as f64 + 1.0);
+            self.popup_menu(self.imp().files_scroll.upcast_ref(), 200.0, y);
+        }
+    }
+
+    /// Ekran görüntüsü için: `source` buraya sürükleniyormuş gibi.
+    pub(crate) fn show_sample_drop(&self, source: &FilePane) {
+        self.update_drop_hint(Some(&source.to_value()));
+    }
+
+    /// Bırakma hedefi şeridi: "N öğeyi <dizin> içine kopyala".
+    fn update_drop_hint(&self, value: Option<&glib::Value>) {
+        let imp = self.imp();
+        let count = value.and_then(|v| {
+            if let Ok(source) = v.get::<FilePane>() {
+                (source != *self).then(|| source.selected_entries().len())
+            } else {
+                v.get::<gdk::FileList>().ok().map(|f| f.files().len())
+            }
+        });
+        let Some(count) = count.filter(|n| *n > 0) else {
+            imp.drop_hint.set_visible(false);
+            return;
+        };
+        let mut dir = sftp::display_name(&imp.dir.borrow());
+        if self.location().is_some_and(|l| l.is_local()) {
+            let home = glib::home_dir().display().to_string();
+            if let Some(rest) = dir.strip_prefix(&home)
+                && (rest.is_empty() || rest.starts_with('/'))
+            {
+                dir = format!("~{rest}");
+            }
+        }
+        imp.drop_label
+            .set_label(&format!("{count} öğeyi {dir} içine kopyala"));
+        imp.drop_hint.set_visible(true);
+    }
+
     fn setup_drop(&self) {
         let target = gtk::DropTarget::new(glib::Type::INVALID, gdk::DragAction::COPY);
         target.set_types(&[FilePane::static_type(), gdk::FileList::static_type()]);
+        // Bırakmadan önce kaç öğe geleceğini göstermek için değer önden alınır.
+        target.set_preload(true);
+        target.connect_value_notify(glib::clone!(
+            #[weak(rename_to = pane)]
+            self,
+            move |target| pane.update_drop_hint(target.value().as_ref())
+        ));
+        target.connect_leave(glib::clone!(
+            #[weak(rename_to = pane)]
+            self,
+            move |_| pane.imp().drop_hint.set_visible(false)
+        ));
         target.connect_accept(glib::clone!(
             #[weak(rename_to = pane)]
             self,
@@ -1321,6 +1392,7 @@ impl FilePane {
             #[upgrade_or]
             false,
             move |_, value, _, _| {
+                pane.imp().drop_hint.set_visible(false);
                 if let Ok(source) = value.get::<FilePane>() {
                     if source == pane {
                         return false;
@@ -1339,20 +1411,51 @@ impl FilePane {
     }
 }
 
-/// Sağ tık menüsü; devre dışı eylemler soluk görünür.
+/// Sağ tık menüsü (tuvaldeki "Dosya işlemleri"); devre dışı eylemler soluk
+/// görünür. Açma çift tık/Enter, yenileme F5 ile.
 fn context_menu() -> gio::Menu {
+    // Tuvaldeki menüde kısayol yazmaz: boş `accel` niteliği gizler.
+    let item = |glyph: &str, text: &str, action: &str| {
+        let item = gio::MenuItem::new(Some(&menus::label(glyph, text)), Some(action));
+        item.set_attribute_value("accel", Some(&"".to_variant()));
+        item
+    };
     let menu = gio::Menu::new();
-    let open = gio::Menu::new();
-    open.append(Some("Aç"), Some("pane.open"));
-    open.append(Some("Karşı panele kopyala"), Some("pane.copy-other"));
-    menu.append_section(None, &open);
-    let edit = gio::Menu::new();
-    edit.append(Some("Yeniden adlandır…"), Some("pane.rename"));
-    edit.append(Some("Sil…"), Some("pane.delete"));
-    menu.append_section(None, &edit);
-    let dir = gio::Menu::new();
-    dir.append(Some("Yeni klasör…"), Some("pane.new-folder"));
-    dir.append(Some("Yenile"), Some("pane.refresh"));
-    menu.append_section(None, &dir);
+    let main = gio::Menu::new();
+    main.append_item(&item("→", "Karşı panele kopyala", "pane.copy-other"));
+    main.append_item(&item("✎", "Yeniden adlandır…", "pane.rename"));
+    main.append_item(&item("+", "Yeni klasör…", "pane.new-folder"));
+    let custom = gio::MenuItem::new(None, None);
+    custom.set_attribute_value("custom", Some(&"open-local".to_variant()));
+    main.append_item(&custom);
+    menu.append_section(None, &main);
+    let danger = gio::Menu::new();
+    danger.append_item(&item("✕", "Sil…", "pane.delete"));
+    menu.append_section(None, &danger);
+    menus::tag(&menu, &[menus::PRIMARY_FIRST, menus::DANGER_LAST]);
     menu
+}
+
+/// "↗ Yerelde aç ve düzenle" ve sağında YENİ rozeti: menü modeli rozet
+/// taşıyamadığı için özel satır.
+fn open_local_row() -> gtk::Button {
+    let content = gtk::Box::builder().spacing(0).build();
+    content.append(
+        &gtk::Label::builder()
+            .label(menus::label("↗", "Yerelde aç ve düzenle"))
+            .xalign(0.0)
+            .hexpand(true)
+            .build(),
+    );
+    content.append(
+        &gtk::Label::builder()
+            .label("YENİ")
+            .css_classes(["new-badge"])
+            .build(),
+    );
+    gtk::Button::builder()
+        .child(&content)
+        .action_name("pane.open-local")
+        .css_classes(["menu-custom-row"])
+        .build()
 }

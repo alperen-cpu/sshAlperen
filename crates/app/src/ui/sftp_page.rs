@@ -154,6 +154,21 @@ impl SftpPage {
         if *pane == left { right } else { left }
     }
 
+    /// Ekran görüntüsü için (`devtools`): `menu` sol panelde iki dosya seçili
+    /// sağ tık menüsü, `drop` sağ panele sürükleme anı.
+    pub(crate) fn show_sample(&self, kind: &str) {
+        let imp = self.imp();
+        let (left, right) = (imp.left.get(), imp.right.get());
+        left.show_sample(&[3, 4], kind == "menu");
+        if kind == "drop" {
+            right.open_local();
+            self.set_active(&right);
+            glib::timeout_add_local_once(std::time::Duration::from_millis(600), move || {
+                right.show_sample_drop(&left);
+            });
+        }
+    }
+
     /// Etkin panel tuvaldeki gibi 2px yeşil çerçeveyle belirir.
     fn set_active(&self, active: &FilePane) {
         for pane in self.panes() {

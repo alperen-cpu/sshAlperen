@@ -602,6 +602,13 @@ impl Window {
         Some(page.chooser_scroller())
     }
 
+    /// Ekran görüntüsü için SFTP örnek durumu (`devtools`: `sftp-demo=`).
+    pub fn show_sample_sftp(&self, kind: &str) {
+        if let Some(page) = self.imp().sftp.get() {
+            page.show_sample(kind);
+        }
+    }
+
     /// Hostlar ya da SFTP sayfasını gösterir; oturum sekmeleri seçili görünmez.
     fn show_fixed(&self, name: &str) {
         let imp = self.imp();

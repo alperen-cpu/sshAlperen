@@ -11,11 +11,13 @@ use gtk::{gio, glib};
 
 /// İlk satır kalın (ör. "▶ Bağlan").
 pub const BOLD_FIRST: &str = "bold-first";
+/// İlk satır önerilen eylem: kalın, yeşil zeminli (ör. "→ Karşı panele kopyala").
+pub const PRIMARY_FIRST: &str = "primary-first";
 /// Son satır yıkıcı, kırmızı (ör. "✕ Sil…").
 pub const DANGER_LAST: &str = "danger-last";
 
 const ATTRIBUTE: &str = "ls-classes";
-const KNOWN: [&str; 2] = [BOLD_FIRST, DANGER_LAST];
+const KNOWN: [&str; 3] = [BOLD_FIRST, PRIMARY_FIRST, DANGER_LAST];
 
 /// Tuvaldeki gibi simge karakteri ve ardından ~10 px boşluk.
 pub fn label(glyph: &str, text: &str) -> String {
