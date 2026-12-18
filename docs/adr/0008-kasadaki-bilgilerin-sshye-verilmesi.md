@@ -94,4 +94,10 @@ uygulamanın penceresinde sorulur:
   (pencere açık olabilir); uygulama soracak bir şeyi yoksa hemen "terminalde
   sor" der.
 - `~/.ssh/config`teki `IdentityFile` ya da varsayılan anahtarlar (oturumda
-  `-i` yok) için yol önceden bilinmez; onlar terminalde sorulmaya devam eder.
+  `-i` yok): bağlanmadan önce `ssh -G` (parola hedefinin çözüldüğü aynı
+  komut) bu hostun `identityfile` satırlarını verir; yalnızca var olan
+  dosyalar alınır (en çok 16). Parola bunlardan **birinin tam sorusuna**
+  verilir (`AskpassPlan::with_passphrase_any`/`learn_passphrase_any`), bir
+  kez; hangisinin sorulduğu önceden bilinmediği için kasada tek parola
+  hostun kimlik bilgisindedir (`Credential::key_passphrase`). Başka bir
+  yolun sorusu (ör. ajan, `ProxyJump` hostunun anahtarı) terminale düşer.

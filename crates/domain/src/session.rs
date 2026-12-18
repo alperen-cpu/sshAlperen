@@ -426,6 +426,9 @@ pub struct ResolvedTarget {
     pub user: String,
     /// `ssh`nin soruda kullandığı ad: `HostKeyAlias` varsa o, yoksa `HostName`.
     pub host: String,
+    /// `ssh`nin deneyeceği anahtar dosyaları (`identityfile`; config'teki ve
+    /// varsayılanlar), yazıldığı gibi (`~` açılmamış olabilir). En çok 16.
+    pub identities: Vec<String>,
 }
 
 impl ResolvedTarget {
@@ -441,7 +444,19 @@ impl ResolvedTarget {
             .filter(|h| !h.is_empty() && h != "none")
             .or_else(|| field("hostname"))
             .filter(|h| !h.is_empty())?;
-        Some(Self { user, host })
+        let identities = output
+            .lines()
+            .filter_map(|line| line.strip_prefix("identityfile "))
+            .map(str::trim)
+            .filter(|p| !p.is_empty() && !p.chars().any(char::is_control) && p.len() <= 1024)
+            .take(16)
+            .map(str::to_string)
+            .collect();
+        Some(Self {
+            user,
+            host,
+            identities,
+        })
     }
 }
 
@@ -795,12 +810,14 @@ Host key verification failed.\n";
 
     #[test]
     fn resolved_target_from_ssh_g() {
-        let out = "user deploy\nhostname 10.0.0.5\nport 22\nhostkeyalias none\n";
+        let out = "user deploy\nhostname 10.0.0.5\nport 22\nhostkeyalias none\n\
+                   identityfile ~/.ssh/id_rsa\nidentityfile ~/.ssh/id_ed25519\n";
         assert_eq!(
             ResolvedTarget::parse(out),
             Some(ResolvedTarget {
                 user: "deploy".into(),
-                host: "10.0.0.5".into()
+                host: "10.0.0.5".into(),
+                identities: vec!["~/.ssh/id_rsa".into(), "~/.ssh/id_ed25519".into()],
             })
         );
         let aliased = "hostname 10.0.0.5\nuser root\nhostkeyalias web\n";

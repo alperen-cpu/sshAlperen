@@ -1670,21 +1670,47 @@ impl Window {
         }
 
         // Kasada olmayan (ya da kabul edilmeyen) anahtar parolası pencerede
-        // sorulup kasaya yazılabilir: anahtarın yolu ve yazılacağı yer.
-        let mut learn: Option<(String, LearnTarget)> = None;
+        // sorulup kasaya yazılabilir: anahtarın olası yolları ve yazılacağı yer.
+        let mut learn: Option<(Vec<String>, LearnTarget)> = None;
+        // Hostun anahtarı açıkça verilmemişse ssh `~/.ssh/config`teki
+        // `IdentityFile`ları ya da varsayılan anahtarları dener: hangileri
+        // olduğu `ssh -G` ile çözülür (yalnızca var olan dosyalar).
+        let needs_target = (spec.host().is_some()
+            && spec.identity().is_none()
+            && ctx.vault.is_unlocked())
+            || found.as_ref().is_some_and(|(_, c)| c.password.is_some());
+        let target = if needs_target {
+            match spec.resolve_command(&ctx.programs) {
+                Some(cmd) => askpass::resolve_target(&cmd).await,
+                None => None,
+            }
+        } else {
+            None
+        };
+        let host_keys: Vec<String> = match spec.identity() {
+            Some(identity) => vec![expand_home(identity.as_str())],
+            None => target
+                .as_ref()
+                .map(|t| {
+                    t.identities
+                        .iter()
+                        .map(|p| expand_home(p))
+                        .filter(|p| std::path::Path::new(p).is_file())
+                        .collect()
+                })
+                .unwrap_or_default(),
+        };
 
         let Some((data, credential)) = found else {
-            if let (Some(host), Some(identity)) = (spec.host(), spec.identity())
+            if let Some(host) = spec.host()
                 && ctx.vault.is_unlocked()
+                && !host_keys.is_empty()
             {
-                learn = Some((
-                    expand_home(identity.as_str()),
-                    LearnTarget::Host(host.clone()),
-                ));
+                learn = Some((host_keys, LearnTarget::Host(host.clone())));
             }
             if let Some(server) = &ctx.askpass {
-                if let Some((path, _)) = &learn {
-                    plan = plan.learn_passphrase(path);
+                if let Some((paths, _)) = &learn {
+                    plan = plan.learn_passphrase_any(paths);
                 }
                 let (env, token) = register(server, plan);
                 self.set_learner(server, &token, &spec, learn);
@@ -1705,43 +1731,42 @@ impl Window {
             if let Some(pass) = &key.passphrase {
                 plan = plan.with_passphrase(file.as_str(), pass.clone());
             }
-            learn = Some((file.as_str().to_string(), LearnTarget::Key(key.id.clone())));
+            learn = Some((
+                vec![file.as_str().to_string()],
+                LearnTarget::Key(key.id.clone()),
+            ));
             spec = spec.with_identity(file);
             secrets.key_file = Some(path);
         }
 
         // Hostun kendi anahtar dosyasının parolası (yol ssh'nin gösterdiği
         // biçimde: ~ açılmış; düzeltilmiş kopya verildiyse onun yolu).
-        if let Some(pass) = &credential.key_passphrase
-            && (secrets.key_file.is_none() || credential.key.is_none())
-            && let Some(identity) = spec.identity()
-        {
-            plan = plan.with_passphrase(&expand_home(identity.as_str()), pass.clone());
-        }
-        if learn.is_none()
-            && credential.key.is_none()
-            && let (Some(host), Some(identity)) = (spec.host(), spec.identity())
-        {
-            learn = Some((
-                expand_home(identity.as_str()),
-                LearnTarget::Host(host.clone()),
-            ));
+        // Anahtar açıkça verilmemişse config'teki anahtarlardan ilk sorulana.
+        if credential.key.is_none() {
+            let paths = match spec.identity() {
+                Some(identity) => vec![expand_home(identity.as_str())],
+                None => host_keys,
+            };
+            if let Some(pass) = &credential.key_passphrase {
+                plan = plan.with_passphrase_any(&paths, pass.clone());
+            }
+            if let Some(host) = spec.host()
+                && !paths.is_empty()
+            {
+                learn = Some((paths, LearnTarget::Host(host.clone())));
+            }
         }
 
         if let Some(password) = &credential.password {
-            let target = match spec.resolve_command(&ctx.programs) {
-                Some(cmd) => askpass::resolve_target(&cmd).await,
-                None => None,
-            };
-            match target {
+            match &target {
                 Some(t) => plan = plan.with_password(&t.user, &t.host, password.clone()),
                 None => tracing::debug!("parola hedefi çözülemedi; terminalde sorulacak"),
             }
         }
 
         if let Some(server) = &ctx.askpass {
-            if let Some((path, _)) = &learn {
-                plan = plan.learn_passphrase(path);
+            if let Some((paths, _)) = &learn {
+                plan = plan.learn_passphrase_any(paths);
             }
             let (env, token) = register(server, plan);
             self.set_learner(server, &token, &spec, learn);
@@ -1758,7 +1783,7 @@ impl Window {
         server: &askpass::AskpassServer,
         token: &str,
         spec: &SessionSpec,
-        learn: Option<(String, LearnTarget)>,
+        learn: Option<(Vec<String>, LearnTarget)>,
     ) {
         let Some((_, target)) = learn else {
             return;

@@ -37,14 +37,21 @@ struct Answer {
     /// Sorunun tam hâli (küçük harf, sondaki boşluklar atılmış) ya da
     /// klavye etkileşimli soruların `ssh`nin eklediği önek.
     exact: String,
+    /// Aynı cevabın verilebileceği diğer tam sorular (config hostunun birden
+    /// çok olası anahtar dosyası; `with_passphrase_any`).
+    also: Vec<String>,
     prefix: Option<String>,
     secret: Secret,
     used: bool,
 }
 
 impl Answer {
+    fn is_for(&self, prompt: &str) -> bool {
+        prompt == self.exact || self.also.iter().any(|a| a == prompt)
+    }
+
     fn take(&mut self, prompt: &str) -> Option<Secret> {
-        let matches = prompt == self.exact
+        let matches = self.is_for(prompt)
             || self
                 .prefix
                 .as_deref()
@@ -70,7 +77,10 @@ pub struct AskpassPlan {
 /// Uygulamanın sorup kasaya kaydedebileceği anahtar parolası sorusu.
 #[derive(Debug, Clone)]
 struct Learn {
-    exact: String,
+    /// Pencerede sorulabilecek tam sorular (bir ya da daha çok anahtar yolu).
+    exact: Vec<String>,
+    /// Son eşleşen soru (girilen parola ona bağlanır).
+    last: Option<String>,
     /// Bu bağlantıda pencerede kaç kez soruldu.
     asked: u32,
 }
@@ -100,6 +110,7 @@ impl AskpassPlan {
         let target = format!("{user}@{host}").to_lowercase();
         self.password = Some(Answer {
             exact: format!("{target}'s password:"),
+            also: Vec::new(),
             prefix: Some(format!("({target}) ")),
             secret,
             used: false,
@@ -109,13 +120,24 @@ impl AskpassPlan {
 
     /// Anahtar dosyasının parolası: `"Enter passphrase for key '%.100s': "`
     /// (`ssh` yolu 100 karakterde keser).
-    pub fn with_passphrase(mut self, key_path: &str, secret: Secret) -> Self {
-        self.passphrase = Some(Answer {
-            exact: passphrase_prompt(key_path),
-            prefix: None,
-            secret,
-            used: false,
-        });
+    pub fn with_passphrase(self, key_path: &str, secret: Secret) -> Self {
+        self.with_passphrase_any(&[key_path.to_string()], secret)
+    }
+
+    /// Hangisinin sorulacağı önceden bilinmeyen anahtar dosyaları (config
+    /// hostunun `IdentityFile`/varsayılan anahtarları, `ssh -G`den): parola
+    /// bunlardan ilk sorulanına bir kez verilir. Boş listede değişmez.
+    pub fn with_passphrase_any(mut self, key_paths: &[String], secret: Secret) -> Self {
+        let mut prompts = key_paths.iter().map(|p| passphrase_prompt(p));
+        if let Some(exact) = prompts.next() {
+            self.passphrase = Some(Answer {
+                exact,
+                also: prompts.collect(),
+                prefix: None,
+                secret,
+                used: false,
+            });
+        }
         self
     }
 
@@ -124,6 +146,7 @@ impl AskpassPlan {
     pub fn with_keygen_passphrase(mut self, key_path: &str, secret: Secret) -> Self {
         self.passphrase = Some(Answer {
             exact: format!("enter passphrase for \"{key_path}\":").to_lowercase(),
+            also: Vec::new(),
             prefix: None,
             secret,
             used: false,
@@ -142,6 +165,7 @@ impl AskpassPlan {
         .into_iter()
         .map(|exact| Answer {
             exact: exact.into(),
+            also: Vec::new(),
             prefix: None,
             secret: secret.clone(),
             used: false,
@@ -152,11 +176,19 @@ impl AskpassPlan {
 
     /// Bu anahtarın parolası kasada yoksa ya da kabul edilmezse pencerede
     /// sorulabilir (kaydedileceği yer uygulamada bellidir).
-    pub fn learn_passphrase(mut self, key_path: &str) -> Self {
-        self.learn = Some(Learn {
-            exact: passphrase_prompt(key_path),
-            asked: 0,
-        });
+    pub fn learn_passphrase(self, key_path: &str) -> Self {
+        self.learn_passphrase_any(&[key_path.to_string()])
+    }
+
+    /// `learn_passphrase`, birden çok olası anahtar dosyası için.
+    pub fn learn_passphrase_any(mut self, key_paths: &[String]) -> Self {
+        if !key_paths.is_empty() {
+            self.learn = Some(Learn {
+                exact: key_paths.iter().map(|p| passphrase_prompt(p)).collect(),
+                last: None,
+                asked: 0,
+            });
+        }
         self
     }
 
@@ -166,13 +198,14 @@ impl AskpassPlan {
     pub fn learn_attempt(&mut self, prompt: &str) -> Option<u32> {
         let lower = prompt.trim().to_lowercase();
         let learn = self.learn.as_mut()?;
-        if lower != learn.exact {
+        if !learn.exact.contains(&lower) {
             return None;
         }
+        learn.last = Some(lower.clone());
         let from_vault = self
             .passphrase
             .as_ref()
-            .is_some_and(|a| a.used && a.exact == lower);
+            .is_some_and(|a| a.used && a.is_for(&lower));
         let prior = learn.asked + u32::from(from_vault);
         learn.asked += 1;
         Some(prior)
@@ -182,8 +215,14 @@ impl AskpassPlan {
     /// kullanılsın (bu cevap zaten verildi).
     pub fn remember_passphrase(&mut self, secret: Secret) {
         if let Some(learn) = &self.learn {
+            let exact = learn
+                .last
+                .clone()
+                .or_else(|| learn.exact.first().cloned())
+                .unwrap_or_default();
             self.passphrase = Some(Answer {
-                exact: learn.exact.clone(),
+                exact,
+                also: learn.exact.clone(),
                 prefix: None,
                 secret,
                 used: true,
@@ -390,6 +429,32 @@ mod tests {
         assert_eq!(p.learn_attempt(&prompt), Some(1));
         assert!(is_key_passphrase_prompt(&prompt));
         assert!(!is_key_passphrase_prompt("root@h's password: "));
+    }
+
+    #[test]
+    fn passphrase_for_any_of_known_key_files() {
+        let paths = vec![
+            "/home/u/.ssh/id_rsa".to_string(),
+            "/home/u/.ssh/id_ed25519".to_string(),
+        ];
+        let mut p = AskpassPlan::default().with_passphrase_any(&paths, Secret::new("pp"));
+        assert!(p.answer("Enter passphrase for key '/tmp/evil': ").is_none());
+        assert_eq!(
+            p.answer("Enter passphrase for key '/home/u/.ssh/id_ed25519': ")
+                .map(|s| s.expose().to_string()),
+            Some("pp".into())
+        );
+        // Bir kez.
+        assert!(p.answer("Enter passphrase for key '/home/u/.ssh/id_rsa': ").is_none());
+
+        let mut p = AskpassPlan::default().learn_passphrase_any(&paths);
+        let prompt = "Enter passphrase for key '/home/u/.ssh/id_ed25519': ";
+        assert_eq!(p.learn_attempt(prompt), Some(0));
+        assert_eq!(p.learn_attempt("Enter passphrase for key '/x': "), None);
+        p.remember_passphrase(Secret::new("yeni"));
+        p.rearm();
+        assert!(p.answer(prompt).is_some());
+        assert!(AskpassPlan::default().learn_passphrase_any(&[]).learn_attempt(prompt).is_none());
     }
 
     #[test]
