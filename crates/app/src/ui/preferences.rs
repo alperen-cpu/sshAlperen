@@ -10,7 +10,7 @@ use std::cell::OnceCell;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
-use domain::settings::{ColorScheme, TerminalSettings};
+use domain::settings::{ColorScheme, TerminalSettings, VaultSettings};
 use gtk::{glib, pango};
 
 use super::vault_ui;
@@ -64,6 +64,8 @@ mod imp {
         pub vault_remember_row: TemplateChild<adw::ActionRow>,
         #[template_child]
         pub vault_forget_button: TemplateChild<gtk::Button>,
+        #[template_child]
+        pub auto_lock_row: TemplateChild<adw::ComboRow>,
         #[template_child]
         pub scheme_system: TemplateChild<gtk::ToggleButton>,
         #[template_child]
@@ -310,6 +312,25 @@ impl PreferencesDialog {
             .map_or(0.0, |p| f64::from(p.y()))
     }
 
+    /// "Kasa" bölümünü gösterir (yerleşim bitince kaydırılır).
+    pub fn show_vault_section(&self) {
+        let index = self
+            .groups()
+            .iter()
+            .position(|g| *g == *self.imp().vault_group)
+            .and_then(|i| i32::try_from(i).ok())
+            .unwrap_or(0);
+        glib::idle_add_local_once(glib::clone!(
+            #[weak(rename_to = dialog)]
+            self,
+            move || {
+                dialog.scroll_to_section(index);
+                let list = &dialog.imp().section_list;
+                list.select_row(list.row_at_index(index).as_ref());
+            }
+        ));
+    }
+
     fn scroll_to_section(&self, index: i32) {
         let Some(group) = usize::try_from(index)
             .ok()
@@ -394,6 +415,12 @@ impl PreferencesDialog {
 
         imp.check_updates_row.set_active(settings.updates.check);
         imp.reachability_row.set_active(settings.hosts.reachability);
+        let auto_lock = VaultSettings::AUTO_LOCK_CHOICES
+            .iter()
+            .position(|m| *m == settings.vault.auto_lock_minutes)
+            .unwrap_or(0);
+        imp.auto_lock_row
+            .set_selected(u32::try_from(auto_lock).unwrap_or(0));
     }
 
     fn connect_handlers(&self) {
@@ -439,6 +466,20 @@ impl PreferencesDialog {
             move |row| {
                 let on = row.is_active();
                 dialog.service().update(|s| s.hosts.reachability = on);
+            }
+        ));
+
+        imp.auto_lock_row.connect_selected_notify(glib::clone!(
+            #[weak(rename_to = dialog)]
+            self,
+            move |row| {
+                let minutes = usize::try_from(row.selected())
+                    .ok()
+                    .and_then(|i| VaultSettings::AUTO_LOCK_CHOICES.get(i).copied())
+                    .unwrap_or(0);
+                dialog
+                    .service()
+                    .update(|s| s.vault.auto_lock_minutes = minutes);
             }
         ));
 

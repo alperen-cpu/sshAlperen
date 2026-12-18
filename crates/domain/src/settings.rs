@@ -15,6 +15,7 @@ pub struct Settings {
     pub terminal: TerminalSettings,
     pub updates: UpdateSettings,
     pub hosts: HostSettings,
+    pub vault: VaultSettings,
 }
 
 impl Settings {
@@ -31,6 +32,7 @@ impl Settings {
             .font
             .map(|f| f.trim().to_string())
             .filter(|f| !f.is_empty() && f.len() <= 200 && !f.chars().any(char::is_control));
+        self.vault.auto_lock_minutes = VaultSettings::nearest_choice(self.vault.auto_lock_minutes);
         self
     }
 }
@@ -43,7 +45,36 @@ impl Default for Settings {
             terminal: TerminalSettings::default(),
             updates: UpdateSettings::default(),
             hosts: HostSettings::default(),
+            vault: VaultSettings::default(),
         }
+    }
+}
+
+/// Şifreli kasa (ADR 0007, ADR 0017).
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct VaultSettings {
+    /// Uygulamada bu kadar dakika klavye/fare işlemi olmazsa kasa kilitlenir;
+    /// `0`: kapalı. Yalnızca `AUTO_LOCK_CHOICES` değerleri kullanılır.
+    pub auto_lock_minutes: u32,
+}
+
+impl VaultSettings {
+    /// Tercihlerde sunulan süreler (dakika); `0` kapalı.
+    pub const AUTO_LOCK_CHOICES: [u32; 5] = [0, 5, 15, 30, 60];
+
+    /// Dosyadan gelen değeri sunulan en yakın süreye çeker (eşitlikte kısa olan).
+    pub fn nearest_choice(minutes: u32) -> u32 {
+        Self::AUTO_LOCK_CHOICES
+            .into_iter()
+            .min_by_key(|c| c.abs_diff(minutes))
+            .unwrap_or(0)
+    }
+
+    /// Otomatik kilit süresi; kapalıysa `None`.
+    pub fn auto_lock(&self) -> Option<std::time::Duration> {
+        (self.auto_lock_minutes > 0)
+            .then(|| std::time::Duration::from_secs(u64::from(self.auto_lock_minutes) * 60))
     }
 }
 
@@ -137,6 +168,22 @@ mod tests {
         // Eski sürümlerin `[sessions] detect_os` ayarı artık yok sayılır.
         let old: Settings = toml::from_str("[sessions]\ndetect_os = false\n").unwrap();
         assert_eq!(old, Settings::default());
+    }
+
+    #[test]
+    fn auto_lock_is_off_by_default_and_snaps_to_choices() {
+        assert_eq!(Settings::default().vault.auto_lock(), None);
+        let s: Settings = toml::from_str("[vault]\nauto_lock_minutes = 14\n").unwrap();
+        assert_eq!(s.sanitized().vault.auto_lock_minutes, 15);
+        let s: Settings = toml::from_str("[vault]\nauto_lock_minutes = 4000000000\n").unwrap();
+        let s = s.sanitized();
+        assert_eq!(s.vault.auto_lock_minutes, 60);
+        assert_eq!(
+            s.vault.auto_lock(),
+            Some(std::time::Duration::from_secs(3600))
+        );
+        let s: Settings = toml::from_str("[vault]\nauto_lock_minutes = 2\n").unwrap();
+        assert_eq!(s.sanitized().vault.auto_lock(), None);
     }
 
     #[test]

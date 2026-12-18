@@ -184,6 +184,7 @@ impl Window {
         win.setup_actions();
         super::menus::style_button(&win.imp().main_menu_button);
         win.follow_settings();
+        win.track_activity();
         win.confirm_close_with_live_sessions();
         win.reload_hosts();
         win.watch_ssh_config();
@@ -203,6 +204,42 @@ impl Window {
             move || win.unlock_vault_at_startup()
         ));
         win
+    }
+
+    /// Otomatik kilit için kullanıcının işlemlerini kasaya bildirir (ADR 0017):
+    /// tuş, tıklama ve kaydırma yakalama evresinde görülür, olay engellenmez.
+    /// Yalnızca zaman tutulur; hangi tuş olduğu ya da içerik okunmaz.
+    fn track_activity(&self) {
+        let key = gtk::EventControllerKey::new();
+        key.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let vault = self.ctx().vault.clone();
+        key.connect_key_pressed(move |_, _, _, _| {
+            vault.note_activity();
+            glib::Propagation::Proceed
+        });
+        self.add_controller(key);
+
+        let click = gtk::GestureClick::new();
+        click.set_button(0);
+        click.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let vault = self.ctx().vault.clone();
+        click.connect_pressed(move |_, _, _, _| vault.note_activity());
+        self.add_controller(click);
+
+        let scroll = gtk::EventControllerScroll::new(gtk::EventControllerScrollFlags::BOTH_AXES);
+        scroll.set_propagation_phase(gtk::PropagationPhase::Capture);
+        let vault = self.ctx().vault.clone();
+        scroll.connect_scroll(move |_, _, _| {
+            vault.note_activity();
+            glib::Propagation::Proceed
+        });
+        self.add_controller(scroll);
+
+        self.ctx().vault.connect_auto_locked(glib::clone!(
+            #[weak(rename_to = win)]
+            self,
+            move |_| win.toast("Kasa, işlem yapılmadığı için kilitlendi")
+        ));
     }
 
     /// Açılışta kasa: GNOME Anahtarlığı'nda hatırlanıyorsa sorulmadan açılır
@@ -2040,11 +2077,17 @@ impl Window {
         // Erişilebilirlik yoklaması: ayar açıksa; testlerde (sahte hostlar) hiç.
         let reach_on = |s: &domain::Settings| s.hosts.reachability && !crate::devtools::test_mode();
         self.ctx().reach.set_enabled(reach_on(&settings.get()));
+        self.ctx()
+            .vault
+            .set_auto_lock(settings.get().vault.auto_lock());
         settings.connect_changed(glib::clone!(
             #[weak(rename_to = win)]
             self,
             move |service| {
                 win.ctx().reach.set_enabled(reach_on(&service.get()));
+                win.ctx()
+                    .vault
+                    .set_auto_lock(service.get().vault.auto_lock());
                 let terminal = service.get().terminal;
                 for page in win.sessions() {
                     page.apply_settings(&terminal);
@@ -2080,6 +2123,13 @@ impl Window {
             gio::ActionEntry::builder(win::PREFERENCES)
                 .activate(|w: &Self, _, _| {
                     PreferencesDialog::new(&w.ctx().settings, &w.ctx().vault).present(Some(w));
+                })
+                .build(),
+            gio::ActionEntry::builder(win::PREFERENCES_VAULT)
+                .activate(|w: &Self, _, _| {
+                    let dialog = PreferencesDialog::new(&w.ctx().settings, &w.ctx().vault);
+                    dialog.present(Some(w));
+                    dialog.show_vault_section();
                 })
                 .build(),
             gio::ActionEntry::builder(win::SHOW_SHORTCUTS)

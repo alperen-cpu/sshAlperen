@@ -355,6 +355,23 @@
                                 </child>
                               </object>
                             </child>
+                            <child>
+                              <object class="AdwComboRow" id="auto_lock_row">
+                                <property name="title">Otomatik kilitle</property>
+                                <property name="subtitle">Bu süre tuşa basılmaz, tıklanmazsa kasa kilitlenir; açık oturumlar sürer</property>
+                                <property name="model">
+                                  <object class="GtkStringList">
+                                    <items>
+                                      <item>Kapalı</item>
+                                      <item>5 dakika</item>
+                                      <item>15 dakika</item>
+                                      <item>30 dakika</item>
+                                      <item>1 saat</item>
+                                    </items>
+                                  </object>
+                                </property>
+                              </object>
+                            </child>
                           </object>
                         </child>
 

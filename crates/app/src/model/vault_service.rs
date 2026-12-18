@@ -5,6 +5,10 @@
 //! Ana parola istenirse GNOME Anahtarlığı'nda hatırlanır (ADR 0010,
 //! `model::keyring`); açılışta oradan okunup kasa sorulmadan açılır.
 //!
+//! İstenirse uygulamada bir süre klavye/fare işlemi olmayınca kasa kendiliğinden
+//! kilitlenir (ADR 0017): pencere her işlemde `note_activity()` çağırır, burada
+//! seyrek bir sayaç süreyi denetler.
+//!
 //! Argon2 yavaş olduğu için kilit açma, oluşturma ve parola değiştirme ayrı
 //! bir iş parçacığında yapılır. Değişiklikler hemen kaydedilir (şifreleme
 //! hızlıdır; anahtar zaten türetilmiştir).
@@ -33,6 +37,12 @@ mod imp {
         /// Ana parola GNOME Anahtarlığı'nda hatırlanıyor (kilit açıkken
         /// kenar çubuğundaki kasa kartı bunu söyler).
         pub remembered: Cell<bool>,
+        /// Otomatik kilit süresi (`None`: kapalı).
+        pub auto_lock: Cell<Option<Duration>>,
+        /// Son klavye/fare işleminin zamanı (`glib::monotonic_time`, µs).
+        pub last_activity: Cell<i64>,
+        /// Otomatik kilit sayacı; yalnızca süre seçiliyken çalışır.
+        pub auto_lock_timer: RefCell<Option<glib::SourceId>>,
     }
 
     #[glib::object_subclass]
@@ -44,8 +54,14 @@ mod imp {
     impl ObjectImpl for VaultService {
         fn signals() -> &'static [Signal] {
             static SIGNALS: OnceLock<Vec<Signal>> = OnceLock::new();
-            // Kilit durumu ya da içerik değişti.
-            SIGNALS.get_or_init(|| vec![Signal::builder("changed").build()])
+            SIGNALS.get_or_init(|| {
+                vec![
+                    // Kilit durumu ya da içerik değişti.
+                    Signal::builder("changed").build(),
+                    // İşlem yapılmadığı için kendiliğinden kilitlendi.
+                    Signal::builder("auto-locked").build(),
+                ]
+            })
         }
     }
 }
@@ -118,8 +134,77 @@ impl VaultService {
         .map_err(|_| "Kasa açılamadı".to_string())?;
         let vault = result.map_err(|e| message(&e))?;
         self.imp().unlocked.replace(Some(vault));
+        self.note_activity();
         self.emit_changed();
         Ok(())
+    }
+
+    // --- Otomatik kilit (ADR 0017) ---
+
+    /// Sayacın denetim aralığı: kilit, süre dolduktan en geç bu kadar sonra.
+    const AUTO_LOCK_TICK: Duration = Duration::from_secs(15);
+
+    /// Otomatik kilit süresini ayarlar (`None`: kapalı).
+    pub fn set_auto_lock(&self, after: Option<Duration>) {
+        let imp = self.imp();
+        imp.auto_lock.set(after);
+        let running = imp.auto_lock_timer.borrow().is_some();
+        match (after.is_some(), running) {
+            (true, false) => {
+                // Süre seçildiği an "işlem" sayılır; eski bir zamandan hemen kilitlenmesin.
+                self.note_activity();
+                let id = glib::timeout_add_local(
+                    Self::AUTO_LOCK_TICK,
+                    glib::clone!(
+                        #[weak(rename_to = service)]
+                        self,
+                        #[upgrade_or]
+                        glib::ControlFlow::Break,
+                        move || {
+                            service.check_idle();
+                            glib::ControlFlow::Continue
+                        }
+                    ),
+                );
+                imp.auto_lock_timer.replace(Some(id));
+            }
+            (false, true) => {
+                if let Some(id) = imp.auto_lock_timer.take() {
+                    id.remove();
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Kullanıcı uygulamada bir şey yaptı (tuş, tıklama, kaydırma).
+    pub fn note_activity(&self) {
+        self.imp().last_activity.set(glib::monotonic_time());
+    }
+
+    fn check_idle(&self) {
+        let imp = self.imp();
+        let Some(after) = imp.auto_lock.get() else {
+            return;
+        };
+        if !self.is_unlocked() || imp.unlocking.get() {
+            return;
+        }
+        let idle_us = glib::monotonic_time().saturating_sub(imp.last_activity.get());
+        let limit_us = i64::try_from(after.as_micros()).unwrap_or(i64::MAX);
+        if idle_us >= limit_us {
+            tracing::info!("kasa işlem yapılmadığı için kilitlendi");
+            self.lock();
+            self.emit_by_name::<()>("auto-locked", &[]);
+        }
+    }
+
+    pub fn connect_auto_locked<F: Fn(&Self) + 'static>(&self, f: F) -> glib::SignalHandlerId {
+        self.connect_closure(
+            "auto-locked",
+            false,
+            glib::closure_local!(move |s: &Self| f(s)),
+        )
     }
 
     /// İçeriği bellekten siler.

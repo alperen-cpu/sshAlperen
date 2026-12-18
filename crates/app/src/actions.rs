@@ -21,6 +21,8 @@ pub mod win {
     pub const PASTE: &str = "paste";
     pub const RELOAD_HOSTS: &str = "reload-hosts";
     pub const PREFERENCES: &str = "preferences";
+    /// Tercihleri "Kasa" bölümünde açar (Anahtarlık'taki kasa menüsü).
+    pub const PREFERENCES_VAULT: &str = "preferences-vault";
     pub const NEW_HOST: &str = "new-host";
     /// Anahtarlık ekranını açar.
     pub const KEYCHAIN: &str = "keychain";
