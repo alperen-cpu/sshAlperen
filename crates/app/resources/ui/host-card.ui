@@ -116,7 +116,20 @@
           <object class="GtkBox" id="tags_box">
             <property name="spacing">4</property>
           </object>
-        </child>
+          </child>
+          <child>
+            <!-- Yalnızca liste görünümünde: son bağlantı ("2 sa önce"). -->
+            <object class="GtkLabel" id="last_label">
+              <property name="visible">false</property>
+              <property name="xalign">1</property>
+              <property name="width-chars">12</property>
+              <style>
+                <class name="dim-label"/>
+                <class name="caption"/>
+                <class name="last-used"/>
+              </style>
+            </object>
+          </child>
       </object>
     </property>
   </template>

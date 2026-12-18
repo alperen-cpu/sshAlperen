@@ -8,17 +8,22 @@
 /* --- Renkler (açık) --- */
 
 :root {
-  --ls-bg: #f4f5f7;
+  --ls-bg: #f3f4f6;
+  --ls-titlebar: #e8eaee;
   --ls-surface: #ffffff;
   --ls-surface-2: #f7f8fa;
-  --ls-hover: #eef0f3;
-  --ls-selected: #e4f4ee;
-  --ls-line: #e3e6eb;
-  --ls-fg: #15181e;
-  --ls-muted: #5b6472;
-  --ls-accent: #0b8a68;
+  --ls-hover: #eceef2;
+  --ls-selected: #dcf1e9;
+  --ls-selected-fg: #065f46;
+  --ls-line: #e3e6ea;
+  --ls-fg: #111827;
+  --ls-muted: #4b5563;
+  --ls-accent: #0a7a5c;
   --ls-accent-fg: #ffffff;
-  --ls-accent-text: #0b7a5c;
+  --ls-accent-text: #0a7a5c;
+  --ls-warn-bg: #fef3c7;
+  --ls-warn-fg: #92400e;
+  --ls-ink: #111827;
   --ls-star: #d99a00;
   --ls-error: #c2362f;
   --ls-shadow: rgba(16, 24, 40, 0.08);
@@ -28,9 +33,9 @@
   --window-fg-color: var(--ls-fg);
   --view-bg-color: var(--ls-surface);
   --view-fg-color: var(--ls-fg);
-  --headerbar-bg-color: var(--ls-bg);
+  --headerbar-bg-color: var(--ls-titlebar);
   --headerbar-fg-color: var(--ls-fg);
-  --headerbar-backdrop-color: var(--ls-bg);
+  --headerbar-backdrop-color: var(--ls-titlebar);
   --sidebar-bg-color: var(--ls-bg);
   --sidebar-fg-color: var(--ls-fg);
   --sidebar-backdrop-color: var(--ls-bg);
@@ -68,6 +73,16 @@ vte-terminal {
   border: none;
 }
 
+/* Seçili sekme içerikle birleşir: üstü yuvarlak, içerik renginde. */
+.app-titlebar tabbar tab {
+  border-radius: 10px;
+}
+
+.app-titlebar tabbar tab:selected {
+  background-color: var(--ls-surface);
+  box-shadow: 0 1px 2px var(--ls-shadow);
+}
+
 /* Geliştirme sürümü: başlık satırının altında vurgu çizgisi. */
 window.devel .app-titlebar {
   box-shadow: inset 0 -2px var(--ls-accent);
@@ -76,7 +91,43 @@ window.devel .app-titlebar {
 /* --- Kenar çubuğu (görünümler) --- */
 
 .home-sidebar {
-  padding: 10px 0 8px;
+  padding: 12px 0 10px;
+  box-shadow: inset -1px 0 var(--ls-line);
+}
+
+/* Hostlar sayfasının içerik alanı beyaz; kenar çubuğu gri kalır. */
+.home-content {
+  background-color: var(--ls-surface);
+}
+
+/* Kenar çubuğunun altında kasa durumu ve tercihler. */
+.vault-card {
+  margin: 8px 10px 0;
+  padding: 4px 4px 4px 0;
+  border-radius: 12px;
+  background-color: var(--ls-surface);
+  box-shadow: 0 0 0 1px var(--ls-line);
+}
+
+.vault-button {
+  padding: 4px 8px;
+  border-radius: 10px;
+}
+
+.vault-icon {
+  min-width: 30px;
+  min-height: 30px;
+  border-radius: 9px;
+}
+
+.vault-icon.open {
+  background-color: var(--ls-selected);
+  color: var(--ls-selected-fg);
+}
+
+.vault-icon.locked {
+  background-color: var(--ls-warn-bg);
+  color: var(--ls-warn-fg);
 }
 
 .nav-list {
@@ -84,9 +135,9 @@ window.devel .app-titlebar {
 }
 
 .nav-list > row {
-  border-radius: 14px;
+  border-radius: 9px;
   margin: 1px 10px;
-  padding: 7px 8px 7px 12px;
+  padding: 7px 8px 7px 10px;
   color: var(--ls-fg);
 }
 
@@ -95,8 +146,13 @@ window.devel .app-titlebar {
 }
 
 .nav-list > row:selected {
-  background-color: var(--ls-surface);
-  box-shadow: 0 1px 3px var(--ls-shadow), 0 0 0 1px var(--ls-line);
+  background-color: var(--ls-selected);
+  color: var(--ls-selected-fg);
+  font-weight: 600;
+}
+
+.nav-list > row:selected .nav-count {
+  color: var(--ls-selected-fg);
 }
 
 .nav-list > row.nav-heading {
@@ -116,15 +172,38 @@ window.devel .app-titlebar {
   font-feature-settings: "tnum";
 }
 
-.nav-hash {
-  color: var(--ls-accent-text);
-  font-weight: 700;
+/* Etiket rengi (host_card.rs: tag_color_class): kenar çubuğunda nokta,
+   kartta renkli çip. */
+.tag-dot {
+  min-width: 8px;
+  min-height: 8px;
+  margin: 0 4px;
+  border-radius: 3px;
 }
 
+.tag-dot.tag-c0 { background-color: #dc2626; }
+.tag-dot.tag-c1 { background-color: #d97706; }
+.tag-dot.tag-c2 { background-color: #2563eb; }
+.tag-dot.tag-c3 { background-color: #7c3aed; }
+.tag-dot.tag-c4 { background-color: #0891b2; }
+.tag-dot.tag-c5 { background-color: #db2777; }
+.tag-dot.tag-c6 { background-color: #65a30d; }
+.tag-dot.tag-c7 { background-color: #475569; }
+
+.tag-chip.tag-c0 { color: #b91c1c; background-color: alpha(#dc2626, 0.1); }
+.tag-chip.tag-c1 { color: #b45309; background-color: alpha(#d97706, 0.12); }
+.tag-chip.tag-c2 { color: #1d4ed8; background-color: alpha(#2563eb, 0.1); }
+.tag-chip.tag-c3 { color: #6d28d9; background-color: alpha(#7c3aed, 0.1); }
+.tag-chip.tag-c4 { color: #0e7490; background-color: alpha(#0891b2, 0.1); }
+.tag-chip.tag-c5 { color: #be185d; background-color: alpha(#db2777, 0.1); }
+.tag-chip.tag-c6 { color: #4d7c0f; background-color: alpha(#65a30d, 0.12); }
+.tag-chip.tag-c7 { color: #334155; background-color: alpha(#475569, 0.1); }
+
 .nav-row-menu {
-  min-width: 24px;
-  min-height: 24px;
-  margin: -4px 0;
+  min-width: 22px;
+  min-height: 22px;
+  padding: 0;
+  margin: -6px 0;
 }
 
 /* Menü düğmesi yalnızca üzerine gelinen ya da seçili satırda görünür. */
@@ -148,14 +227,14 @@ window.devel .app-titlebar {
 /* --- Üst çubuk: arama ve düğmeler --- */
 
 .home-topbar {
-  padding: 12px 20px 6px;
+  padding: 14px 24px 6px;
 }
 
 .pill-search {
-  min-height: 44px;
+  min-height: 38px;
   border-radius: 999px;
-  padding: 0 16px;
-  background-color: var(--ls-surface);
+  padding: 0 14px;
+  background-color: var(--ls-bg);
   box-shadow: 0 0 0 1px var(--ls-line);
 }
 
@@ -180,35 +259,41 @@ button.suggested-action {
 }
 
 .host-page-header {
-  padding: 14px 28px 10px;
+  padding: 10px 24px 8px;
 }
 
 .shelf-title {
-  font-weight: 700;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
   color: var(--ls-muted);
-  margin-left: 4px;
+  margin-left: 2px;
 }
 
 /* Izgara satırları (host_grid.rs: RowsView). */
 .card-row {
-  padding: 0 28px 12px;
+  padding: 0 24px 12px;
 }
 
 .card-row.title-row {
-  padding: 8px 28px 10px;
+  padding: 10px 24px 8px;
 }
 
 flowbox.host-grid > flowboxchild {
   padding: 0;
-  border-radius: 17px;
+  border-radius: 14px;
 }
 
 .host-tile {
   min-width: 176px;
-  padding: 12px 8px 13px 13px;
-  border-radius: 17px;
+  padding: 12px 8px 12px 14px;
+  border-radius: 14px;
   background-color: var(--ls-surface);
-  box-shadow: 0 1px 2px var(--ls-shadow), 0 0 0 1px var(--ls-line);
+  box-shadow: 0 1px 2px alpha(black, 0.04), 0 0 0 1px var(--ls-line);
+}
+
+.host-tile.group-tile {
+  background-color: var(--ls-surface-2);
 }
 
 .host-tile:hover,
@@ -235,18 +320,20 @@ flowbox.host-grid > flowboxchild:hover .host-tile {
 }
 
 .status-dot.up {
-  background-color: #2ec27e;
+  background-color: #16a34a;
+  box-shadow: 0 0 0 2px alpha(#16a34a, 0.2);
 }
 
 .status-dot.down {
   background-color: var(--ls-error);
+  box-shadow: 0 0 0 2px alpha(#dc2626, 0.2);
 }
 
 /* Liste görünümü: kart tek satır (host_card.rs: set_list_layout). */
 .host-tile.list {
   min-width: 0;
-  padding: 6px 6px 6px 9px;
-  border-radius: 13px;
+  padding: 6px 6px 6px 10px;
+  border-radius: 12px;
 }
 
 .host-tile.list .host-avatar {
@@ -268,11 +355,17 @@ button:drop(active) {
 }
 
 .host-avatar {
-  min-width: 42px;
-  min-height: 42px;
-  border-radius: 14px;
+  min-width: 38px;
+  min-height: 38px;
+  border-radius: 10px;
   background-color: var(--ls-selected);
   color: var(--ls-accent-text);
+}
+
+/* Grup klasörü amber: hostlardan ayırt edilsin. */
+.host-avatar.group-avatar {
+  background-color: var(--ls-warn-bg);
+  color: var(--ls-warn-fg);
 }
 
 .favorite-button.is-favorite {
@@ -280,12 +373,12 @@ button:drop(active) {
 }
 
 .tag-chip {
-  padding: 1px 8px;
-  border-radius: 999px;
-  background-color: var(--ls-surface-2);
-  box-shadow: 0 0 0 1px var(--ls-line);
+  padding: 1px 7px;
+  border-radius: 6px;
+  background-color: var(--ls-bg);
   color: var(--ls-muted);
   font-size: 0.8em;
+  font-weight: 500;
 }
 
 .tag-chip.vault-chip {
@@ -295,9 +388,36 @@ button:drop(active) {
 
 .tag-chip.group-chip {
   background-color: var(--ls-selected);
-  color: var(--ls-accent-text);
-  box-shadow: none;
+  color: var(--ls-selected-fg);
   font-weight: 600;
+}
+
+/* Seçim kipinde toplu işlemler: içeriğin üstünde yüzen koyu şerit. */
+actionbar.selection-bar {
+  margin: 0 24px 16px;
+}
+
+actionbar.selection-bar > revealer > box {
+  padding: 8px 10px 8px 16px;
+  border-radius: 14px;
+  background-color: var(--ls-ink);
+  color: white;
+  box-shadow: 0 12px 32px alpha(black, 0.25);
+  border: none;
+}
+
+actionbar.selection-bar button {
+  background-color: alpha(white, 0.1);
+  color: white;
+}
+
+actionbar.selection-bar button:hover {
+  background-color: alpha(white, 0.18);
+}
+
+actionbar.selection-bar button.destructive-action {
+  background-color: alpha(#f87171, 0.22);
+  color: #fecaca;
 }
 
 /* İşletim sistemi simgeleri: marka rengi, açık zemin üstünde. Linux ve
@@ -433,12 +553,17 @@ button:drop(active) {
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --ls-bg: #0f1115;
-    --ls-surface: #171a21;
-    --ls-surface-2: #1b1f27;
-    --ls-hover: #20252f;
+    --ls-bg: #111419;
+    --ls-titlebar: #0d1014;
+    --ls-surface: #171b21;
+    --ls-surface-2: #1b2027;
+    --ls-hover: #20252e;
     --ls-selected: rgba(79, 209, 165, 0.14);
-    --ls-line: #262b36;
+    --ls-selected-fg: #6ee7c0;
+    --ls-line: #262c35;
+    --ls-warn-bg: rgba(251, 191, 36, 0.15);
+    --ls-warn-fg: #fbbf24;
+    --ls-ink: #000000;
     --ls-fg: #e8eaed;
     --ls-muted: #9aa3ae;
     --ls-accent: #4fd1a5;
@@ -510,4 +635,16 @@ button:drop(active) {
 .app-titlebar.drop-new-tab {
   background-color: alpha(@accent_bg_color, 0.25);
   box-shadow: inset 0 0 0 2px alpha(@accent_bg_color, 0.8);
+}
+
+/* Koyu temada etiket çiplerinin yazısı açık tonda. */
+@media (prefers-color-scheme: dark) {
+  .tag-chip.tag-c0 { color: #fca5a5; }
+  .tag-chip.tag-c1 { color: #fcd34d; }
+  .tag-chip.tag-c2 { color: #93c5fd; }
+  .tag-chip.tag-c3 { color: #c4b5fd; }
+  .tag-chip.tag-c4 { color: #67e8f9; }
+  .tag-chip.tag-c5 { color: #f9a8d4; }
+  .tag-chip.tag-c6 { color: #bef264; }
+  .tag-chip.tag-c7 { color: #cbd5e1; }
 }

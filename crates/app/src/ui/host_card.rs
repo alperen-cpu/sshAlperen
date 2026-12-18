@@ -74,6 +74,8 @@ mod imp {
         #[template_child]
         pub tags_box: TemplateChild<gtk::Box>,
         #[template_child]
+        pub last_label: TemplateChild<gtk::Label>,
+        #[template_child]
         pub select_check: TemplateChild<gtk::CheckButton>,
         #[template_child]
         pub status_dot: TemplateChild<gtk::Box>,
@@ -176,11 +178,14 @@ impl HostCard {
         // Simge başa, düğmeler sona.
         imp.header_box.remove(&*imp.avatar_icon);
         row.prepend(&*imp.avatar_icon);
-        row.reorder_child_after(&*imp.header_box, Some(&*imp.tags_box));
+        row.reorder_child_after(&*imp.last_label, Some(&*imp.tags_box));
+        row.reorder_child_after(&*imp.header_box, Some(&*imp.last_label));
+        imp.last_label.set_visible(true);
         for child in [
             imp.avatar_icon.upcast_ref::<gtk::Widget>(),
             imp.text_box.upcast_ref(),
             imp.tags_box.upcast_ref(),
+            imp.last_label.upcast_ref(),
             imp.header_box.upcast_ref(),
         ] {
             child.set_valign(gtk::Align::Center);
@@ -256,6 +261,10 @@ impl HostCard {
             match tags.get(i) {
                 Some(tag) => {
                     label.set_label(tag.as_str());
+                    for class in TAG_CLASSES {
+                        label.remove_css_class(class);
+                    }
+                    label.add_css_class(tag_color_class(tag.as_str()));
                     label.set_visible(true);
                 }
                 None => label.set_visible(false),
@@ -267,6 +276,14 @@ impl HostCard {
         }
         let has_chips = group.is_some() || !tags.is_empty() || item.meta.vault;
         let list_mode = self.has_css_class("list");
+        if list_mode {
+            let text = item
+                .meta
+                .last_used()
+                .map(|then| domain::browse::last_used_text(then, unix_now()))
+                .unwrap_or_default();
+            imp.last_label.set_label(&text);
+        }
         chips.spacer.set_visible(!has_chips && !list_mode);
         imp.tags_box.set_visible(has_chips || !list_mode);
 
@@ -420,6 +437,28 @@ pub fn on_activate(widget: &impl IsA<gtk::Widget>, f: impl Fn() + 'static) {
 /// İşletim sisteminin simge adı (`resources/icons`).
 pub fn os_icon_name(os: OsKind) -> String {
     format!("sshalperen-os-{}-symbolic", os.icon_slug())
+}
+
+/// Şu an, Unix saniyesi (saat bozuksa 0: metin "az önce" olur).
+fn unix_now() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+}
+
+/// Etiket renkleri (`style.css`: `.tag-c0` … `.tag-c7`).
+const TAG_CLASSES: [&str; 8] = [
+    "tag-c0", "tag-c1", "tag-c2", "tag-c3", "tag-c4", "tag-c5", "tag-c6", "tag-c7",
+];
+
+/// Etiketin rengi için CSS sınıfı. Renk adından türetilir: aynı etiket her
+/// yerde (kenar çubuğu, kart) ve her açılışta aynı renktedir; saklanmaz.
+pub fn tag_color_class(tag: &str) -> &'static str {
+    // FNV-1a: küçük, kararlı; büyük/küçük harf farkı aynı etikettir.
+    let hash = tag.to_lowercase().bytes().fold(0x811c_9dc5_u32, |h, b| {
+        (h ^ u32::from(b)).wrapping_mul(0x0100_0193)
+    });
+    TAG_CLASSES[(hash as usize) % TAG_CLASSES.len()]
 }
 
 /// Simgenin rengi için CSS sınıfı (`style.css`: `.os-ubuntu` …).

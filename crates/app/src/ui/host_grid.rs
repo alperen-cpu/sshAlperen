@@ -376,7 +376,7 @@ fn split_rows(content: &GridContent, columns: usize, list_mode: bool) -> Vec<Row
     let mut rows = Vec::new();
     let headings = !content.groups.is_empty();
     if headings {
-        rows.push(Row::Title("Gruplar"));
+        rows.push(Row::Title("GRUPLAR"));
         rows.extend(
             content
                 .groups
@@ -386,7 +386,7 @@ fn split_rows(content: &GridContent, columns: usize, list_mode: bool) -> Vec<Row
     }
     if !content.hosts.is_empty() {
         if headings {
-            rows.push(Row::Title("Hostlar"));
+            rows.push(Row::Title("HOSTLAR"));
         }
         let per_row = if list_mode { 1 } else { columns };
         rows.extend(

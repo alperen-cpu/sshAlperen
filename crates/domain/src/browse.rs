@@ -122,6 +122,25 @@ pub fn arrange(
     }
 }
 
+/// Son bağlantının ne kadar önce olduğu, listede gösterilecek kısa metin
+/// (`then`, `now`: Unix saniyesi). Saat geri gitmişse "az önce" der.
+pub fn last_used_text(then: u64, now: u64) -> String {
+    const MIN: u64 = 60;
+    const HOUR: u64 = 60 * MIN;
+    const DAY: u64 = 24 * HOUR;
+    let age = now.saturating_sub(then);
+    match age {
+        a if a < MIN => "az önce".into(),
+        a if a < HOUR => format!("{} dk önce", a / MIN),
+        a if a < DAY => format!("{} sa önce", a / HOUR),
+        a if a < 2 * DAY => "dün".into(),
+        a if a < 7 * DAY => format!("{} gün önce", a / DAY),
+        a if a < 30 * DAY => format!("{} hafta önce", a / (7 * DAY)),
+        a if a < 365 * DAY => format!("{} ay önce", a / (30 * DAY)),
+        a => format!("{} yıl önce", a / (365 * DAY)),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -226,5 +245,19 @@ mod tests {
         let listing = arrange(&items, &[], &HostFilter::Recent, "h13");
         assert_eq!(labels(&listing), ["h13"]);
         assert!(arrange(&items, &[], &HostFilter::Recent, "h01").is_empty());
+    }
+
+    #[test]
+    fn last_used_text_steps() {
+        let now = 1_000_000_000;
+        assert_eq!(last_used_text(now, now), "az önce");
+        assert_eq!(last_used_text(now + 50, now), "az önce");
+        assert_eq!(last_used_text(now - 5 * 60, now), "5 dk önce");
+        assert_eq!(last_used_text(now - 3 * 3600, now), "3 sa önce");
+        assert_eq!(last_used_text(now - 30 * 3600, now), "dün");
+        assert_eq!(last_used_text(now - 4 * 86_400, now), "4 gün önce");
+        assert_eq!(last_used_text(now - 15 * 86_400, now), "2 hafta önce");
+        assert_eq!(last_used_text(now - 90 * 86_400, now), "3 ay önce");
+        assert_eq!(last_used_text(now - 800 * 86_400, now), "2 yıl önce");
     }
 }

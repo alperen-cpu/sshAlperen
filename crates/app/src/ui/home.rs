@@ -29,7 +29,7 @@ use gtk::glib::subclass::Signal;
 
 use super::dialogs;
 use super::group_card::group_menu;
-use super::host_card::{action_item, actions, escape_mnemonic};
+use super::host_card::{action_item, actions, escape_mnemonic, tag_color_class};
 use super::host_editor::{EditTarget, HostEditor};
 use super::host_grid::{GridContent, HostGrid};
 use super::keychain_page::KeychainPage;
@@ -87,6 +87,12 @@ mod imp {
         pub empty_page: TemplateChild<adw::StatusPage>,
         #[template_child]
         pub editor_split: TemplateChild<adw::OverlaySplitView>,
+        #[template_child]
+        pub vault_icon: TemplateChild<gtk::Image>,
+        #[template_child]
+        pub vault_title: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub vault_subtitle: TemplateChild<gtk::Label>,
 
         pub hosts: OnceCell<HostsService>,
         pub library: OnceCell<LibraryService>,
@@ -520,6 +526,48 @@ impl HomePage {
 
     // --- Kenar çubuğu ---
 
+    /// Kenar çubuğunun altındaki kasa kartı: kasa yok / kilitli / açık.
+    fn update_vault_card(&self, keys: Option<usize>) {
+        let imp = self.imp();
+        let vault = self.vault();
+        let (icon, title, subtitle, state) = if !vault.is_available() {
+            (
+                "dialog-warning-symbolic",
+                "Kasa yok",
+                String::from("Kullanılamıyor"),
+                "locked",
+            )
+        } else if !vault.exists() {
+            (
+                "changes-prevent-symbolic",
+                "Kasa yok",
+                String::from("Oluşturmak için tıkla"),
+                "locked",
+            )
+        } else if let Some(keys) = keys {
+            (
+                "changes-allow-symbolic",
+                "Kasa açık",
+                format!("{keys} anahtar"),
+                "open",
+            )
+        } else {
+            (
+                "changes-prevent-symbolic",
+                "Kasa kilitli",
+                String::from("Açmak için tıkla"),
+                "locked",
+            )
+        };
+        imp.vault_icon.set_icon_name(Some(icon));
+        imp.vault_title.set_label(title);
+        imp.vault_subtitle.set_label(&subtitle);
+        for class in ["open", "locked"] {
+            imp.vault_icon.remove_css_class(class);
+        }
+        imp.vault_icon.add_css_class(state);
+    }
+
     /// Kenar çubuğu: tüm hostlar, favoriler, etiketler. Gruplar burada değil,
     /// "Tüm hostlar" ekranında kutucuk olarak durur (Termius gibi).
     fn rebuild_nav(&self) {
@@ -539,6 +587,7 @@ impl HomePage {
         }
         // Kilitliyken anahtar sayısı bilinmez; sayı yerine boş bırakılır.
         let keys = self.vault().data().map(|d| d.keys().len());
+        self.update_vault_card(keys);
         let row = nav_row(
             Icon::Name("sshalperen-key-symbolic"),
             "Anahtarlık",
@@ -565,7 +614,8 @@ impl HomePage {
                 &target,
             ));
             let filter = HostFilter::Tag(tag.clone());
-            let row = nav_row(Icon::Hash, tag.as_str(), count(&filter), Some(menu));
+            let color = tag_color_class(tag.as_str());
+            let row = nav_row(Icon::Tag(color), tag.as_str(), count(&filter), Some(menu));
             rows.push((row, Some(Nav::Hosts(filter))));
         }
         drop(items);
@@ -1269,8 +1319,8 @@ impl HomePage {
 
 enum Icon {
     Name(&'static str),
-    /// Etiketler için `#` işareti.
-    Hash,
+    /// Etiketler için renkli nokta (`host_card::tag_color_class`).
+    Tag(&'static str),
 }
 
 fn nav_heading(text: &str) -> gtk::ListBoxRow {
@@ -1294,10 +1344,10 @@ fn nav_row(
     let row_box = gtk::Box::new(gtk::Orientation::Horizontal, 10);
     let icon: gtk::Widget = match icon {
         Icon::Name(name) => gtk::Image::from_icon_name(name).upcast(),
-        Icon::Hash => gtk::Label::builder()
-            .label("#")
-            .width_chars(2)
-            .css_classes(["nav-hash"])
+        Icon::Tag(color) => gtk::Box::builder()
+            .valign(gtk::Align::Center)
+            .halign(gtk::Align::Center)
+            .css_classes(["tag-dot", color])
             .build()
             .upcast(),
     };

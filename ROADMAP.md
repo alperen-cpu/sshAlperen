@@ -95,6 +95,16 @@ iş "ileride" diye koda yarım bırakılmaz; buraya yazılır.
 - [x] Host kartlarında işletim sistemi simgeleri ve etiketler
 - [x] Uygulama simgesi (ilk sürüm)
 
+## Yeni arayüz (2026-12)
+
+Tasarım tuvali: https://claude.ai/artifact/TyAL4L89BX3AVn2gdwbeKc (tüm ekranlar, durumlar, pencereler).
+
+- [x] A · Görsel temel: palet, başlık çubuğunda seçili sekme, beyaz içerik alanı, kenar çubuğunda yeşil seçim, etiket renkleri (addan türetilir; nokta ve çip), çizgili kartlar, amber grup klasörü, büyük harf bölüm başlıkları, yüzen toplu işlem şeridi, kenar çubuğunda kasa durumu + Tercihler, liste görünümünde son bağlantı
+- [ ] B · Paneller: host paneli (bağlantı satırı, komut önizlemesi, kimlik doğrulama yöntem seçici, etiket çipleri), anahtar paneli, Parçacıklar'ın kenar çubuğunda sayfa olması
+- [ ] C · Terminal bölme şeritleri ve yayın rozetleri, SFTP rötuşları, diyaloglar, tercihlerde sol bölüm listesi
+- [ ] Kart menüsünde "SFTP'de aç"
+- Tasarımda önerilen, sonraya kalanlar: kısayol penceresi ve "Hakkında" (Faz 2'deki kısayol maddesiyle birlikte), anahtarı sunucuya yükleme ve kasa yedeği/otomatik kilit (Faz 2'de zaten var), SFTP'de "hepsine uygula" ve yerelde açma, ana parola değiştirirken eski parolayı sorma, parola gücü çubuğu, aramadaki adresi host olarak kaydetme
+
 ## Faz 4: Gelişmiş
 
 - [x] Bölmelere yayın: bölünmüş sekmede yazılanlar tüm bölmelere (Ctrl+Shift+B; ADR 0015)

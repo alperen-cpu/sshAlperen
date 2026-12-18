@@ -31,6 +31,77 @@
                 </property>
               </object>
             </child>
+            <child>
+              <!-- Kasa durumu ve tercihler (home.rs: update_vault_card).
+                   Kart Anahtarlık'ı açar; kilitliyse orada kilit açılır. -->
+              <object class="GtkBox">
+                <property name="spacing">4</property>
+                <style>
+                  <class name="vault-card"/>
+                </style>
+                <child>
+                  <object class="GtkButton">
+                    <property name="action-name">win.keychain</property>
+                    <property name="hexpand">true</property>
+                    <style>
+                      <class name="flat"/>
+                      <class name="vault-button"/>
+                    </style>
+                    <property name="child">
+                      <object class="GtkBox">
+                        <property name="spacing">10</property>
+                        <child>
+                          <object class="GtkImage" id="vault_icon">
+                            <property name="icon-name">changes-allow-symbolic</property>
+                            <property name="valign">center</property>
+                            <style>
+                              <class name="vault-icon"/>
+                            </style>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkBox">
+                            <property name="orientation">vertical</property>
+                            <property name="valign">center</property>
+                            <child>
+                              <object class="GtkLabel" id="vault_title">
+                                <property name="xalign">0</property>
+                                <property name="ellipsize">end</property>
+                                <style>
+                                  <class name="heading"/>
+                                </style>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="GtkLabel" id="vault_subtitle">
+                                <property name="xalign">0</property>
+                                <property name="ellipsize">end</property>
+                                <style>
+                                  <class name="caption"/>
+                                  <class name="dim-label"/>
+                                </style>
+                              </object>
+                            </child>
+                          </object>
+                        </child>
+                      </object>
+                    </property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton">
+                    <property name="icon-name">emblem-system-symbolic</property>
+                    <property name="tooltip-text">Tercihler (Ctrl+,)</property>
+                    <property name="action-name">win.preferences</property>
+                    <property name="valign">center</property>
+                    <style>
+                      <class name="flat"/>
+                      <class name="circular"/>
+                    </style>
+                  </object>
+                </child>
+              </object>
+            </child>
           </object>
         </property>
 
@@ -47,13 +118,16 @@
             <property name="max-sidebar-width">460</property>
             <property name="sidebar-width-fraction">0.42</property>
             <property name="content">
-          <object class="GtkBox">
-            <property name="orientation">vertical</property>
-            <child>
               <object class="GtkBox">
-                <property name="spacing">8</property>
+                <property name="orientation">vertical</property>
                 <style>
-                  <class name="home-topbar"/>
+                  <class name="home-content"/>
+                </style>
+                <child>
+                  <object class="GtkBox">
+                    <property name="spacing">8</property>
+                    <style>
+                      <class name="home-topbar"/>
                 </style>
                 <child>
                   <object class="GtkToggleButton">
@@ -73,7 +147,7 @@
                     <property name="hexpand">true</property>
                     <property name="child">
                       <object class="GtkSearchEntry" id="search_entry">
-                        <property name="placeholder-text">Host ara ya da user@host yaz (Ctrl+Shift+K)</property>
+                        <property name="placeholder-text">Host ara ya da user@host yaz  ·  Ctrl+Shift+K</property>
                         <style>
                           <class name="pill-search"/>
                         </style>
@@ -214,6 +288,9 @@
                             <property name="transition-type">slide-up</property>
                             <property name="child">
                               <object class="GtkActionBar">
+                                <style>
+                                  <class name="selection-bar"/>
+                                </style>
                                 <child type="start">
                                   <object class="GtkLabel" id="selection_label">
                                     <property name="margin-start">6</property>

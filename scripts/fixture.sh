@@ -22,6 +22,7 @@ os = "debian"
 [hosts.web-1]
 group = "Üretim"
 tags = ["http", "prod"]
+last_used = 1797500000
 os = "ubuntu"
 [hosts.bastion_eu]
 os = "centos"
