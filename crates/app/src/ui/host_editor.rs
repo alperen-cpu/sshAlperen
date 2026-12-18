@@ -737,6 +737,15 @@ impl HostEditor {
             _ => "Adres geçerli olunca görünür".to_string(),
         };
         row.set_subtitle(&text);
+        // Kasadaki anahtar bağlanırken geçici dosyaya çıkarılıp `-i` ile eklenir;
+        // önizlemede yoktur, başlık bunu söyler.
+        let vault_key = !matches!(self.target(), EditTarget::Config(_))
+            && matches!(self.key_choice(), KeyChoice::Vault(_));
+        row.set_title(if vault_key {
+            "Komut · kasadaki anahtar bağlanırken -i ile eklenir"
+        } else {
+            "Komut"
+        });
     }
 
     /// Etiket alanındaki etiketlerin renkli çipleri; ✕ etiketi alandan çıkarır.

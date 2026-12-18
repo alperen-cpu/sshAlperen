@@ -905,14 +905,29 @@ impl Window {
         let Some(page) = self.imp().sftp.get() else {
             return;
         };
+        page.set_hosts(self.host_items());
+    }
+
+    /// Tüm hostlar (config + kayıtlı), görünen bilgileriyle.
+    fn host_items(&self) -> Vec<HostItem> {
         let ctx = self.ctx();
         let model = ctx.hosts.model();
         let config: Vec<HostEntry> = (0..model.n_items())
             .filter_map(|i| model.item(i).and_downcast::<HostObject>())
             .map(|h| h.entry().clone())
             .collect();
-        let items: Vec<HostItem> = ctx.library.get().items(&config);
-        page.set_hosts(items);
+        ctx.library.get().items(&config)
+    }
+
+    /// Kart menüsündeki "SFTP'de aç": SFTP sekmesine geçer, hostu sağ panelde açar.
+    fn open_host_in_sftp(&self, key: &HostKey) {
+        let Some(item) = self.host_items().into_iter().find(|i| i.key == *key) else {
+            return;
+        };
+        if let Some(page) = self.imp().sftp.get() {
+            self.select_sftp_tab();
+            page.open_host(item);
+        }
     }
 
     /// SFTP bağlantısı: oturumla aynı kasa bilgileri, ama sorular terminal
@@ -1759,6 +1774,17 @@ impl Window {
                     if let Some(key) = key {
                         w.show_home();
                         w.home().edit_host(Some(key));
+                    }
+                })
+                .build(),
+            gio::ActionEntry::builder(win::OPEN_SFTP)
+                .parameter_type(Some(glib::VariantTy::STRING))
+                .activate(|w: &Self, _, param| {
+                    let key = param
+                        .and_then(|p| p.get::<String>())
+                        .and_then(|t| HostKey::from_token(&t));
+                    if let Some(key) = key {
+                        w.open_host_in_sftp(&key);
                     }
                 })
                 .build(),

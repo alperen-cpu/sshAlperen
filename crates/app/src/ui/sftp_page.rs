@@ -108,6 +108,11 @@ impl SftpPage {
         page
     }
 
+    /// Hostu sağ panelde açar (kart menüsünden "SFTP'de aç").
+    pub fn open_host(&self, host: HostItem) {
+        self.imp().right.open_host(host);
+    }
+
     pub fn set_hosts(&self, hosts: Vec<HostItem>) {
         for pane in self.panes() {
             pane.set_hosts(hosts.clone());

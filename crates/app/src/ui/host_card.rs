@@ -592,6 +592,7 @@ fn card_menu(item: &HostItem, groups: &[GroupName]) -> gio::Menu {
         actions::CONNECT_SPLIT,
         &target,
     ));
+    main.append_item(&action_item("SFTP'de aç", "win.open-sftp", &target));
     main.append_item(&action_item("Düzenle…", actions::EDIT, &target));
     menu.append_section(None, &main);
 

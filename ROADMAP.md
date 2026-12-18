@@ -104,7 +104,7 @@ Tasarım tuvali: https://claude.ai/artifact/TyAL4L89BX3AVn2gdwbeKc (tüm ekranla
 - [x] B' · Anahtar paneli: etiketli Kopyala düğmesi, kullanan hostlar adlarıyla çip (ilk üçü, kalanı "+N"); host panelinde seçili yöntem yeşil
 - [x] C · Bölme başlığında harf avatarı, adres ve YAYIN rozeti; yayın açıkken altta yüzen "Yayını kapat" şeridi; odak/bırakma vurgusu sistem renginden değil uygulamanın yeşilinden; SFTP'de paneller ve aktarımlar gri zemin üstünde kart; tercihlerde sol bölüm listesi (tıklayınca kayar, kaydırınca seçim izler), renk şeması görsel düğmeler, altta sürüm
 - [ ] Diyaloglar: tuvaldeki simgeli, sola hizalı başlık düzeni alınmadı; libadwaita'nın standart uyarı penceresi (AdwAlertDialog) kalıyor, yeni palet ona da uygulanıyor. Gerekirse özel diyalog bileşeniyle yapılır
-- [ ] Kart menüsünde "SFTP'de aç"
+- [x] Kart menüsünde "SFTP'de aç" (`win.open-sftp`: SFTP sekmesine geçer, hostu sağ panelde açar); host panelinde kasa anahtarı seçiliyken önizleme başlığı `-i`nin bağlanırken ekleneceğini söyler
 - Tasarımda önerilen, sonraya kalanlar: kısayol penceresi ve "Hakkında" (Faz 2'deki kısayol maddesiyle birlikte), anahtarı sunucuya yükleme ve kasa yedeği/otomatik kilit (Faz 2'de zaten var), SFTP'de "hepsine uygula" ve yerelde açma, ana parola değiştirirken eski parolayı sorma, parola gücü çubuğu, aramadaki adresi host olarak kaydetme
 
 ## Faz 4: Gelişmiş

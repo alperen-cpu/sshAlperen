@@ -285,6 +285,10 @@ impl FilePane {
     }
 
     /// Yer seçme listesini gösterir (sayfa açılışında sağ panel).
+    pub fn open_host(&self, host: HostItem) {
+        self.open_target(Target::Host(Box::new(host)));
+    }
+
     pub fn show_chooser(&self) {
         let imp = self.imp();
         imp.stack.set_visible_child_name("chooser");

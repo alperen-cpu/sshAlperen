@@ -26,6 +26,8 @@ pub mod win {
     pub const KEYCHAIN: &str = "keychain";
     /// Hedef: host kimliği (`HostKey::token`, ör. `c:web`, `s:3`).
     pub const EDIT_HOST: &str = "edit-host";
+    /// SFTP sekmesinde sağ panelde hostu açar. Hedef: host kimliği.
+    pub const OPEN_SFTP: &str = "open-sftp";
     /// GitHub'a son sürümü sorar (ADR 0012).
     pub const CHECK_UPDATES: &str = "check-updates";
     /// Başlıktaki parçacık menüsünü açar (ADR 0015).
