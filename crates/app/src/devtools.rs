@@ -250,7 +250,7 @@ fn run_actions(window: &gtk::Window, actions: &str) {
             }
             continue;
         }
-        // `dialog-demo=unlock|create|change|delete|hostkey|passphrase|prompt`.
+        // `dialog-demo=unlock|create|change|delete|hostkey|passphrase|prompt|install`.
         if action == "dialog-demo" {
             if let Some(win) = window.downcast_ref::<crate::ui::Window>() {
                 win.show_sample_dialog(param.as_ref().and_then(|p| p.str()).unwrap_or(""));

@@ -57,6 +57,8 @@ pub enum OpenMode {
     Read,
     /// Oluştur ya da üzerine yaz (kısalt).
     WriteTruncate,
+    /// Oluştur ya da sonuna ekle; var olan içerik kısaltılmaz.
+    Append,
 }
 
 impl OpenMode {
@@ -65,6 +67,8 @@ impl OpenMode {
             OpenMode::Read => 0x01,
             // WRITE | CREAT | TRUNC
             OpenMode::WriteTruncate => 0x02 | 0x08 | 0x10,
+            // WRITE | APPEND | CREAT
+            OpenMode::Append => 0x02 | 0x04 | 0x08,
         }
     }
 }
@@ -589,6 +593,14 @@ mod tests {
         .encode(1);
         // pflags WRITE|CREAT|TRUNC, attrs: yalnızca izinler (0644).
         assert!(body(&open).ends_with(&[0, 0, 0, 0x1a, 0, 0, 0, 4, 0, 0, 1, 0xa4]));
+        let append = Request::Open {
+            path: b"/a".to_vec(),
+            mode: OpenMode::Append,
+            attrs: Attrs::with_mode(0o600),
+        }
+        .encode(1);
+        // pflags WRITE|APPEND|CREAT (kısaltma yok), izin 0600.
+        assert!(body(&append).ends_with(&[0, 0, 0, 0x0e, 0, 0, 0, 4, 0, 0, 1, 0x80]));
     }
 
     #[test]

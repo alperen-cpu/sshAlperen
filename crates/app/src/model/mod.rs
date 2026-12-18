@@ -5,6 +5,7 @@ pub mod askpass;
 pub mod files;
 mod host_object;
 mod hosts_service;
+pub mod key_install;
 mod keyring;
 mod library_service;
 pub mod local_edit;

@@ -24,6 +24,8 @@ pub mod win {
     /// Tercihleri "Kasa" bölümünde açar (Anahtarlık'taki kasa menüsü).
     pub const PREFERENCES_VAULT: &str = "preferences-vault";
     pub const NEW_HOST: &str = "new-host";
+    /// Anahtarı sunucuya yükler: host sorulur (ADR 0020). Hedef: anahtar kimliği.
+    pub const INSTALL_KEY: &str = "install-key";
     /// Anahtarlık ekranını açar.
     pub const KEYCHAIN: &str = "keychain";
     /// Hedef: host kimliği (`HostKey::token`, ör. `c:web`, `s:3`).

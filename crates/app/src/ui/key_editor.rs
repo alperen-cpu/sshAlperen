@@ -321,12 +321,29 @@ impl KeyEditor {
                     );
                 }
                 imp.footer_label.set_visible(!key.public_key.is_empty());
+                self.sync_footer();
                 imp.delete_button.set_visible(true);
             }
         }
         imp.usage_row
             .set_visible(matches!(self.target(), KeyEditTarget::Edit(_)));
         self.validate();
+    }
+
+    /// "Genel anahtarı … ekle. Sunucuya yükle… YENİ": bağlantı `win.install-key`
+    /// eylemini çalıştırır (ADR 0020). Rozet rengi temaya göre (markup CSS
+    /// değişkeni okuyamaz).
+    fn sync_footer(&self) {
+        let badge = if adw::StyleManager::default().is_dark() {
+            "#34d399"
+        } else {
+            "#0a7a5c"
+        };
+        self.imp().footer_label.set_markup(&format!(
+            "Genel anahtarı sunucunun ~/.ssh/authorized_keys dosyasına ekle. \
+             <a href=\"install\">Sunucuya yükle…</a> \
+             <span size=\"small\" weight=\"bold\" foreground=\"{badge}\">YENİ</span>"
+        ));
     }
 
     fn set_note(&self, text: &str) {
@@ -451,6 +468,28 @@ impl KeyEditor {
     // --- Olaylar ---
 
     fn connect_handlers(&self) {
+        self.imp().footer_label.connect_activate_link(glib::clone!(
+            #[weak(rename_to = editor)]
+            self,
+            #[upgrade_or]
+            glib::Propagation::Stop,
+            move |_, uri| {
+                if uri == "install"
+                    && let KeyEditTarget::Edit(id) = editor.target().clone()
+                {
+                    let _ = editor.activate_action(
+                        &format!("win.{}", crate::actions::win::INSTALL_KEY),
+                        Some(&id.as_str().to_variant()),
+                    );
+                }
+                glib::Propagation::Stop
+            }
+        ));
+        adw::StyleManager::default().connect_dark_notify(glib::clone!(
+            #[weak(rename_to = editor)]
+            self,
+            move |_| editor.sync_footer()
+        ));
         let imp = self.imp();
         imp.cancel_button.connect_clicked(glib::clone!(
             #[weak(rename_to = editor)]

@@ -390,6 +390,15 @@ impl SftpClient {
         .await
     }
 
+    /// İzinleri ayarlar (`0o777` dışındaki bitler atılır).
+    pub async fn set_mode(&self, path: &[u8], mode: u32) -> Result<()> {
+        self.status(&Request::SetStat {
+            path: path.to_vec(),
+            attrs: Attrs::with_mode(mode),
+        })
+        .await
+    }
+
     pub async fn open(&self, path: &[u8], mode: OpenMode, attrs: Attrs) -> Result<Vec<u8>> {
         expect_handle(
             self.call(&Request::Open {

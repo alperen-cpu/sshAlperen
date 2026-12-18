@@ -3016,6 +3016,12 @@ list.editor-box > row.action-line:hover {
   color: var(--ls-muted);
 }
 
+/* "Sunucuya yükle…" bağlantısı (anahtar paneli). */
+.editor-note link {
+  color: var(--ls-accent-text);
+  font-weight: 600;
+}
+
 /* Paneldeki sonuç kutuları: oluşturuldu (yeşil), Olmadı (kırmızı). */
 .editor-banner {
   padding: 9px 12px;

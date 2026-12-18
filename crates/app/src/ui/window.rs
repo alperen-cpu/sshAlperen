@@ -433,7 +433,7 @@ impl Window {
                         label.clone(),
                         algorithm.to_string(),
                         fingerprint.to_string(),
-                        format!("{algorithm} AAAAC3NzaC1lZDI1NTE5AAAAIH7qörnek {label}@sshAlperen"),
+                        format!("{algorithm} AAAAC3NzaC1lZDI1NTE5AAAAIH7qOrnek {label}@sshAlperen"),
                         domain::Secret::new("örnek"),
                         passphrase.then(|| domain::Secret::new("örnek")),
                     ));
@@ -672,6 +672,11 @@ impl Window {
             "unlock" => vault_ui::show_sample(self, &vault, false),
             "create" => vault_ui::show_sample(self, &vault, true),
             "change" => vault_ui::change_password(self, &vault, || {}),
+            "install" => {
+                if let Ok(id) = domain::vault::KeyId::new("0a01") {
+                    self.ask_install_key(id);
+                }
+            }
             "delete" => super::dialogs::confirm(
                 self,
                 "Anahtar silinsin mi?",
@@ -1293,6 +1298,96 @@ impl Window {
             self.select_sftp_tab();
             page.open_host(item);
         }
+    }
+
+    /// "Sunucuya yükle…" (ADR 0020): host sorulur, SFTP ile bağlanılır,
+    /// genel anahtar `~/.ssh/authorized_keys` sonuna eklenir.
+    fn ask_install_key(&self, id: domain::vault::KeyId) {
+        let Some(key) = self.ctx().vault.data().and_then(|d| d.key(&id).cloned()) else {
+            self.toast("Anahtar kasada bulunamadı (kasa kilitli mi?)");
+            return;
+        };
+        let line = match domain::authorized_keys::KeyLine::parse(&key.public_key) {
+            Ok(line) => line,
+            Err(e) => {
+                self.toast(&format!("Yüklenemedi: {e}"));
+                return;
+            }
+        };
+        let hosts = self.host_items();
+        if hosts.is_empty() {
+            self.toast("Önce bir host ekle");
+            return;
+        }
+        let names: Vec<String> = hosts
+            .iter()
+            .map(|h| format!("{} · {}", h.label, h.subtitle))
+            .collect();
+        let model = gtk::StringList::new(&names.iter().map(String::as_str).collect::<Vec<_>>());
+        let host_row = adw::ComboRow::builder()
+            .title("Host")
+            .model(&model)
+            .enable_search(true)
+            .build();
+        host_row.set_expression(Some(gtk::PropertyExpression::new(
+            gtk::StringObject::static_type(),
+            gtk::Expression::NONE,
+            "string",
+        )));
+        let fields = gtk::ListBox::builder()
+            .selection_mode(gtk::SelectionMode::None)
+            .css_classes(["dialog-fields"])
+            .build();
+        fields.append(&host_row);
+        let dialog = ConfirmDialog::new(
+            "⇪",
+            Tone::Accent,
+            "Sunucuya yükle",
+            &format!(
+                "“{}” genel anahtarı seçtiğin hostun ~/.ssh/authorized_keys \
+                 dosyasına eklenir. Zaten varsa dokunulmaz.",
+                key.label()
+            ),
+        );
+        dialog.add_extra(&fields);
+        dialog.set_note("Bağlanmak için hostun parolası sorulabilir.");
+        dialog.add_response("cancel", "Vazgeç", Look::Plain);
+        dialog.add_response("install", "Yükle", Look::Primary);
+        dialog.set_default_response("install");
+        glib::spawn_future_local(glib::clone!(
+            #[weak(rename_to = win)]
+            self,
+            async move {
+                if dialog.choose(&win).await != "install" {
+                    return;
+                }
+                let Some(host) = usize::try_from(host_row.selected())
+                    .ok()
+                    .and_then(|i| hosts.get(i).cloned())
+                else {
+                    return;
+                };
+                win.toast(&format!("{} bağlanılıyor…", host.label));
+                let result = match win.open_sftp(host.session()).await {
+                    Ok(client) => {
+                        let r = crate::model::key_install::install(&client, &line).await;
+                        client.disconnect();
+                        r
+                    }
+                    Err(e) => Err(e),
+                };
+                use crate::model::key_install::Installed;
+                win.toast(&match result {
+                    Ok(Installed::Added) => {
+                        format!("Anahtar {} sunucusuna eklendi", host.label)
+                    }
+                    Ok(Installed::AlreadyThere) => {
+                        format!("Anahtar {} sunucusunda zaten var", host.label)
+                    }
+                    Err(e) => format!("{} sunucusuna yüklenemedi: {e}", host.label),
+                });
+            }
+        ));
     }
 
     /// SFTP bağlantısı: oturumla aynı kasa bilgileri, ama sorular terminal
@@ -2216,6 +2311,17 @@ impl Window {
                         .and_then(|t| HostKey::from_token(&t));
                     if let Some(key) = key {
                         w.open_host_in_sftp(&key);
+                    }
+                })
+                .build(),
+            gio::ActionEntry::builder(win::INSTALL_KEY)
+                .parameter_type(Some(glib::VariantTy::STRING))
+                .activate(|w: &Self, _, param| {
+                    let id = param
+                        .and_then(|p| p.get::<String>())
+                        .and_then(|s| domain::vault::KeyId::new(&s).ok());
+                    if let Some(id) = id {
+                        w.ask_install_key(id);
                     }
                 })
                 .build(),

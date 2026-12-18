@@ -10,6 +10,7 @@
 #![forbid(unsafe_code)]
 
 pub mod askpass;
+pub mod authorized_keys;
 pub mod browse;
 pub mod host;
 pub mod keygen;
