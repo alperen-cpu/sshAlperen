@@ -206,7 +206,7 @@
                           </object>
                         </child>
                         <child>
-                          <object class="GtkMenuButton">
+                          <object class="GtkMenuButton" id="new_more_button">
                             <property name="child">
                               <object class="GtkLabel">
                                 <property name="label">▾</property>
@@ -628,15 +628,15 @@
   <menu id="new_menu">
     <section>
       <item>
-        <attribute name="label">Yeni grup…</attribute>
+        <attribute name="label">▭&#x2002;&#x2009;Yeni grup…</attribute>
         <attribute name="action">home.new-group</attribute>
       </item>
       <item>
-        <attribute name="label">Yeni anahtar</attribute>
+        <attribute name="label">⚿&#x2002;&#x2009;Yeni anahtar</attribute>
         <attribute name="action">home.new-key</attribute>
       </item>
       <item>
-        <attribute name="label">Yeni parçacık</attribute>
+        <attribute name="label">⟨⟩&#x2002;&#x2009;Yeni parçacık</attribute>
         <attribute name="action">home.new-snippet</attribute>
       </item>
     </section>

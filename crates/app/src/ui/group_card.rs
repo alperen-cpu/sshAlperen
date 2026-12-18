@@ -107,8 +107,9 @@ impl GroupCard {
         imp.count_label.set_label(&count);
         imp.count_text.replace(count);
         self.set_tooltip_text(Some(group.name.as_str()));
-        let menu = group_menu(group.name.as_str());
+        let menu = tile_menu(group.name.as_str());
         imp.menu_button.set_menu_model(Some(&menu));
+        super::menus::style_button(&imp.menu_button);
     }
 }
 
@@ -138,21 +139,45 @@ impl GroupCard {
     }
 }
 
-/// Grup menüsü: yeniden adlandır, bu gruba yeni host, sil. Grup görünümünün
-/// başlığında da kullanılır.
-pub fn group_menu(name: &str) -> gio::Menu {
+/// Grup kutucuğunun menüsü (tuvaldeki gibi): yeniden adlandır, sil.
+fn tile_menu(name: &str) -> gio::Menu {
+    use super::menus::{self, label};
     let target = name.to_variant();
     let menu = gio::Menu::new();
     menu.append_item(&action_item(
-        "Yeniden adlandır…",
+        &label("✎", "Yeniden adlandır…"),
         actions::RENAME_GROUP,
         &target,
     ));
     menu.append_item(&action_item(
-        "Bu gruba yeni host",
+        &label("✕", "Sil…"),
+        actions::DELETE_GROUP,
+        &target,
+    ));
+    menus::tag(&menu, &[menus::DANGER_LAST]);
+    menu
+}
+
+/// Grup görünümünün başlığındaki menü: yeniden adlandır, bu gruba yeni host, sil.
+pub fn group_menu(name: &str) -> gio::Menu {
+    use super::menus::{self, label};
+    let target = name.to_variant();
+    let menu = gio::Menu::new();
+    menu.append_item(&action_item(
+        &label("✎", "Yeniden adlandır…"),
+        actions::RENAME_GROUP,
+        &target,
+    ));
+    menu.append_item(&action_item(
+        &label("+", "Bu gruba yeni host"),
         actions::NEW_HOST_IN_GROUP,
         &target,
     ));
-    menu.append_item(&action_item("Grubu sil…", actions::DELETE_GROUP, &target));
+    menu.append_item(&action_item(
+        &label("✕", "Grubu sil…"),
+        actions::DELETE_GROUP,
+        &target,
+    ));
+    menus::tag(&menu, &[menus::DANGER_LAST]);
     menu
 }

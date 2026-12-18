@@ -152,6 +152,7 @@ mod imp {
                     .ancestor(super::HostCard::static_type())
                     .and_downcast::<super::HostCard>();
                 button.set_menu_model(card.and_then(|c| c.menu()).as_ref());
+                super::super::menus::style_button(button);
             });
             // Menü açıkken kart vurgulu kalır (tuvaldeki gibi).
             self.menu_button.connect_active_notify(glib::clone!(
@@ -678,6 +679,7 @@ pub fn attach_context_menu(
             })
             .clone();
         menu.set_menu_model(Some(&model));
+        super::menus::style_popover(&menu, Some(&model));
         // Koordinatlar widget'a göredir; tam sayıya yuvarlamak yeterli.
         menu.set_pointing_to(Some(&gdk::Rectangle::new(x as i32, y as i32, 1, 1)));
         menu.popup();
@@ -705,31 +707,45 @@ pub fn mirror_menu_button(button: &gtk::MenuButton) -> impl Fn() -> Option<gio::
     move || button.upgrade().and_then(|b| b.menu_model())
 }
 
-/// Kart menüsü: bağlan, düzenle; favori, gruba taşı, gruptan çıkar; sil.
+/// Kart menüsü (tuvaldeki gibi): bağlan, yan bölme, SFTP; düzenle, favori,
+/// gruba taşı, gruptan çıkar; sil (yalnızca uygulamada kayıtlı hostlarda).
 fn card_menu(item: &HostItem, groups: &[GroupName]) -> gio::Menu {
+    use super::menus::{self, label};
     let token = item.key.token();
     let target = token.to_variant();
     let menu = gio::Menu::new();
 
     let main = gio::Menu::new();
-    main.append_item(&action_item("Bağlan", actions::CONNECT, &target));
     main.append_item(&action_item(
-        "Yan bölmede bağlan",
+        &label("▶", "Bağlan"),
+        actions::CONNECT,
+        &target,
+    ));
+    main.append_item(&action_item(
+        &label("◫", "Yan bölmede bağlan"),
         actions::CONNECT_SPLIT,
         &target,
     ));
-    main.append_item(&action_item("SFTP'de aç", "win.open-sftp", &target));
-    main.append_item(&action_item("Düzenle…", actions::EDIT, &target));
+    main.append_item(&action_item(
+        &label("⇄", "SFTP'de aç"),
+        "win.open-sftp",
+        &target,
+    ));
     menu.append_section(None, &main);
 
     let organize = gio::Menu::new();
+    organize.append_item(&action_item(
+        &label("✎", "Düzenle…"),
+        actions::EDIT,
+        &target,
+    ));
     let favorite_label = if item.meta.favorite {
-        "Favorilerden çıkar"
+        label("★", "Favorilerden çıkar")
     } else {
-        "Favorilere ekle"
+        label("☆", "Favorilere ekle")
     };
     organize.append_item(&action_item(
-        favorite_label,
+        &favorite_label,
         actions::TOGGLE_FAVORITE,
         &target,
     ));
@@ -746,26 +762,33 @@ fn card_menu(item: &HostItem, groups: &[GroupName]) -> gio::Menu {
     move_to.append_section(None, &existing);
     let manage = gio::Menu::new();
     manage.append_item(&action_item(
-        "Yeni grup…",
+        &label("+", "Yeni grup…"),
         actions::MOVE_TO_NEW_GROUP,
         &target,
     ));
     move_to.append_section(None, &manage);
-    organize.append_submenu(Some("Gruba taşı"), &move_to);
+    organize.append_submenu(Some(&label("▭", "Gruba taşı")), &move_to);
     if current.is_some() {
         organize.append_item(&action_item(
-            "Gruptan çıkar",
+            &label("↩", "Gruptan çıkar"),
             actions::SET_GROUP,
             &(token.as_str(), "").to_variant(),
         ));
     }
     menu.append_section(None, &organize);
 
+    let mut classes = vec![menus::BOLD_FIRST];
     if matches!(item.key, HostKey::Saved(_)) {
         let danger = gio::Menu::new();
-        danger.append_item(&action_item("Sil…", actions::DELETE_HOST, &target));
+        danger.append_item(&action_item(
+            &label("✕", "Sil…"),
+            actions::DELETE_HOST,
+            &target,
+        ));
         menu.append_section(None, &danger);
+        classes.push(menus::DANGER_LAST);
     }
+    menus::tag(&menu, &classes);
     menu
 }
 

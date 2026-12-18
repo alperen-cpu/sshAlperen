@@ -163,7 +163,7 @@
                       </object>
                     </child>
                     <child>
-                      <object class="GtkMenuButton">
+                      <object class="GtkMenuButton" id="main_menu_button">
                         <property name="icon-name">sshalperen-menu-symbolic</property>
                         <property name="tooltip-text">Ana menü</property>
                         <property name="primary">true</property>
@@ -267,40 +267,48 @@
   <menu id="main_menu">
     <section>
       <item>
-        <attribute name="label">Sağa böl</attribute>
+        <attribute name="label">◫&#x2002;&#x2009;Sağa böl</attribute>
         <attribute name="action">win.split-right</attribute>
       </item>
       <item>
-        <attribute name="label">Alta böl</attribute>
+        <attribute name="label">⊟&#x2002;&#x2009;Alta böl</attribute>
         <attribute name="action">win.split-down</attribute>
       </item>
       <item>
-        <attribute name="label">Bölmeyi ayrı sekmeye al</attribute>
+        <attribute name="label">⇱&#x2002;&#x2009;Bölmeyi ayrı sekmeye al</attribute>
         <attribute name="action">win.detach-pane</attribute>
       </item>
       <item>
-        <attribute name="label">Tüm bölmelere yaz</attribute>
+        <attribute name="label">◉&#x2002;&#x2009;Tüm bölmelere yaz</attribute>
         <attribute name="action">win.broadcast</attribute>
       </item>
     </section>
     <section>
       <item>
-        <attribute name="label">Komut parçacıkları…</attribute>
+        <attribute name="label">⟨⟩&#x2002;&#x2009;Komut parçacıkları…</attribute>
         <attribute name="action">win.manage-snippets</attribute>
       </item>
       <item>
-        <attribute name="label">Önceki oturumları aç</attribute>
+        <attribute name="label">↺&#x2002;&#x2009;Önceki oturumları aç</attribute>
         <attribute name="action">win.restore-sessions</attribute>
+      </item>
+      <item>
+        <attribute name="label">⌨&#x2002;&#x2009;Klavye kısayolları</attribute>
+        <attribute name="action">win.show-shortcuts</attribute>
       </item>
     </section>
     <section>
       <item>
-        <attribute name="label">Tercihler</attribute>
+        <attribute name="label">⚙&#x2002;&#x2009;Tercihler</attribute>
         <attribute name="action">win.preferences</attribute>
       </item>
       <item>
-        <attribute name="label">Güncellemeleri denetle</attribute>
+        <attribute name="label">⇩&#x2002;&#x2009;Güncellemeleri denetle</attribute>
         <attribute name="action">win.check-updates</attribute>
+      </item>
+      <item>
+        <attribute name="label">ⓘ&#x2002;&#x2009;sshAlperen hakkında</attribute>
+        <attribute name="action">win.about</attribute>
       </item>
     </section>
   </menu>

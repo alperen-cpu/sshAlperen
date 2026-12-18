@@ -81,6 +81,8 @@ mod imp {
         #[template_child]
         pub group_menu_button: TemplateChild<gtk::MenuButton>,
         #[template_child]
+        pub new_more_button: TemplateChild<gtk::MenuButton>,
+        #[template_child]
         pub title_label: TemplateChild<gtk::Label>,
         #[template_child]
         pub count_label: TemplateChild<gtk::Label>,
@@ -708,15 +710,16 @@ impl HomePage {
             let target = tag.as_str().to_variant();
             let menu = gtk::gio::Menu::new();
             menu.append_item(&action_item(
-                "Yeniden adlandır…",
+                &super::menus::label("✎", "Yeniden adlandır…"),
                 actions::RENAME_TAG,
                 &target,
             ));
             menu.append_item(&action_item(
-                "Hostlardan kaldır…",
+                &super::menus::label("✕", "Hostlardan kaldır…"),
                 actions::DELETE_TAG,
                 &target,
             ));
+            super::menus::tag(&menu, &[super::menus::DANGER_LAST]);
             let filter = HostFilter::Tag(tag.clone());
             let color = tag_color_class(tag.as_str());
             let row = nav_row(Icon::Tag(color), tag.as_str(), count(&filter), Some(menu));
@@ -910,6 +913,7 @@ impl HomePage {
         if let Some(g) = &in_group {
             imp.group_menu_button
                 .set_menu_model(Some(&group_menu(g.as_str())));
+            super::menus::style_button(&imp.group_menu_button);
         }
         imp.title_label.set_label(&filter.title());
         let swatch = match &filter {
@@ -1104,6 +1108,7 @@ impl HomePage {
     }
 
     fn setup_selection(&self) {
+        super::menus::style_button(&self.imp().new_more_button);
         let imp = self.imp();
         imp.selection_button.connect_toggled(glib::clone!(
             #[weak(rename_to = page)]
@@ -1121,6 +1126,7 @@ impl HomePage {
                 .and_downcast::<HomePage>();
             if let Some(page) = page {
                 button.set_menu_model(Some(&page.bulk_group_menu()));
+                super::menus::style_button(button);
             }
         });
         self.sync_selection_bar();
@@ -1177,16 +1183,19 @@ impl HomePage {
             .filter(|g| Some(g) != current.as_ref())
         {
             existing.append_item(&action_item(
-                &escape_mnemonic(group.as_str()),
+                &super::menus::label("▭", &escape_mnemonic(group.as_str())),
                 actions::BULK_GROUP,
                 &group.as_str().to_variant(),
             ));
         }
         menu.append_section(Some("TAŞI"), &existing);
         let manage = gtk::gio::Menu::new();
-        manage.append(Some("Yeni grup…"), Some(actions::BULK_NEW_GROUP));
+        manage.append(
+            Some(&super::menus::label("+", "Yeni grup…")),
+            Some(actions::BULK_NEW_GROUP),
+        );
         manage.append_item(&action_item(
-            "Gruptan çıkar",
+            &super::menus::label("↩", "Gruptan çıkar"),
             actions::BULK_GROUP,
             &"".to_variant(),
         ));
@@ -1476,7 +1485,7 @@ impl HomePage {
     fn ask_new_group(&self, key: Option<HostKey>) {
         let body = match key.as_ref().and_then(|k| self.item(k)) {
             Some(item) => format!("“{}” bu gruba taşınacak.", item.label),
-            None => "Hostları sonra kart menüsünden ya da düzenleme penceresinden taşıyabilirsin."
+            None => "Hostları sonra kart menüsünden ya da düzenleme panelinden taşıyabilirsin."
                 .to_string(),
         };
         let library = self.library().clone();
@@ -1508,7 +1517,7 @@ impl HomePage {
             self,
             "Grubu yeniden adlandır",
             "Aynı adda bir grup varsa ikisi birleşir.",
-            "Kaydet",
+            "Adlandır",
             &initial,
             |s| GroupName::new(s).is_ok(),
             move |name| {
@@ -1548,7 +1557,7 @@ impl HomePage {
             self,
             "Etiketi yeniden adlandır",
             "Etiket tüm hostlarda değişir.",
-            "Kaydet",
+            "Adlandır",
             &initial,
             |s| TagName::new(s).is_ok(),
             move |name| {
@@ -1642,6 +1651,7 @@ fn nav_row(
             .visible(false)
             .css_classes(["flat", "nav-row-menu"])
             .build();
+        super::menus::style_button(&button);
         row_box.append(&button);
         let motion = gtk::EventControllerMotion::new();
         motion.connect_enter(glib::clone!(

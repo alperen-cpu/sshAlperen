@@ -119,6 +119,8 @@ mod imp {
         pub broadcast_button: TemplateChild<gtk::ToggleButton>,
         #[template_child]
         pub snippets_button: TemplateChild<gtk::MenuButton>,
+        #[template_child]
+        pub main_menu_button: TemplateChild<gtk::MenuButton>,
         /// Bildirilen yeni sürüm (ADR 0012).
         pub update_release: std::cell::RefCell<Option<domain::update::Release>>,
         /// İndirme/kurulum sürüyor ya da bitti (yeniden başlatma bekleniyor).
@@ -177,6 +179,7 @@ impl Window {
         win.setup_home();
         win.setup_sftp();
         win.setup_actions();
+        super::menus::style_button(&win.imp().main_menu_button);
         win.follow_settings();
         win.confirm_close_with_live_sessions();
         win.reload_hosts();
@@ -1920,6 +1923,12 @@ impl Window {
                     PreferencesDialog::new(&w.ctx().settings).present(Some(w));
                 })
                 .build(),
+            gio::ActionEntry::builder(win::SHOW_SHORTCUTS)
+                .activate(|w: &Self, _, _| shortcuts_dialog().present(Some(w)))
+                .build(),
+            gio::ActionEntry::builder(win::ABOUT)
+                .activate(|w: &Self, _, _| about_dialog().present(Some(w)))
+                .build(),
             gio::ActionEntry::builder(win::SEARCH)
                 .activate(|w: &Self, _, _| {
                     w.show_home();
@@ -2361,4 +2370,43 @@ fn mark_toast(title: &impl IsA<gtk::Widget>, class: &'static str) {
             node = n.parent();
         }
     });
+}
+
+/// Klavye kısayolları penceresi; içerik `actions::SHORTCUTS` kaydından gelir.
+fn shortcuts_dialog() -> adw::ShortcutsDialog {
+    let dialog = adw::ShortcutsDialog::new();
+    let mut sections: Vec<(&str, adw::ShortcutsSection)> = Vec::new();
+    for shortcut in actions::SHORTCUTS {
+        let section = match sections.iter().find(|(name, _)| *name == shortcut.section) {
+            Some((_, section)) => section.clone(),
+            None => {
+                let section = adw::ShortcutsSection::new(Some(shortcut.section));
+                sections.push((shortcut.section, section.clone()));
+                section
+            }
+        };
+        section.add(adw::ShortcutsItem::new(
+            shortcut.title,
+            &shortcut.accels.join(" "),
+        ));
+    }
+    for (_, section) in sections {
+        dialog.add(section);
+    }
+    dialog
+}
+
+/// Uygulama hakkında penceresi.
+fn about_dialog() -> adw::AboutDialog {
+    let repository = domain::update::RELEASES_PAGE.trim_end_matches("/releases");
+    adw::AboutDialog::builder()
+        .application_name("sshAlperen")
+        // Geliştirme sürümünün kimliği farklıdır; simge her zaman asıl kimlikle.
+        .application_icon("io.github.alperen_cpu.SshAlperen")
+        .version(env!("CARGO_PKG_VERSION"))
+        .comments("GNOME için SSH ve SFTP istemcisi")
+        .license_type(gtk::License::Gpl30)
+        .website(repository)
+        .issue_url(format!("{repository}/issues"))
+        .build()
 }

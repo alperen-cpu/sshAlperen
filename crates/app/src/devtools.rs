@@ -8,9 +8,11 @@
 //! önce bu pencere eylemlerini sırayla çalıştırır (`=` sonrası metin parametre;
 //! `home.` önekli olanlar ana ekranın eylemleridir; `sftp-tab` SFTP sekmesine geçer; `update-banner=available` örnek
 //! güncelleme şeridini gösterir; `nav=6` kenar çubuğunda o satırı seçer;
-//! `activate=group-tile:0` o CSS sınıfındaki n. bileşeni etkinleştirir;
+//! `activate=group-tile:0` o CSS sınıfındaki n. bileşeni etkinleştirir (menü
+//! düğmesinde menüyü açar; açık menüler görüntüye çizilir);
 //! `type=metin` arama kutusuna yazar; `toast=restore` örnek bildirim gösterir;
-//! `vault-demo` geçici ev dizininde boş bir kasa açar).
+//! `vault-demo` geçici ev dizininde boş bir kasa açar; `late:home.new-group`
+//! gibi önekli ana ekran eylemi pencere çizildikten sonra çalışır).
 //!
 //! `SSHALPEREN_SMOKE=1` (duman testi): normal akışta açılmayan bileşenlerin
 //! şablonlarını bir kez yükler ki şablon/kod uyuşmazlığı yakalansın.
@@ -67,6 +69,11 @@ pub fn schedule_screenshot(window: &impl IsA<gtk::Window>) {
         .split(',')
         .map(str::trim)
         .partition(|a| a.starts_with("home."));
+    // `late:home.x`: diyalog açan ana ekran eylemi; pencere çizildikten sonra.
+    let late: Vec<&str> = late
+        .into_iter()
+        .map(|a| a.strip_prefix("late:").unwrap_or(a))
+        .collect();
     // Ana ekranın ilk kurulumu da aynı öncelikte sırada; ondan sonra çalışır.
     let early = early.join(",");
     let target = window.downgrade();
@@ -148,6 +155,8 @@ fn run_actions(window: &gtk::Window, actions: &str) {
             if let Some(widget) = found.get(index) {
                 if widget.has_css_class("group-tile") || widget.has_css_class("host-tile") {
                     widget.emit_by_name::<()>("activated", &[]);
+                } else if let Some(button) = widget.downcast_ref::<gtk::MenuButton>() {
+                    button.popup();
                 } else {
                     widget.activate();
                 }
@@ -226,10 +235,47 @@ fn render(window: &gtk::Window) -> Option<gtk::gdk::Texture> {
     let paintable = gtk::WidgetPaintable::new(Some(window));
     let snapshot = gtk::Snapshot::new();
     paintable.snapshot(&snapshot, f64::from(w), f64::from(h));
+    // Açık menüler ayrı yüzeydedir; konumlarına göre üstüne çizilir.
+    let (wx, wy) = window.surface_transform();
+    let mut popovers = Vec::new();
+    find_popovers(window.upcast_ref(), &mut popovers);
+    for popover in popovers {
+        let Some(popup) = popover
+            .surface()
+            .and_then(|s| s.downcast::<gtk::gdk::Popup>().ok())
+        else {
+            continue;
+        };
+        let (sx, sy) = popover.surface_transform();
+        let x = f64::from(popup.position_x()) + sx - wx;
+        let y = f64::from(popup.position_y()) + sy - wy;
+        snapshot.save();
+        snapshot.translate(&graphene::Point::new(x as f32, y as f32));
+        gtk::WidgetPaintable::new(Some(&popover)).snapshot(
+            &snapshot,
+            f64::from(popover.width()),
+            f64::from(popover.height()),
+        );
+        snapshot.restore();
+    }
     let node = snapshot.to_node()?;
     let renderer = window.renderer()?;
     let bounds = graphene::Rect::new(0.0, 0.0, w as f32, h as f32);
     Some(renderer.render_texture(&node, Some(&bounds)))
+}
+
+/// Görünür açılır pencereler (menüler), ağaçtaki sırayla.
+fn find_popovers(root: &gtk::Widget, out: &mut Vec<gtk::Popover>) {
+    if let Some(p) = root.downcast_ref::<gtk::Popover>()
+        && p.is_mapped()
+    {
+        out.push(p.clone());
+    }
+    let mut child = root.first_child();
+    while let Some(c) = child {
+        find_popovers(&c, out);
+        child = c.next_sibling();
+    }
 }
 
 /// Bu CSS sınıfını taşıyan ilk alt bileşen (derinlik öncelikli).

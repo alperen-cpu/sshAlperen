@@ -37,64 +37,98 @@ pub mod win {
     pub const BROADCAST: &str = "broadcast";
     /// Önceki açılışta açık olan oturumları yeniden açar (ADR 0016).
     pub const RESTORE_SESSIONS: &str = "restore-sessions";
+    /// Klavye kısayolları penceresi (`SHORTCUTS`ten kurulur).
+    pub const SHOW_SHORTCUTS: &str = "show-shortcuts";
+    /// Uygulama hakkında penceresi.
+    pub const ABOUT: &str = "about";
 }
 
 #[derive(Debug, Clone, Copy)]
 pub struct Shortcut {
     pub action: &'static str,
     pub accels: &'static [&'static str],
+    /// Klavye kısayolları penceresindeki bölüm ve açıklama.
+    pub section: &'static str,
+    pub title: &'static str,
 }
+
+const GENERAL: &str = "Genel";
+const TERMINAL: &str = "Terminal";
 
 pub const SHORTCUTS: &[Shortcut] = &[
     Shortcut {
         action: win::SEARCH,
         accels: &["<Ctrl><Shift>k"],
+        section: GENERAL,
+        title: "Hostlarda ara",
     },
     Shortcut {
         action: win::LOCAL_TAB,
         accels: &["<Ctrl><Shift>t"],
+        section: TERMINAL,
+        title: "Yerel terminal sekmesi aç",
     },
     Shortcut {
         action: win::CLOSE_TAB,
         accels: &["<Ctrl><Shift>w"],
+        section: TERMINAL,
+        title: "Bölmeyi ya da sekmeyi kapat",
     },
     // Terminator'daki gibi: E dikey çizgiyle (yan yana), O yatay çizgiyle (alt alta).
     Shortcut {
         action: win::SPLIT_RIGHT,
         accels: &["<Ctrl><Shift>e"],
+        section: TERMINAL,
+        title: "Sağa böl",
     },
     Shortcut {
         action: win::SPLIT_DOWN,
         accels: &["<Ctrl><Shift>o"],
+        section: TERMINAL,
+        title: "Alta böl",
     },
     Shortcut {
         action: win::RECONNECT,
         accels: &["<Ctrl><Shift>r"],
+        section: TERMINAL,
+        title: "Yeniden bağlan",
     },
     Shortcut {
         action: win::COPY,
         accels: &["<Ctrl><Shift>c"],
+        section: TERMINAL,
+        title: "Kopyala",
     },
     Shortcut {
         action: win::PASTE,
         accels: &["<Ctrl><Shift>v"],
+        section: TERMINAL,
+        title: "Yapıştır",
     },
     Shortcut {
         action: win::NEW_HOST,
         accels: &["<Ctrl><Shift>n"],
+        section: GENERAL,
+        title: "Yeni host",
     },
     Shortcut {
         action: win::SNIPPETS,
         accels: &["<Ctrl><Shift>s"],
+        section: TERMINAL,
+        title: "Komut parçacıkları",
     },
     Shortcut {
         action: win::BROADCAST,
         accels: &["<Ctrl><Shift>b"],
+        section: TERMINAL,
+        title: "Tüm bölmelere yaz",
     },
     // GNOME standardı. Ctrl+, terminal programları için anlamlı bir tuş üretmez.
     Shortcut {
         action: win::PREFERENCES,
         accels: &["<Ctrl>comma"],
+        section: GENERAL,
+        title: "Tercihler",
     },
 ];
 

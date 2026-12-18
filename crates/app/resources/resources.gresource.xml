@@ -18,7 +18,10 @@
     <file compressed="true" preprocess="xml-stripblanks">ui/snippets-popover.ui</file>
     <file compressed="true" preprocess="xml-stripblanks">ui/tab-strip.ui</file>
     <file compressed="true" preprocess="xml-stripblanks">ui/update-banner.ui</file>
+    <file compressed="true" preprocess="xml-stripblanks">ui/name-dialog.ui</file>
     <file compressed="true">style.css</file>
+    <!-- Uygulama simgesi (Hakkında penceresi; kurulu olmasa da bulunur). -->
+    <file alias="icons/scalable/apps/io.github.alperen_cpu.SshAlperen.svg" preprocess="xml-stripblanks">../../../data/icons/io.github.alperen_cpu.SshAlperen.svg</file>
     <!-- Anahtar simgesi: projeye ait. -->
     <file preprocess="xml-stripblanks">icons/scalable/actions/sshalperen-key-symbolic.svg</file>
     <!-- Tasarım tuvalinin simgeleri (kaynak: icons/src, scripts/icons.sh). -->

@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Ad sorma penceresi (tuvalde "Yeni grup", "Grubu yeniden adlandır",
+     "Etiket ekle"…): solda başlık, giriş, altında açıklama, iki eşit düğme.
+     Davranış: src/ui/name_dialog.rs -->
+<interface>
+  <requires lib="gtk" version="4.0"/>
+  <requires lib="libadwaita" version="1.0"/>
+  <template class="SshAlperenNameDialog" parent="AdwDialog">
+    <property name="content-width">320</property>
+    <property name="default-widget">ok_button</property>
+    <property name="focus-widget">entry</property>
+    <style>
+      <class name="ls-dialog"/>
+    </style>
+    <property name="child">
+      <object class="GtkBox">
+        <property name="orientation">vertical</property>
+        <property name="spacing">12</property>
+        <style>
+          <class name="name-dialog"/>
+        </style>
+        <child>
+          <object class="GtkLabel" id="heading_label">
+            <property name="xalign">0</property>
+            <property name="wrap">true</property>
+            <style>
+              <class name="dialog-heading"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkEntry" id="entry">
+            <property name="activates-default">true</property>
+            <style>
+              <class name="name-entry"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel" id="body_label">
+            <property name="xalign">0</property>
+            <property name="wrap">true</property>
+            <property name="visible">false</property>
+            <style>
+              <class name="dialog-body"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkBox">
+            <property name="homogeneous">true</property>
+            <property name="spacing">8</property>
+            <child>
+              <object class="GtkButton" id="cancel_button">
+                <property name="label">Vazgeç</property>
+                <style>
+                  <class name="dialog-button"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="ok_button">
+                <style>
+                  <class name="dialog-button"/>
+                  <class name="primary"/>
+                </style>
+              </object>
+            </child>
+          </object>
+        </child>
+      </object>
+    </property>
+  </template>
+</interface>
