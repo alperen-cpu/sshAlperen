@@ -1011,7 +1011,7 @@ async fn keep_mtime(dst: &Location, path: &[u8], mtime: i64) {
     }
 }
 
-async fn copy_file(
+pub(super) async fn copy_file(
     src: &Location,
     from: &[u8],
     dst: &Location,

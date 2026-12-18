@@ -13,6 +13,7 @@
 
 use std::cell::{Cell, OnceCell, RefCell};
 use std::future::Future;
+use std::os::unix::ffi::OsStrExt;
 use std::pin::Pin;
 use std::rc::Rc;
 use std::sync::OnceLock;
@@ -34,7 +35,9 @@ const LOCAL_HOME_BADGE: (&str, &str) = ("⌂", LOCAL_BADGE.1);
 
 /// Seçme listesine bir seferde eklenen satır sayısı.
 const CHOOSER_BATCH: usize = 40;
+use super::confirm_dialog::{ConfirmDialog, Look, Tone};
 use crate::model::files::{Entry, EntryKind, EntryObject, Location};
+use crate::model::local_edit::{LocalEdit, Upload};
 use crate::model::sftp::SftpClient;
 
 type ConnectFn = dyn Fn(SessionSpec) -> Pin<Box<dyn Future<Output = Result<SftpClient, String>>>>;
@@ -117,6 +120,8 @@ mod imp {
         pub reach: OnceCell<crate::model::ReachService>,
         /// Eski bir yüklemenin sonucu yenisinin üstüne yazmasın.
         pub generation: Cell<u64>,
+        /// "Yerelde aç ve düzenle" ile açılmış uzak dosyalar (ADR 0019).
+        pub edits: RefCell<Vec<LocalEdit>>,
     }
 
     #[glib::object_subclass]
@@ -141,7 +146,7 @@ mod imp {
             });
             klass.install_action("pane.edit-path", None, |p, _, _| p.edit_path());
             // Tuvalde YENİ: henüz yok, menüde soluk durur (ROADMAP).
-            klass.install_action("pane.open-local", None, |_, _, _| {});
+            klass.install_action("pane.open-local", None, |p, _, _| p.open_locally());
             klass.install_action("pane.toggle-hidden", None, |p, _, _| {
                 let toggle = &p.imp().hidden_toggle;
                 toggle.set_active(!toggle.is_active());
@@ -1192,6 +1197,7 @@ impl FilePane {
             Vec::new()
         };
         let one_dir = matches!(selected.as_slice(), [e] if e.kind == EntryKind::Dir);
+        let one_file = matches!(selected.as_slice(), [e] if e.kind == EntryKind::File);
         let selected = selected.len();
         for (name, enabled) in [
             ("pane.up", ready),
@@ -1202,13 +1208,128 @@ impl FilePane {
             ("pane.rename", selected == 1),
             ("pane.delete", selected > 0),
             ("pane.copy-other", selected > 0),
-            ("pane.open-local", false),
+            ("pane.open-local", one_file),
         ] {
             self.action_set_enabled(name, enabled);
         }
     }
 
     // --- Dosya işlemleri ---
+
+    /// "Yerelde aç ve düzenle" (ADR 0019): yereldeki dosya doğrudan, uzaktaki
+    /// geçici kopyasıyla açılır; uygulamayı kullanıcı seçer. Kopya her
+    /// kaydedildiğinde sunucuya geri yazılır.
+    fn open_locally(&self) {
+        let Some(location) = self.location().filter(|_| self.is_ready()) else {
+            return;
+        };
+        let Ok([entry]) = <[Entry; 1]>::try_from(self.selected_entries()) else {
+            return;
+        };
+        if entry.kind != EntryKind::File {
+            return;
+        }
+        let dir = self.dir();
+        if location.is_local() {
+            let path = sftp::join(&dir, &entry.name);
+            self.launch(std::path::Path::new(std::ffi::OsStr::from_bytes(&path)));
+            return;
+        }
+        let remote = sftp::join(&dir, &entry.name);
+        let open = self
+            .imp()
+            .edits
+            .borrow()
+            .iter()
+            .find(|e| e.is_for(&location, &remote))
+            .cloned();
+        if let Some(edit) = open {
+            self.launch(edit.local_path());
+            return;
+        }
+        glib::spawn_future_local(glib::clone!(
+            #[weak(rename_to = pane)]
+            self,
+            async move {
+                match LocalEdit::start(location, &dir, &entry).await {
+                    Ok(edit) => {
+                        edit.connect_modified(glib::clone!(
+                            #[weak]
+                            pane,
+                            move |edit| pane.save_edit(edit, false)
+                        ));
+                        pane.launch(edit.local_path());
+                        pane.imp().edits.borrow_mut().push(edit);
+                    }
+                    Err(e) => pane.toast(&format!("Yerelde açılamadı: {e}")),
+                }
+            }
+        ));
+    }
+
+    /// Dosyayı açar; uygulama her seferinde sorulur (sunucudan gelen dosya
+    /// türüne göre kendiliğinden bir şey çalışmasın).
+    fn launch(&self, path: &std::path::Path) {
+        let launcher = gtk::FileLauncher::new(Some(&gio::File::for_path(path)));
+        launcher.set_always_ask(true);
+        let root = self.root().and_downcast::<gtk::Window>();
+        launcher.launch(
+            root.as_ref(),
+            gio::Cancellable::NONE,
+            glib::clone!(
+                #[weak(rename_to = pane)]
+                self,
+                move |result| {
+                    if let Err(e) = result
+                        && !e.matches(gtk::DialogError::Dismissed)
+                        && !e.matches(gtk::DialogError::Cancelled)
+                    {
+                        pane.toast(&format!("Açılamadı: {e}"));
+                    }
+                }
+            ),
+        );
+    }
+
+    /// Yerel kopya kaydedildi: sunucuya yaz. Sunucudaki dosya bu arada
+    /// değiştiyse sorulur.
+    fn save_edit(&self, edit: &LocalEdit, force: bool) {
+        glib::spawn_future_local(glib::clone!(
+            #[weak(rename_to = pane)]
+            self,
+            #[strong]
+            edit,
+            async move {
+                let name = edit.display_name();
+                match edit.upload(force).await {
+                    Ok(Upload::Done) => {
+                        pane.toast(&format!("“{name}” sunucuya kaydedildi"));
+                        if pane.is_ready() {
+                            pane.reload();
+                        }
+                    }
+                    Ok(Upload::Unchanged) => {}
+                    Ok(Upload::RemoteChanged) => {
+                        let dialog = ConfirmDialog::new(
+                            "!",
+                            Tone::Warn,
+                            "Sunucudaki dosya değişti",
+                            &format!(
+                                "“{name}” sen düzenlerken sunucuda da değişti. \
+                                 Senin kopyan yüklenirse oradaki değişiklik kaybolur."
+                            ),
+                        );
+                        dialog.add_response("cancel", "Yükleme", Look::Plain);
+                        dialog.add_response("overwrite", "Yine de yükle", Look::Danger);
+                        if dialog.choose(&pane).await == "overwrite" {
+                            pane.save_edit(&edit, true);
+                        }
+                    }
+                    Err(e) => pane.toast(&format!("“{name}” sunucuya kaydedilemedi: {e}")),
+                }
+            }
+        ));
+    }
 
     fn ask_new_folder(&self) {
         let Some(location) = self.location().filter(|_| self.is_ready()) else {

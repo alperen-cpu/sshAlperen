@@ -7,6 +7,7 @@ mod host_object;
 mod hosts_service;
 mod keyring;
 mod library_service;
+pub mod local_edit;
 pub mod os_probe;
 mod persisted;
 mod reach_service;

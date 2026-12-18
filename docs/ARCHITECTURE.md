@@ -74,6 +74,7 @@ src/
     ssh_keys.rs          ssh-keygen ile anahtar üretme/okuma (Anahtarlık)
     sftp.rs              SFTP v3 istemcisi: `ssh -s sftp` sürecinin borularında (ADR 0011)
     files.rs             yerel (gio) ve uzak (SFTP) dosya işlemleri tek arayüzde; aktarımlar
+    local_edit.rs        SFTP'de "Yerelde aç ve düzenle": geçici kopya, izleme, geri yazma (ADR 0019)
     updates.rs           sürüm denetimi, indirme, imza doğrulama, kurulum (ADR 0012)
   devtools.rs          yalnızca geliştirme sürümü: ekran görüntüsü (make screenshot)
   perf.rs              yalnızca geliştirme sürümü: 1000 sahte hostla performans senaryosu (make perf)
