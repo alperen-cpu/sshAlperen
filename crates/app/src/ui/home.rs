@@ -1260,7 +1260,8 @@ impl HomePage {
 
     fn bulk_set_group(&self, group: Option<GroupName>) {
         let keys = self.selected_keys();
-        self.library().update(|lib| lib.set_group_many(&keys, group));
+        self.library()
+            .update(|lib| lib.set_group_many(&keys, group));
     }
 
     fn ask_bulk_new_group(&self) {
@@ -1306,7 +1307,8 @@ impl HomePage {
         let selected = self.imp().grid.selected();
         let favorite = !selected.iter().all(|i| i.meta.favorite);
         let keys: Vec<HostKey> = selected.into_iter().map(|i| i.key).collect();
-        self.library().update(|lib| lib.set_favorite_many(&keys, favorite));
+        self.library()
+            .update(|lib| lib.set_favorite_many(&keys, favorite));
     }
 
     /// Yalnızca uygulamada kayıtlı hostlar silinebilir; config hostlarına

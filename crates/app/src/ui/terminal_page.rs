@@ -691,10 +691,7 @@ impl TerminalPage {
         for line in text.as_deref().unwrap_or_default().lines() {
             out.push_str(&format!("[{stamp}] {}\n", line.trim_end()));
         }
-        if let Err(e) = rec
-            .stream
-            .write_all(out.as_bytes(), gio::Cancellable::NONE)
-        {
+        if let Err(e) = rec.stream.write_all(out.as_bytes(), gio::Cancellable::NONE) {
             tracing::warn!("oturum kaydı yazılamadı: {e}");
             let _ = rec.stream.close(gio::Cancellable::NONE);
             *slot = None;

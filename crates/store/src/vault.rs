@@ -398,9 +398,10 @@ mod tests {
         backup.save().unwrap();
 
         // Yanlış parola: hiçbir şey değişmez.
-        assert!(vf
-            .restore_from(other.path(), &Secret::new("yanlis-parola"))
-            .is_err());
+        assert!(
+            vf.restore_from(other.path(), &Secret::new("yanlis-parola"))
+                .is_err()
+        );
         assert!(vf.unlock(&Secret::new("eski-parola")).is_ok());
         assert!(!vf.previous_path().exists());
 

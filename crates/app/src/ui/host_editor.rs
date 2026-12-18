@@ -802,7 +802,8 @@ impl HostEditor {
         let forwards = match domain::forward::parse_list(&imp.forwards_row.text()) {
             Ok(list) => {
                 set_error(&imp.forwards_row, false);
-                let lines: Vec<String> = list.iter().map(|f| format!("• {}", f.describe())).collect();
+                let lines: Vec<String> =
+                    list.iter().map(|f| format!("• {}", f.describe())).collect();
                 imp.forwards_note.set_label(&lines.join("\n"));
                 imp.forwards_note.set_visible(!lines.is_empty());
                 imp.forwards_note.remove_css_class("error");

@@ -514,7 +514,12 @@ thread_local! {
 
 /// Açık sekme grupları.
 pub fn all_groups() -> Vec<SessionGroup> {
-    GROUPS.with(|g| g.borrow().iter().filter_map(glib::WeakRef::upgrade).collect())
+    GROUPS.with(|g| {
+        g.borrow()
+            .iter()
+            .filter_map(glib::WeakRef::upgrade)
+            .collect()
+    })
 }
 
 pub fn broadcast_all() -> bool {

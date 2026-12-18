@@ -105,10 +105,7 @@ pub fn arrange(
                     .iter()
                     .map(|g| GroupSummary {
                         name: g.clone(),
-                        hosts: counts
-                            .get(&g.as_str().to_lowercase())
-                            .copied()
-                            .unwrap_or(0),
+                        hosts: counts.get(&g.as_str().to_lowercase()).copied().unwrap_or(0),
                     })
                     .collect()
             },

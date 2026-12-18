@@ -1680,10 +1680,9 @@ impl Window {
         // Hostun anahtarı açıkça verilmemişse ssh `~/.ssh/config`teki
         // `IdentityFile`ları ya da varsayılan anahtarları dener: hangileri
         // olduğu `ssh -G` ile çözülür (yalnızca var olan dosyalar).
-        let needs_target = (spec.host().is_some()
-            && spec.identity().is_none()
-            && ctx.vault.is_unlocked())
-            || found.as_ref().is_some_and(|(_, c)| c.password.is_some());
+        let needs_target =
+            (spec.host().is_some() && spec.identity().is_none() && ctx.vault.is_unlocked())
+                || found.as_ref().is_some_and(|(_, c)| c.password.is_some());
         let target = if needs_target {
             match spec.resolve_command(&ctx.programs) {
                 Some(cmd) => askpass::resolve_target(&cmd).await,
@@ -2942,7 +2941,13 @@ fn output_file_name(page: &TerminalPage, ext: &str) -> String {
     let name: String = page
         .title()
         .chars()
-        .map(|c| if c.is_alphanumeric() || matches!(c, '.' | '-' | '_') { c } else { '-' })
+        .map(|c| {
+            if c.is_alphanumeric() || matches!(c, '.' | '-' | '_') {
+                c
+            } else {
+                '-'
+            }
+        })
         .collect();
     format!("{name}-{stamp}.{ext}")
 }

@@ -503,14 +503,15 @@ impl PreferencesDialog {
             }
         ));
 
-        imp.share_connections_row.connect_active_notify(glib::clone!(
-            #[weak(rename_to = dialog)]
-            self,
-            move |row| {
-                let on = row.is_active();
-                dialog.service().update(|s| s.hosts.share_connections = on);
-            }
-        ));
+        imp.share_connections_row
+            .connect_active_notify(glib::clone!(
+                #[weak(rename_to = dialog)]
+                self,
+                move |row| {
+                    let on = row.is_active();
+                    dialog.service().update(|s| s.hosts.share_connections = on);
+                }
+            ));
 
         imp.auto_lock_row.connect_selected_notify(glib::clone!(
             #[weak(rename_to = dialog)]
