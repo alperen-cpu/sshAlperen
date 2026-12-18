@@ -139,6 +139,15 @@ impl VaultService {
         Ok(())
     }
 
+    /// Kasa dosyasını olduğu gibi (şifreli) `dest`e kopyalar (ADR 0018).
+    pub async fn backup(&self, dest: std::path::PathBuf) -> Result<(), String> {
+        let file = self.file().cloned().ok_or("Kasa konumu yok")?;
+        gtk::gio::spawn_blocking(move || file.backup_to(&dest))
+            .await
+            .map_err(|_| "Yedeklenemedi".to_string())?
+            .map_err(|e| message(&e))
+    }
+
     // --- Otomatik kilit (ADR 0017) ---
 
     /// Sayacın denetim aralığı: kilit, süre dolduktan en geç bu kadar sonra.

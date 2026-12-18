@@ -127,6 +127,28 @@ impl VaultFile {
         Ok(vault)
     }
 
+    /// Kasa dosyasını olduğu gibi (şifreli) `dest`e kopyalar (ADR 0018). Kilit
+    /// açmak gerekmez, içerik çözülmez; yedek, alındığı andaki ana parolayla
+    /// açılır. Kopyalanan dosyanın kasa biçiminde olduğu denetlenir.
+    pub fn backup_to(&self, dest: &Path) -> Result<(), VaultError> {
+        let bytes = secure_fs::read_private_bytes(&self.path)?
+            .ok_or_else(|| VaultError::Corrupt("kasa dosyası yok".into()))?;
+        if bytes.len() < HEADER_LEN + 16 || &bytes[..MAGIC.len()] != MAGIC {
+            return Err(VaultError::Corrupt("tanınmayan biçim".into()));
+        }
+        let same = |a: &Path, b: &Path| match (a.canonicalize(), b.canonicalize()) {
+            (Ok(a), Ok(b)) => a == b,
+            _ => false,
+        };
+        if same(&self.path, dest) {
+            return Err(VaultError::Corrupt(
+                "yedek kasanın kendisinin yerine yazılamaz".into(),
+            ));
+        }
+        secure_fs::export_private(dest, &bytes)?;
+        Ok(())
+    }
+
     /// Kasayı açar. Yavaştır (Argon2): arayüz iş parçacığında çağrılmamalı.
     pub fn unlock(&self, password: &Secret) -> Result<UnlockedVault, VaultError> {
         let bytes = secure_fs::read_private_bytes(&self.path)?
@@ -303,6 +325,23 @@ mod tests {
             Err(VaultError::WrongPassword)
         ));
         assert!(matches!(f.create(&pw), Err(VaultError::AlreadyExists)));
+    }
+
+    #[test]
+    fn backup_is_an_identical_encrypted_copy() {
+        let dir = tempfile::tempdir().unwrap();
+        let vf = file(&dir);
+        let dest = dir.path().join("yedek.bin");
+        assert!(vf.backup_to(&dest).is_err(), "kasa yokken yedek olmaz");
+        vf.create(&Secret::new("dogru-parola-1")).unwrap();
+        vf.backup_to(&dest).unwrap();
+        assert_eq!(
+            std::fs::read(&dest).unwrap(),
+            std::fs::read(vf.path()).unwrap()
+        );
+        let copy = VaultFile::at(&dest);
+        assert!(copy.unlock(&Secret::new("dogru-parola-1")).is_ok());
+        assert!(vf.backup_to(vf.path()).is_err(), "kendi üstüne yazılmaz");
     }
 
     #[test]

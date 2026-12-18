@@ -1,4 +1,4 @@
-//! Kasa pencereleri: oluşturma, kilit açma, ana parolayı değiştirme.
+//! Kasa pencereleri: oluşturma, kilit açma, ana parolayı değiştirme, yedekleme.
 //! Kasa servisi `crate::model::VaultService`, kurallar ADR 0007.
 
 use std::rc::Rc;
@@ -282,4 +282,38 @@ pub fn change_password(
         });
     });
     dialog.present(Some(parent));
+}
+
+/// Kasayı yedekler (ADR 0018): kaydedilecek yer sorulur, kasa dosyası olduğu
+/// gibi (şifreli) kopyalanır. `on_result` başarıda yedeğin yolunu alır.
+pub fn backup(
+    parent: &impl IsA<gtk::Widget>,
+    vault: &VaultService,
+    on_result: impl FnOnce(Result<std::path::PathBuf, String>) + 'static,
+) {
+    if !vault.exists() {
+        on_result(Err("Henüz kasa yok".into()));
+        return;
+    }
+    let date = glib::DateTime::now_local()
+        .and_then(|d| d.format("%Y-%m-%d"))
+        .map(|d| format!("-{d}"))
+        .unwrap_or_default();
+    let dialog = gtk::FileDialog::builder()
+        .title("Kasayı yedekle")
+        .accept_label("Yedekle")
+        .initial_name(format!("sshalperen-kasa{date}.bin"))
+        .modal(true)
+        .build();
+    let root = parent.root().and_downcast::<gtk::Window>();
+    let vault = vault.clone();
+    dialog.save(root.as_ref(), gtk::gio::Cancellable::NONE, move |result| {
+        let Some(path) = result.ok().and_then(|f| f.path()) else {
+            return;
+        };
+        glib::spawn_future_local(async move {
+            let result = vault.backup(path.clone()).await.map(|()| path);
+            on_result(result);
+        });
+    });
 }

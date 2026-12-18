@@ -104,6 +104,15 @@ fn key_param(v: Option<&glib::Variant>) -> Option<KeyId> {
         .and_then(|s| KeyId::new(&s).ok())
 }
 
+/// Yedek bildirimi: dosya adı (tam yol uzun olabilir).
+pub(crate) fn backup_done(path: &std::path::Path) -> String {
+    let name = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    format!("Kasa yedeklendi: {name} (açmak için o anki ana parola gerekir)")
+}
+
 fn install_actions(klass: &mut <imp::KeychainPage as ObjectSubclass>::Class) {
     klass.install_action("keychain.unlock", None, |page, _, _| page.unlock());
     klass.install_action("keychain.change-password", None, |page, _, _| {
@@ -111,6 +120,13 @@ fn install_actions(klass: &mut <imp::KeychainPage as ObjectSubclass>::Class) {
         vault_ui::change_password(page, page.vault(), move |result| match result {
             Ok(()) => target.toast("Ana parola değiştirildi"),
             Err(e) => target.toast(&e),
+        });
+    });
+    klass.install_action("keychain.backup", None, |page, _, _| {
+        let target = page.clone();
+        vault_ui::backup(page, page.vault(), move |result| match result {
+            Ok(path) => target.toast(&backup_done(&path)),
+            Err(e) => target.toast(&format!("Kasa yedeklenemedi: {e}")),
         });
     });
     klass.install_action("keychain.forget-password", None, |page, _, _| {

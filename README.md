@@ -128,6 +128,9 @@ scrollback_lines = 10000
 
 [updates]
 check = true              # açılışta ve günde bir yeni sürümü denetle
+
+[vault]
+auto_lock_minutes = 0     # 0 kapalı; 5, 15, 30, 60: işlem yoksa kasayı kilitle
 ```
 
 | Dosya | İçerik |
@@ -138,6 +141,10 @@ check = true              # açılışta ve günde bir yeni sürümü denetle
 | `~/.config/sshalperen/vault.bin` | Şifreli kasa: parolalar ve anahtarlar |
 
 Dizin `0700`, dosyalar `0600`; başkasının yazabildiği dosya kullanılmaz.
+
+Kasa yedeği (Anahtarlık › ⋯ › Kasayı yedekle…) kasa dosyasının şifreli
+kopyasıdır ve alındığı andaki ana parolayla açılır. Geri yüklemek için
+uygulama kapalıyken yedeği `~/.config/sshalperen/vault.bin` olarak kopyalayın.
 Ayrıntılı tehdit modeli: [SECURITY.md](SECURITY.md).
 
 ## Geliştirme

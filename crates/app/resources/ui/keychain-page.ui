@@ -273,6 +273,10 @@
         <attribute name="action">keychain.forget-password</attribute>
       </item>
       <item>
+        <attribute name="label">⇩&#x2002;&#x2009;Kasayı yedekle…</attribute>
+        <attribute name="action">keychain.backup</attribute>
+      </item>
+      <item>
         <attribute name="label">⏲&#x2002;&#x2009;Otomatik kilitle…</attribute>
         <attribute name="action">win.preferences-vault</attribute>
       </item>

@@ -140,6 +140,36 @@ pub fn write_private_atomic(path: &Path, contents: &[u8]) -> Result<(), StoreErr
     Ok(())
 }
 
+/// Kullanıcının seçtiği yere (uygulama dizini dışında) `0600` izinle, atomik
+/// yazar: aynı dizinde geçici dosya, `fsync`, `rename`. Varsa dosyanın yerine
+/// geçer (üzerine yazma onayı dosya seçicide alınır). [`write_private_atomic`]
+/// tersine dizin oluşturmaz ve dizinin izinlerine dokunmaz: kullanıcının
+/// klasörüdür. Kasa yedeği için (ADR 0018).
+pub fn export_private(path: &Path, contents: &[u8]) -> Result<(), StoreError> {
+    let dir = path
+        .parent()
+        .filter(|d| !d.as_os_str().is_empty())
+        .ok_or_else(|| insecure(path, "üst dizin yok"))?;
+    if !fs::metadata(dir)
+        .map_err(|e| StoreError::io(dir, e))?
+        .is_dir()
+    {
+        return Err(insecure(dir, "dizin değil"));
+    }
+    let mut tmp = tempfile::NamedTempFile::new_in(dir).map_err(|e| StoreError::io(dir, e))?;
+    tmp.write_all(contents)
+        .map_err(|e| StoreError::io(tmp.path(), e))?;
+    tmp.as_file()
+        .sync_all()
+        .map_err(|e| StoreError::io(tmp.path(), e))?;
+    tmp.persist(path)
+        .map_err(|e| StoreError::io(path, e.error))?;
+    File::open(dir)
+        .and_then(|d| d.sync_all())
+        .map_err(|e| StoreError::io(dir, e))?;
+    Ok(())
+}
+
 fn insecure(path: &Path, reason: &str) -> StoreError {
     StoreError::InsecurePermissions {
         path: path.into(),
@@ -153,6 +183,22 @@ mod tests {
 
     fn mode(path: &Path) -> u32 {
         fs::metadata(path).unwrap().mode() & 0o777
+    }
+
+    #[test]
+    fn export_is_private_and_leaves_directory_alone() {
+        let root = tempfile::tempdir().unwrap();
+        let dir = root.path().join("Belgeler");
+        fs::create_dir(&dir).unwrap();
+        fs::set_permissions(&dir, fs::Permissions::from_mode(0o755)).unwrap();
+        let path = dir.join("yedek.bin");
+        fs::write(&path, b"eski").unwrap();
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o644)).unwrap();
+        export_private(&path, b"yeni").unwrap();
+        assert_eq!(fs::read(&path).unwrap(), b"yeni");
+        assert_eq!(mode(&path), 0o600);
+        assert_eq!(mode(&dir), 0o755);
+        assert!(export_private(&root.path().join("yok/yedek.bin"), b"x").is_err());
     }
 
     #[test]
