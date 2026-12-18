@@ -27,7 +27,7 @@ use domain::{
 use gtk::glib::subclass::Signal;
 use gtk::{gio, glib};
 
-use super::host_card::tag_color_class;
+use super::host_card::{os_badge, tag_color_class};
 use super::{dialogs, vault_ui};
 use crate::model::{LibraryService, VaultService};
 
@@ -82,13 +82,39 @@ mod imp {
     #[template(resource = "/io/github/alperen_cpu/SshAlperen/ui/host-editor.ui")]
     pub struct HostEditor {
         #[template_child]
-        pub title_widget: TemplateChild<adw::WindowTitle>,
+        pub title_label: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub subtitle_label: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub avatar_label: TemplateChild<gtk::Label>,
         #[template_child]
         pub cancel_button: TemplateChild<gtk::Button>,
         #[template_child]
         pub save_button: TemplateChild<gtk::Button>,
         #[template_child]
-        pub connection_group: TemplateChild<adw::PreferencesGroup>,
+        pub connection_group: TemplateChild<gtk::ListBox>,
+        #[template_child]
+        pub error_row: TemplateChild<gtk::ListBoxRow>,
+        #[template_child]
+        pub error_label: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub config_note_row: TemplateChild<gtk::ListBoxRow>,
+        #[template_child]
+        pub config_name_row: TemplateChild<gtk::ListBoxRow>,
+        #[template_child]
+        pub config_name_value: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub config_address_row: TemplateChild<gtk::ListBoxRow>,
+        #[template_child]
+        pub config_address_value: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub config_userport_row: TemplateChild<gtk::ListBoxRow>,
+        #[template_child]
+        pub config_userport_value: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub address_line_row: TemplateChild<gtk::ListBoxRow>,
+        #[template_child]
+        pub preview_row: TemplateChild<gtk::ListBoxRow>,
         #[template_child]
         pub label_row: TemplateChild<adw::EntryRow>,
         #[template_child]
@@ -98,11 +124,13 @@ mod imp {
         #[template_child]
         pub port_row: TemplateChild<adw::EntryRow>,
         #[template_child]
-        pub preview_row: TemplateChild<adw::ActionRow>,
+        pub preview_label: TemplateChild<gtk::Label>,
         #[template_child]
-        pub auth_group: TemplateChild<adw::PreferencesGroup>,
+        pub preview_caption: TemplateChild<gtk::Label>,
         #[template_child]
-        pub method_row: TemplateChild<adw::ActionRow>,
+        pub auth_group: TemplateChild<gtk::Box>,
+        #[template_child]
+        pub method_row: TemplateChild<gtk::ListBoxRow>,
         #[template_child]
         pub method_password: TemplateChild<gtk::ToggleButton>,
         #[template_child]
@@ -110,7 +138,7 @@ mod imp {
         #[template_child]
         pub method_file: TemplateChild<gtk::ToggleButton>,
         #[template_child]
-        pub vault_locked_row: TemplateChild<adw::ActionRow>,
+        pub vault_locked_row: TemplateChild<gtk::Box>,
         #[template_child]
         pub vault_unlock_button: TemplateChild<gtk::Button>,
         #[template_child]
@@ -120,9 +148,9 @@ mod imp {
         #[template_child]
         pub key_passphrase_row: TemplateChild<adw::PasswordEntryRow>,
         #[template_child]
-        pub import_group: TemplateChild<adw::PreferencesGroup>,
+        pub import_group: TemplateChild<gtk::Box>,
         #[template_child]
-        pub import_row: TemplateChild<adw::ButtonRow>,
+        pub import_row: TemplateChild<gtk::Button>,
         #[template_child]
         pub identity_row: TemplateChild<adw::EntryRow>,
         #[template_child]
@@ -136,15 +164,17 @@ mod imp {
         #[template_child]
         pub tags_row: TemplateChild<adw::EntryRow>,
         #[template_child]
-        pub tags_preview_row: TemplateChild<adw::PreferencesRow>,
+        pub tags_preview_row: TemplateChild<gtk::ListBoxRow>,
         #[template_child]
         pub tags_preview: TemplateChild<gtk::FlowBox>,
         #[template_child]
         pub favorite_row: TemplateChild<adw::SwitchRow>,
         #[template_child]
-        pub danger_group: TemplateChild<adw::PreferencesGroup>,
+        pub danger_group: TemplateChild<gtk::Box>,
         #[template_child]
-        pub delete_row: TemplateChild<adw::ButtonRow>,
+        pub delete_row: TemplateChild<gtk::Button>,
+        /// Etiket çiplerinin sonundaki "ekle, Enter" girişi (koddan kurulur).
+        pub tag_input: OnceCell<gtk::Text>,
 
         pub library: OnceCell<LibraryService>,
         pub vault: OnceCell<VaultService>,
@@ -224,11 +254,13 @@ impl HostEditor {
     }
 
     fn set_subtitle(&self, subtitle: &str) {
-        self.imp().title_widget.set_subtitle(subtitle);
+        let label = &self.imp().subtitle_label;
+        label.set_label(subtitle);
+        label.set_visible(!subtitle.is_empty());
     }
 
     fn set_title(&self, title: &str) {
-        self.imp().title_widget.set_title(title);
+        self.imp().title_label.set_label(title);
     }
 
     /// Paneli kapatır (ana sayfa gizler).
@@ -272,7 +304,7 @@ impl HostEditor {
         if imp.label_row.is_editable() {
             imp.label_row.grab_focus();
         } else {
-            imp.tags_row.grab_focus();
+            self.tag_input().grab_focus();
         }
     }
 
@@ -351,11 +383,11 @@ impl HostEditor {
                 return;
             }
             KeyChoice::Vault(id) => {
-                row.set_title("Anahtar parolası (varsa; anahtarlıktaki anahtara kaydedilir)");
+                row.set_title("Anahtar parolası (anahtarlıktaki anahtara kaydedilir)");
                 data.key(&id).and_then(|k| k.passphrase.clone())
             }
             KeyChoice::File => {
-                row.set_title("Anahtar dosyasının parolası (varsa)");
+                row.set_title("Anahtar dosyasının parolası (varsa; bu hosta kaydedilir)");
                 self.target()
                     .key()
                     .and_then(|k| data.credential(&k).and_then(|c| c.key_passphrase.clone()))
@@ -406,6 +438,12 @@ impl HostEditor {
             .set_visible(unlocked && imp.method_vault.is_active());
         imp.identity_row
             .set_visible(matches!(self.key_choice(), KeyChoice::File));
+        imp.password_row
+            .set_title(if imp.method_password.is_active() {
+                "Parola"
+            } else {
+                "Parola (anahtar olmazsa denenir)"
+            });
     }
 
     fn library(&self) -> &LibraryService {
@@ -426,6 +464,12 @@ impl HostEditor {
         };
 
         let os = meta.os().map(|os| format!("{os} · ")).unwrap_or_default();
+        if let Some(kind) = meta.os() {
+            let (letter, class) = os_badge(Some(kind));
+            imp.avatar_label.set_label(letter);
+            imp.avatar_label.add_css_class(class);
+            imp.avatar_label.set_visible(true);
+        }
         match target {
             EditTarget::New(_) => {
                 self.set_title("Yeni host");
@@ -444,13 +488,13 @@ impl HostEditor {
                 self.set_subtitle(&format!("{os}uygulamada kayıtlı"));
             }
             EditTarget::Config(entry) => {
-                self.set_title("Hostu düzenle");
-                self.set_subtitle(&format!("{os}~/.ssh/config"));
-                imp.connection_group.set_description(Some(
-                    "Bu host ~/.ssh/config dosyasından okunuyor. Bağlantı bilgileri orada \
-                     değiştirilir ya da aşağıdan uygulamaya aktarılır; burada grup, etiket \
-                     ve favori düzenlenir.",
-                ));
+                self.set_title(entry.alias.as_str());
+                let line = entry
+                    .line
+                    .map(|n| format!(" · satır {n}"))
+                    .unwrap_or_default();
+                self.set_subtitle(&format!("{os}~/.ssh/config{line}"));
+                imp.config_note_row.set_visible(true);
                 imp.label_row.set_text(entry.alias.as_str());
                 imp.hostname_row
                     .set_text(entry.hostname.as_deref().unwrap_or(entry.alias.as_str()));
@@ -460,6 +504,26 @@ impl HostEditor {
                 for row in self.connection_rows() {
                     row.set_editable(false);
                 }
+                // Tuvaldeki gibi salt okunur üç satır; düzenleme alanları ve
+                // önizleme gizlenir (değerleri yine yukarıda doldurulur).
+                imp.config_name_value.set_label(entry.alias.as_str());
+                imp.config_address_value
+                    .set_label(entry.hostname.as_deref().unwrap_or(entry.alias.as_str()));
+                imp.config_userport_value.set_label(&format!(
+                    "{} · {}",
+                    entry.user.as_deref().unwrap_or("—"),
+                    entry.port.unwrap_or(22)
+                ));
+                for row in [
+                    &imp.config_name_row,
+                    &imp.config_address_row,
+                    &imp.config_userport_row,
+                ] {
+                    row.set_visible(true);
+                }
+                imp.label_row.set_visible(false);
+                imp.address_line_row.set_visible(false);
+                imp.preview_row.set_visible(false);
                 imp.auth_group.set_visible(false);
                 imp.import_group.set_visible(true);
             }
@@ -531,6 +595,18 @@ impl HostEditor {
 
     fn connect_signals(&self) {
         let imp = self.imp();
+        // Adres satırındaki alanların doğal genişliği küçük tutulur; yoksa
+        // GtkText'in geniş doğal boyu port sütununu büyütür (tuvalde 1fr 1fr 84px).
+        for (row, chars) in [
+            (&imp.hostname_row, 4),
+            (&imp.user_row, 4),
+            (&imp.port_row, 5),
+        ] {
+            if let Some(text) = row.delegate().and_downcast::<gtk::Text>() {
+                text.set_width_chars(chars);
+                text.set_max_width_chars(chars);
+            }
+        }
         let rows = self.connection_rows().into_iter().chain([
             imp.identity_row.get(),
             imp.jump_row.get(),
@@ -595,7 +671,7 @@ impl HostEditor {
             self,
             move |_| vault_ui::unlock(&editor, editor.vault(), None, None, |_| {})
         ));
-        imp.import_row.connect_activated(glib::clone!(
+        imp.import_row.connect_clicked(glib::clone!(
             #[weak(rename_to = editor)]
             self,
             move |_| editor.import_config()
@@ -612,7 +688,7 @@ impl HostEditor {
             self,
             move |_| editor.save()
         ));
-        imp.delete_row.connect_activated(glib::clone!(
+        imp.delete_row.connect_clicked(glib::clone!(
             #[weak(rename_to = editor)]
             self,
             move |_| editor.ask_delete()
@@ -651,6 +727,16 @@ impl HostEditor {
             };
             // Boş adres için daha yazılmamış formu kırmızıya boyama.
             let pristine_hostname = draft.hostname.trim().is_empty();
+            // İlk hatanın açıklaması bağlantı kutusunun içinde (tuvaldeki gibi).
+            let message = match &result {
+                Err(errors) => errors
+                    .iter()
+                    .find(|(f, _)| !(*f == DraftField::Hostname && pristine_hostname))
+                    .map(|(f, e)| format!("{}: {e}", field_name(*f))),
+                Ok(_) => None,
+            };
+            imp.error_row.set_visible(message.is_some());
+            imp.error_label.set_label(message.as_deref().unwrap_or(""));
             for (row, field) in [
                 (&imp.label_row, DraftField::Label),
                 (&imp.hostname_row, DraftField::Hostname),
@@ -695,11 +781,11 @@ impl HostEditor {
 
         let tags: Vec<TagName> = match parse_tags(&imp.tags_row.text()) {
             Ok(tags) => {
-                set_error(&imp.tags_row, false);
+                imp.tags_preview_row.remove_css_class("error");
                 tags
             }
             Err(_) => {
-                set_error(&imp.tags_row, true);
+                imp.tags_preview_row.add_css_class("error");
                 ok = false;
                 Vec::new()
             }
@@ -737,7 +823,7 @@ impl HostEditor {
 
     /// Komut önizlemesi: form geçerliyken bağlanırken çalışacak komut.
     fn refresh_preview(&self, form: Option<&Valid>) {
-        let row = &self.imp().preview_row;
+        let imp = self.imp();
         let text = match (self.target(), form) {
             (EditTarget::Config(entry), _) => {
                 SessionSpec::ssh(Destination::Alias(entry.alias.clone())).preview()
@@ -751,52 +837,126 @@ impl HostEditor {
             ) => conn.session().preview(),
             _ => "Adres geçerli olunca görünür".to_string(),
         };
-        row.set_subtitle(&text);
+        imp.preview_label.set_label(&text);
         // Kasadaki anahtar bağlanırken geçici dosyaya çıkarılıp `-i` ile eklenir;
-        // önizlemede yoktur, başlık bunu söyler.
+        // önizlemede yoktur, açıklama bunu söyler.
         let vault_key = !matches!(self.target(), EditTarget::Config(_))
             && matches!(self.key_choice(), KeyChoice::Vault(_));
-        row.set_title(if vault_key {
-            "Komut · kasadaki anahtar bağlanırken -i ile eklenir"
+        imp.preview_caption.set_label(if vault_key {
+            "Komut önizlemesi · anahtar -i ile eklenir"
         } else {
-            "Komut"
+            "Komut önizlemesi"
         });
     }
 
-    /// Etiket alanındaki etiketlerin renkli çipleri; ✕ etiketi alandan çıkarır.
+    /// Etiket alanındaki etiketlerin çipleri (gri zemin, renkli nokta, ✕) ve
+    /// sonunda "ekle, Enter" girişi. Model gizli `tags_row` metnidir.
     fn refresh_tag_chips(&self) {
         let imp = self.imp();
         let tags = parse_tags(&imp.tags_row.text()).unwrap_or_default();
+        let input = self.tag_input();
         imp.tags_preview.remove_all();
-        imp.tags_preview_row.set_visible(!tags.is_empty());
         for tag in &tags {
             let chip = gtk::Box::builder()
-                .spacing(2)
-                .css_classes(["tag-chip", "tag-chip-edit", tag_color_class(tag.as_str())])
+                .spacing(5)
+                .css_classes(["tag-chip", "editor-chip"])
                 .build();
+            chip.append(
+                &gtk::Box::builder()
+                    .valign(gtk::Align::Center)
+                    .css_classes(["chip-dot", tag_color_class(tag.as_str())])
+                    .build(),
+            );
             chip.append(&gtk::Label::new(Some(tag.as_str())));
             let remove = gtk::Button::builder()
-                .icon_name("window-close-symbolic")
+                .label("✕")
                 .tooltip_text(format!("“{tag}” etiketini çıkar"))
-                .css_classes(["flat", "circular", "tag-remove"])
+                .css_classes(["tag-remove"])
                 .build();
             let name = tag.clone();
             remove.connect_clicked(glib::clone!(
                 #[weak(rename_to = editor)]
                 self,
-                move |_| {
-                    let row = &editor.imp().tags_row;
-                    let rest: Vec<TagName> = parse_tags(&row.text())
-                        .unwrap_or_default()
-                        .into_iter()
-                        .filter(|t| t != &name)
-                        .collect();
-                    row.set_text(&format_tags(&rest));
-                }
+                move |_| editor.remove_tag(&name)
             ));
             chip.append(&remove);
             imp.tags_preview.append(&chip);
         }
+        imp.tags_preview.append(&input);
+        // Çipler ve giriş kendi genişliğinde kalsın (FlowBox hücresi doldurmasın).
+        let mut child = imp.tags_preview.first_child();
+        while let Some(c) = child {
+            c.set_halign(gtk::Align::Start);
+            child = c.next_sibling();
+        }
+    }
+
+    /// "ekle, Enter" girişi: Enter yazılan etiketleri ekler; boşken geri
+    /// silme son etiketi çıkarır.
+    fn tag_input(&self) -> gtk::Text {
+        self.imp()
+            .tag_input
+            .get_or_init(|| {
+                let input = gtk::Text::builder()
+                    .placeholder_text("ekle, Enter")
+                    .width_chars(10)
+                    .css_classes(["tag-input"])
+                    .build();
+                input.connect_activate(glib::clone!(
+                    #[weak(rename_to = editor)]
+                    self,
+                    move |input| {
+                        let typed = input.text().to_string();
+                        if typed.trim().is_empty() {
+                            return;
+                        }
+                        let row = &editor.imp().tags_row;
+                        let current = row.text().to_string();
+                        let joined = if current.trim().is_empty() {
+                            typed
+                        } else {
+                            format!("{current}, {typed}")
+                        };
+                        row.set_text(&joined);
+                        input.set_text("");
+                        input.grab_focus();
+                    }
+                ));
+                let keys = gtk::EventControllerKey::new();
+                keys.connect_key_pressed(glib::clone!(
+                    #[weak(rename_to = editor)]
+                    self,
+                    #[weak]
+                    input,
+                    #[upgrade_or]
+                    glib::Propagation::Proceed,
+                    move |_, key, _, _| {
+                        if key == gtk::gdk::Key::BackSpace && input.text().is_empty() {
+                            let tags =
+                                parse_tags(&editor.imp().tags_row.text()).unwrap_or_default();
+                            if let Some(last) = tags.last() {
+                                editor.remove_tag(last);
+                                input.grab_focus();
+                                return glib::Propagation::Stop;
+                            }
+                        }
+                        glib::Propagation::Proceed
+                    }
+                ));
+                input.add_controller(keys);
+                input
+            })
+            .clone()
+    }
+
+    fn remove_tag(&self, name: &TagName) {
+        let row = &self.imp().tags_row;
+        let rest: Vec<TagName> = parse_tags(&row.text())
+            .unwrap_or_default()
+            .into_iter()
+            .filter(|t| t != name)
+            .collect();
+        row.set_text(&format_tags(&rest));
     }
 
     fn save(&self) {
@@ -909,6 +1069,18 @@ impl HostEditor {
                 }
             },
         );
+    }
+}
+
+/// Hata açıklamasında alanın adı.
+fn field_name(field: DraftField) -> &'static str {
+    match field {
+        DraftField::Label => "Geçersiz ad",
+        DraftField::Hostname => "Geçersiz adres",
+        DraftField::User => "Geçersiz kullanıcı",
+        DraftField::Port => "Geçersiz port",
+        DraftField::Identity => "Geçersiz anahtar dosyası",
+        DraftField::Jump => "Geçersiz ara sunucu",
     }
 }
 

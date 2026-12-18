@@ -1388,10 +1388,373 @@ actionbar.selection-bar button.bar-done {
   border-bottom: 1px solid alpha(@borders, 0.6);
 }
 
-/* Sağdan açılan host düzenleme paneli (host_editor.rs). */
+/* Sağdan açılan host düzenleme paneli (host_editor.rs), tuvaldeki gibi:
+   beyaz başlık, gri zemin, büyük harfli bölüm başlıkları, kenarlıklı kutular. */
 .host-editor-panel {
-  background-color: @window_bg_color;
-  border-left: 1px solid @borders;
+  background-color: var(--ls-surface-2);
+  box-shadow: inset 1px 0 var(--ls-line), -18px 0 40px rgba(16, 24, 40, 0.18);
+}
+
+.editor-header {
+  min-height: 60px;
+  padding: 0 14px;
+  background-color: var(--ls-surface);
+  box-shadow: inset 0 -1px var(--ls-line), inset 1px 0 var(--ls-line);
+}
+
+.editor-close {
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0;
+  border-radius: 8px;
+  background-color: var(--ls-bg);
+  box-shadow: none;
+  color: var(--ls-fg);
+  font-weight: 400;
+}
+
+.editor-close:hover {
+  background-color: var(--ls-hover);
+}
+
+.host-avatar.editor-avatar {
+  min-width: 34px;
+  min-height: 34px;
+}
+
+.editor-title {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ls-fg);
+}
+
+.editor-subtitle {
+  font-size: 12px;
+  color: var(--ls-muted);
+}
+
+button.editor-save {
+  min-height: 34px;
+  padding: 0 16px;
+  border-radius: 9px;
+  background-color: var(--ls-accent);
+  color: var(--ls-accent-fg);
+  font-weight: 600;
+  box-shadow: none;
+}
+
+button.editor-save:hover {
+  background-color: mix(var(--ls-accent), white, 0.1);
+}
+
+button.editor-save:disabled {
+  opacity: 0.5;
+}
+
+.editor-body {
+  padding: 14px 16px;
+}
+
+.editor-section {
+  margin: 4px 2px 0;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--ls-muted);
+}
+
+.vault-note {
+  margin-top: 4px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--ls-accent);
+}
+
+list.editor-box {
+  border-radius: 14px;
+  background-color: var(--ls-surface);
+  border: 1px solid var(--ls-line);
+}
+
+list.editor-box > row {
+  border-bottom: 1px solid var(--ls-row-line);
+  background: none;
+}
+
+list.editor-box > row:last-child {
+  border-bottom: none;
+}
+
+list.editor-box > row:first-child {
+  border-radius: 13px 13px 0 0;
+}
+
+list.editor-box > row:last-child {
+  border-radius: 0 0 13px 13px;
+}
+
+/* Satır içi alanlar: küçük gri başlık, altında değer (tuvalde .f). */
+.host-editor-panel row.entry,
+.host-editor-panel row.combo,
+.host-editor-panel row.switch {
+  min-height: 0;
+  padding: 6px 8px;
+  background: none;
+}
+
+/* Combo ve anahtar satırlarında Adw'nin iç boşluğu yok: tuvaldeki 14px burada verilir. */
+.host-editor-panel row.combo,
+.host-editor-panel row.switch {
+  padding: 7px 14px;
+}
+
+.host-editor-panel row.combo > box.header > box.title,
+.host-editor-panel row.switch > box.header > box.title {
+  padding: 0;
+  margin: 0;
+}
+
+.host-editor-panel row.entry > box.header,
+.host-editor-panel row.combo > box.header,
+.host-editor-panel row.switch > box.header {
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+}
+
+.host-editor-panel row.entry .subtitle,
+.host-editor-panel row.entry .title .dim-label {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--ls-muted);
+  opacity: 1;
+}
+
+.host-editor-panel row.combo .title {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--ls-muted);
+}
+
+/* Grupta seçili değer başlığın altında (tuvalde .f). */
+.host-editor-panel row.combo .subtitle {
+  font-size: 13.5px;
+  color: var(--ls-fg);
+  opacity: 1;
+}
+
+.host-editor-panel row.entry text {
+  font-size: 13.5px;
+  color: var(--ls-fg);
+}
+
+.host-editor-panel row.entry.mono-entry text {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 12.5px;
+}
+
+/* Kalem simgesi tuvalde yok; Adw görünmezken de yer ayırdığı için sıfırlanır. */
+.host-editor-panel row.entry .editable-area > image.edit-icon,
+.host-editor-panel row.entry .editable-area > image.indicator,
+.host-editor-panel row.entry .editable-area > button.apply-button,
+.host-editor-panel row.entry .editable-area > button.apply-button > image {
+  -gtk-icon-size: 1px;
+  min-width: 0;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+  opacity: 0;
+}
+
+.host-editor-panel row.entry.error {
+  background-color: #fef2f2;
+}
+
+.host-editor-panel row.entry.error .subtitle,
+.host-editor-panel row.entry.error .title .dim-label {
+  color: #b42318;
+}
+
+.address-line > box > row.entry {
+  border-radius: 0;
+}
+
+.host-editor-panel row.entry.field-left-line {
+  border-left: 1px solid var(--ls-row-line);
+}
+
+.field-divider {
+  min-width: 1px;
+  background-color: var(--ls-row-line);
+}
+
+.field-error-row {
+  padding: 6px 14px;
+  background-color: #fef2f2;
+  color: #b42318;
+  font-size: 11.5px;
+}
+
+list.editor-box > row.readonly-field {
+  padding: 6px 14px;
+}
+
+.readonly-value {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 12.5px;
+  color: var(--ls-chip-fg);
+}
+
+list.editor-box > row.note-line {
+  padding: 6px 14px;
+  min-height: 30px;
+  background-color: var(--ls-surface-2);
+  font-size: 12px;
+  color: var(--ls-muted);
+}
+
+.command-preview {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 12.5px;
+  color: var(--ls-fg);
+}
+
+.field-label {
+  font-size: 11.5px;
+  font-weight: 500;
+  color: var(--ls-muted);
+}
+
+list.editor-box > row.tags-line {
+  padding: 6px 14px;
+}
+
+list.editor-box > row.tags-line.error {
+  background-color: #fef2f2;
+}
+
+.tags-preview {
+  padding: 0;
+}
+
+.tags-preview > flowboxchild {
+  padding: 0;
+  min-height: 0;
+}
+
+.tag-chip.editor-chip {
+  min-height: 22px;
+  padding: 0 6px 0 8px;
+  border-radius: 6px;
+  background-color: var(--ls-bg);
+  color: var(--ls-fg);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.tag-remove {
+  min-width: 14px;
+  min-height: 14px;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--ls-muted);
+  font-size: 11px;
+  font-weight: 400;
+}
+
+text.tag-input {
+  min-height: 22px;
+  font-size: 12.5px;
+  color: var(--ls-fg);
+}
+
+text.tag-input > placeholder {
+  color: #6b7280;
+}
+
+/* Yöntem seçimi: üç eşit düğme (Parola / Anahtarlıktan / Anahtar dosyası). */
+.host-editor-panel .method-switch {
+  padding: 8px;
+}
+
+.host-editor-panel .method-switch > button {
+  min-height: 30px;
+  padding: 0;
+  border-radius: 8px;
+  background-color: var(--ls-bg);
+  box-shadow: none;
+  color: var(--ls-muted);
+  font-weight: 400;
+}
+
+.host-editor-panel .method-switch > button:checked {
+  background-color: var(--ls-selected);
+  color: var(--ls-selected-fg);
+  font-weight: 600;
+}
+
+/* Kasa kilitli kartı (sarı). */
+.locked-card {
+  padding: 12px 14px;
+  border-radius: 14px;
+  background-color: var(--ls-locked-bg);
+  box-shadow: inset 0 0 0 1px var(--ls-locked-line);
+}
+
+.locked-card-icon {
+  min-width: 32px;
+  min-height: 32px;
+  border-radius: 9px;
+  background-color: var(--ls-warn-bg);
+  color: var(--ls-warn-fg);
+}
+
+.locked-card-text {
+  font-size: 12px;
+  color: var(--ls-muted);
+}
+
+button.outline-button {
+  min-height: 30px;
+  padding: 0 12px;
+  border-radius: 8px;
+  background-color: var(--ls-surface);
+  box-shadow: inset 0 0 0 1px #d9dde3;
+  color: var(--ls-fg);
+  font-weight: 600;
+}
+
+button.outline-button:hover {
+  background-color: var(--ls-hover);
+}
+
+/* Config hostunu uygulamaya aktarma kartı (yeşil). */
+.import-card {
+  padding: 12px 14px;
+  border-radius: 14px;
+  background-color: #f0fdf8;
+  box-shadow: inset 0 0 0 1px #a7f3d0;
+}
+
+.import-text {
+  font-size: 12px;
+  color: #374151;
+}
+
+button.danger-outline {
+  min-height: 38px;
+  margin-top: 4px;
+  border-radius: 12px;
+  background-color: var(--ls-surface);
+  box-shadow: inset 0 0 0 1px #fecaca;
+  color: #b42318;
+  font-weight: 600;
+}
+
+button.danger-outline:hover {
+  background-color: #fef2f2;
 }
 
 /* Bölünmüş ekran: odaktaki bölme ince vurgu çizgisiyle belli olur
@@ -1467,28 +1830,7 @@ actionbar.selection-bar button.bar-done {
   .tag-chip.tag-c7 { color: #cbd5e1; }
 }
 
-/* Host paneli (host_editor.rs): komut önizlemesi ve etiket çipleri. */
-.command-preview .subtitle {
-  font-family: monospace;
-  font-size: 0.9em;
-  color: var(--ls-fg);
-}
-
-.tags-preview {
-  padding: 10px 12px;
-}
-
-.tag-chip.tag-chip-edit {
-  padding: 1px 2px 1px 8px;
-}
-
-.tag-remove {
-  min-width: 18px;
-  min-height: 18px;
-  padding: 0;
-  -gtk-icon-size: 10px;
-}
-
+/* Anahtar panelindeki yöntem seçimi (key_editor). */
 .method-switch button {
   padding: 2px 10px;
 }

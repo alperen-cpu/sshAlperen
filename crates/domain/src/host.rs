@@ -20,6 +20,9 @@ pub struct HostEntry {
     /// `ProxyCommand` tanımlı mı (`none` dışında). Değeri hiçbir yerde
     /// kullanılmaz; yalnızca hosta doğrudan ulaşılamayacağını bildirir.
     pub proxy_command: bool,
+    /// Ana config dosyasında ilk `Host` satırının numarası (1'den); host
+    /// `Include` ile geldiyse `None`. Yalnızca arayüzde gösterilir.
+    pub line: Option<usize>,
 }
 
 impl HostEntry {
@@ -32,6 +35,7 @@ impl HostEntry {
             identity_file: None,
             proxy_jump: None,
             proxy_command: false,
+            line: None,
         }
     }
 
@@ -71,6 +75,7 @@ mod tests {
             identity_file: None,
             proxy_jump: None,
             proxy_command: false,
+            line: None,
         }
     }
 

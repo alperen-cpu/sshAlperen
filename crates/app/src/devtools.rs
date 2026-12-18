@@ -9,7 +9,8 @@
 //! `home.` önekli olanlar ana ekranın eylemleridir; `sftp-tab` SFTP sekmesine geçer; `update-banner=available` örnek
 //! güncelleme şeridini gösterir; `nav=6` kenar çubuğunda o satırı seçer;
 //! `activate=group-tile:0` o CSS sınıfındaki n. bileşeni etkinleştirir;
-//! `type=metin` arama kutusuna yazar; `toast=restore` örnek bildirim gösterir).
+//! `type=metin` arama kutusuna yazar; `toast=restore` örnek bildirim gösterir;
+//! `vault-demo` geçici ev dizininde boş bir kasa açar).
 //!
 //! `SSHALPEREN_SMOKE=1` (duman testi): normal akışta açılmayan bileşenlerin
 //! şablonlarını bir kez yükler ki şablon/kod uyuşmazlığı yakalansın.
@@ -190,6 +191,13 @@ fn run_actions(window: &gtk::Window, actions: &str) {
         if action == "update-banner" {
             if let Some(win) = window.downcast_ref::<crate::ui::Window>() {
                 win.show_sample_update(param.as_ref().and_then(|p| p.str()).unwrap_or(""));
+            }
+            continue;
+        }
+        // `vault-demo`: geçici ev dizininde boş, açık bir kasa (görüntü için).
+        if action == "vault-demo" {
+            if let Some(win) = window.downcast_ref::<crate::ui::Window>() {
+                win.open_sample_vault();
             }
             continue;
         }

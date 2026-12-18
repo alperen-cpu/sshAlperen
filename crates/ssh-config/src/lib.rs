@@ -55,8 +55,9 @@ struct Block {
 #[derive(Default)]
 struct Parser {
     blocks: Vec<Block>,
-    /// Somut host adları, ilk görülme sırasıyla.
-    aliases: Vec<HostAlias>,
+    /// Somut host adları, ilk görülme sırasıyla; yanında ana dosyadaki satır
+    /// numarası (Include ile gelenlerde yok).
+    aliases: Vec<(HostAlias, Option<usize>)>,
     warnings: Vec<String>,
 }
 
@@ -68,7 +69,7 @@ impl Parser {
     }
 
     fn read_text(&mut self, text: &str, base_dir: Option<&Path>, depth: usize) {
-        for line in text.lines() {
+        for (index, line) in text.lines().enumerate() {
             let Some((key, args)) = split_line(line) else {
                 continue;
             };
@@ -76,7 +77,10 @@ impl Parser {
                 "host" => {
                     for a in args.iter().filter(|a| !is_pattern(a)) {
                         match HostAlias::new(a.as_str()) {
-                            Ok(alias) if !self.aliases.contains(&alias) => self.aliases.push(alias),
+                            Ok(alias) if !self.aliases.iter().any(|(x, _)| x == &alias) => {
+                                let line = (depth == 0).then_some(index + 1);
+                                self.aliases.push((alias, line));
+                            }
                             Ok(_) => {}
                             Err(e) => self.warnings.push(format!("Host {a:?} atlandı: {e}")),
                         }
@@ -143,8 +147,9 @@ impl Parser {
         let hosts = self
             .aliases
             .into_iter()
-            .map(|alias| {
+            .map(|(alias, line)| {
                 let mut host = HostEntry::new(alias);
+                host.line = line;
                 let mut seen_proxy_command = false;
                 let name = host.alias.as_str().to_string();
                 for block in &self.blocks {
@@ -293,6 +298,8 @@ mod tests {
             "Host web\n  HostName 10.0.0.5\n  user deploy\n  PORT 2222\n\nHost db\n  Hostname db.local\n",
         );
         assert_eq!(aliases(&r), ["web", "db"]);
+        assert_eq!(r.hosts[0].line, Some(1));
+        assert_eq!(r.hosts[1].line, Some(6));
         assert_eq!(r.hosts[0].subtitle(), "deploy@10.0.0.5:2222");
         assert_eq!(r.hosts[1].subtitle(), "db.local");
     }
@@ -359,6 +366,9 @@ mod tests {
         let r = load(&dir.path().join("config"), dir.path()).unwrap();
         assert_eq!(aliases(&r), ["extra", "main"]);
         assert_eq!(r.hosts[0].user.as_deref(), Some("bob"));
+        // Satır numarası yalnızca ana dosyadaki hostlar için.
+        assert_eq!(r.hosts[0].line, None);
+        assert_eq!(r.hosts[1].line, Some(2));
 
         let r = load(&dir.path().join("nope"), dir.path()).unwrap();
         assert!(r.hosts.is_empty());

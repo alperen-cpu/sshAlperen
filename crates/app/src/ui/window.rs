@@ -334,6 +334,21 @@ impl Window {
         self.imp().update_release.replace(Some(release));
     }
 
+    /// Ekran görüntüsü için açık kasa (`devtools`, `vault-demo`): yalnızca
+    /// görüntü kipinde ve hiç kasa yokken (geçici ev dizini) boş bir kasa
+    /// oluşturur. Var olan kasaya hiç dokunmaz.
+    pub fn open_sample_vault(&self) {
+        let vault = self.ctx().vault.clone();
+        if !crate::devtools::screenshot_requested() || vault.exists() {
+            return;
+        }
+        glib::spawn_future_local(async move {
+            if let Err(e) = vault.unlock(domain::Secret::new("ornek-kasa")).await {
+                tracing::warn!("örnek kasa açılamadı: {e}");
+            }
+        });
+    }
+
     /// Ekran görüntüsü için örnek güncelleme şeridi (`devtools`):
     /// `available`, `progress`, `done`, `error`.
     pub fn show_sample_update(&self, state: &str) {
