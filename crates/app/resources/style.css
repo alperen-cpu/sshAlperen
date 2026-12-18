@@ -3016,6 +3016,11 @@ list.editor-box > row.action-line:hover {
   color: var(--ls-muted);
 }
 
+/* Port yönlendirme kuralının hatası (host paneli). */
+.editor-note.error {
+  color: var(--ls-error);
+}
+
 /* "Sunucuya yükle…" bağlantısı (anahtar paneli). */
 .editor-note link {
   color: var(--ls-accent-text);

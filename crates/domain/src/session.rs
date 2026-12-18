@@ -5,6 +5,7 @@ use std::path::Path;
 
 use thiserror::Error;
 
+use crate::forward::PortForward;
 use crate::library::HostKey;
 use crate::os::OS_PROBE;
 use crate::validate::{HostAlias, Hostname, IdentityFile, Port, Username, ValidationError};
@@ -163,6 +164,8 @@ pub enum SessionSpec {
         host: Option<HostKey>,
         identity: Option<IdentityFile>,
         jump: Option<JumpHosts>,
+        /// Kayıtlı port yönlendirmeleri (ADR 0022); yalnızca terminal oturumunda.
+        forwards: Vec<PortForward>,
     },
     LocalShell,
 }
@@ -202,6 +205,7 @@ impl SessionSpec {
             host: None,
             identity: None,
             jump: None,
+            forwards: Vec::new(),
         }
     }
 
@@ -260,8 +264,8 @@ impl SessionSpec {
     /// bağlantıyı kullanır.
     pub fn command(&self, programs: &Programs, control: Option<&RuntimePath>) -> CommandLine {
         match self {
-            SessionSpec::Ssh { .. } => {
-                let extra: Vec<String> = control
+            SessionSpec::Ssh { forwards, .. } => {
+                let mut extra: Vec<String> = control
                     .map(|c| {
                         [
                             "-o",
@@ -275,6 +279,11 @@ impl SessionSpec {
                         .to_vec()
                     })
                     .unwrap_or_default();
+                // Yönlendirmeler yalnızca terminal oturumunda (algılama, SFTP,
+                // `ssh -G` aynı portu ikinci kez açmaya çalışmasın).
+                for forward in forwards {
+                    extra.extend(forward.args());
+                }
                 self.ssh_argv(programs, &extra, None)
             }
             SessionSpec::LocalShell => CommandLine {
@@ -603,6 +612,7 @@ Host key verification failed.\n";
             host: None,
             identity: None,
             jump: None,
+            forwards: Vec::new(),
         };
         assert_eq!(titled.subtitle().as_deref(), Some("deploy@10.0.1.11"));
         assert_eq!(SessionSpec::ssh(dest).subtitle(), None);
@@ -612,9 +622,33 @@ Host key verification failed.\n";
             host: None,
             identity: None,
             jump: None,
+            forwards: Vec::new(),
         };
         assert_eq!(alias.subtitle(), None);
         assert_eq!(SessionSpec::LocalShell.subtitle(), None);
+    }
+
+    #[test]
+    fn forwards_only_in_terminal_command_before_separator() {
+        let spec = SessionSpec::Ssh {
+            destination: Destination::Alias(HostAlias::new("web").unwrap()),
+            title: None,
+            host: None,
+            identity: None,
+            jump: None,
+            forwards: vec![
+                PortForward::parse("L 8080:localhost:80").unwrap(),
+                PortForward::parse("D 1080").unwrap(),
+            ],
+        };
+        assert_eq!(
+            argv(&spec),
+            ["/usr/bin/ssh", "-L", "8080:localhost:80", "-D", "1080", "--", "web"]
+        );
+        let sftp = spec.sftp_command(&programs()).unwrap();
+        assert!(!sftp.argv().iter().any(|a| a == "-L" || a == "-D"));
+        let probe = spec.probe_command(&programs(), None).unwrap();
+        assert!(!probe.argv().iter().any(|a| a == "-L" || a == "-D"));
     }
 
     #[test]
@@ -631,6 +665,7 @@ Host key verification failed.\n";
             host: None,
             identity: None,
             jump: None,
+            forwards: Vec::new(),
         };
         assert_eq!(
             argv(&spec),
@@ -646,6 +681,7 @@ Host key verification failed.\n";
             host: None,
             identity: Some(IdentityFile::new("~/.ssh/my key").unwrap()),
             jump: Some(JumpHosts::new("ops@bastion:2222, [fe80::1]:22").unwrap()),
+            forwards: Vec::new(),
         };
         assert_eq!(
             argv(&spec),

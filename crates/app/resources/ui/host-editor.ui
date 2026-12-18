@@ -566,6 +566,38 @@
                 </child>
                 <child>
                   <object class="GtkLabel">
+                    <property name="label">PORT YÖNLENDİRME</property>
+                    <property name="xalign">0</property>
+                    <style>
+                      <class name="editor-section"/>
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkListBox">
+                    <property name="selection-mode">none</property>
+                    <style>
+                      <class name="editor-box"/>
+                    </style>
+                    <child>
+                      <object class="AdwEntryRow" id="forwards_row">
+                        <property name="title">Kurallar (ör. L 8080:localhost:80, D 1080)</property>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkLabel" id="forwards_note">
+                    <property name="xalign">0</property>
+                    <property name="wrap">true</property>
+                    <property name="visible">false</property>
+                    <style>
+                      <class name="editor-note"/>
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkLabel">
                     <property name="label">DÜZEN</property>
                     <property name="xalign">0</property>
                     <style>

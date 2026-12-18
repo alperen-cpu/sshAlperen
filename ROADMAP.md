@@ -87,7 +87,7 @@ iş "ileride" diye koda yarım bırakılmaz; buraya yazılır.
 - [x] SFTP: dosyayı yerelde açıp düzenleme (kaydedince sunucuya yazılır, ADR 0019)
 - [x] SFTP: sütuna göre sıralama (başlığa tıkla; yeniden tıklayınca ters; dizinler önce)
 - [ ] SFTP: terminal oturumuyla bağlantı paylaşımı
-- [ ] Kayıtlı port yönlendirme kuralları (L/R/D)
+- [x] Kayıtlı port yönlendirme kuralları (L/R/D): host panelinde, terminal oturumunda `-L/-R/-D` (ADR 0022)
 - [x] Komut parçacıkları: başlıktaki menü (Ctrl+Shift+S), yönetim penceresi; kaçış dizisi içeremez (ADR 0015)
 
 ## Görsel kimlik (Faz 3 sonrası)

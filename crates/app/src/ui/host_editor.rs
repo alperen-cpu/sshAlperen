@@ -164,6 +164,10 @@ mod imp {
         #[template_child]
         pub tags_row: TemplateChild<adw::EntryRow>,
         #[template_child]
+        pub forwards_row: TemplateChild<adw::EntryRow>,
+        #[template_child]
+        pub forwards_note: TemplateChild<gtk::Label>,
+        #[template_child]
         pub tags_preview_row: TemplateChild<gtk::ListBoxRow>,
         #[template_child]
         pub tags_preview: TemplateChild<gtk::FlowBox>,
@@ -546,6 +550,8 @@ impl HostEditor {
         imp.groups.replace(groups);
 
         imp.tags_row.set_text(&format_tags(&meta.tags()));
+        imp.forwards_row
+            .set_text(&domain::forward::format_list(&meta.forwards()));
         imp.favorite_row.set_active(meta.favorite);
     }
 
@@ -612,6 +618,7 @@ impl HostEditor {
             imp.jump_row.get(),
             imp.new_group_row.get(),
             imp.tags_row.get(),
+            imp.forwards_row.get(),
         ]);
         imp.identity_button.connect_clicked(glib::clone!(
             #[weak(rename_to = editor)]
@@ -791,6 +798,26 @@ impl HostEditor {
             }
         };
 
+        // Port yönlendirme (ADR 0022): altta her kuralın açıklaması ya da hata.
+        let forwards = match domain::forward::parse_list(&imp.forwards_row.text()) {
+            Ok(list) => {
+                set_error(&imp.forwards_row, false);
+                let lines: Vec<String> = list.iter().map(|f| format!("• {}", f.describe())).collect();
+                imp.forwards_note.set_label(&lines.join("\n"));
+                imp.forwards_note.set_visible(!lines.is_empty());
+                imp.forwards_note.remove_css_class("error");
+                list
+            }
+            Err(e) => {
+                set_error(&imp.forwards_row, true);
+                imp.forwards_note.set_label(&e);
+                imp.forwards_note.set_visible(true);
+                imp.forwards_note.add_css_class("error");
+                ok = false;
+                Vec::new()
+            }
+        };
+
         let secrets = (imp.method_row.is_visible() && connection.is_some()).then(|| {
             let password = Secret::new(imp.password_row.text().as_str());
             let choice = self.key_choice();
@@ -805,10 +832,14 @@ impl HostEditor {
                 key_passphrase: (choice != KeyChoice::None && !pass.is_empty()).then_some(pass),
             }
         });
-        ok.then(|| Valid {
-            connection,
-            meta: HostMeta::new(imp.favorite_row.is_active(), group, tags),
-            secrets,
+        ok.then(|| {
+            let mut meta = HostMeta::new(imp.favorite_row.is_active(), group, tags);
+            meta.set_forwards(&forwards);
+            Valid {
+                connection,
+                meta,
+                secrets,
+            }
         })
     }
 
@@ -824,9 +855,15 @@ impl HostEditor {
     /// Komut önizlemesi: form geçerliyken bağlanırken çalışacak komut.
     fn refresh_preview(&self, form: Option<&Valid>) {
         let imp = self.imp();
+        let with_forwards = |mut spec: SessionSpec| {
+            if let (SessionSpec::Ssh { forwards, .. }, Some(form)) = (&mut spec, form) {
+                *forwards = form.meta.forwards();
+            }
+            spec.preview()
+        };
         let text = match (self.target(), form) {
             (EditTarget::Config(entry), _) => {
-                SessionSpec::ssh(Destination::Alias(entry.alias.clone())).preview()
+                with_forwards(SessionSpec::ssh(Destination::Alias(entry.alias.clone())))
             }
             (
                 _,
@@ -834,7 +871,7 @@ impl HostEditor {
                     connection: Some(conn),
                     ..
                 }),
-            ) => conn.session().preview(),
+            ) => with_forwards(conn.session()),
             _ => "Adres geçerli olunca görünür".to_string(),
         };
         imp.preview_label.set_label(&text);

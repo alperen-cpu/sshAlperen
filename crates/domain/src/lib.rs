@@ -12,6 +12,7 @@
 pub mod askpass;
 pub mod authorized_keys;
 pub mod browse;
+pub mod forward;
 pub mod host;
 pub mod keygen;
 pub mod layout;

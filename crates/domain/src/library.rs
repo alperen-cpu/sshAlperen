@@ -18,6 +18,7 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
+use crate::forward::{MAX_FORWARDS, PortForward};
 use crate::host::HostEntry;
 use crate::os::OsKind;
 use crate::reach::ProbeTarget;
@@ -184,9 +185,29 @@ pub struct HostMeta {
     /// Son bağlanılan an (Unix saniyesi). Liste en son bağlanılandan başlar.
     #[serde(skip_serializing_if = "Option::is_none")]
     last_used: Option<u64>,
+    /// Port yönlendirme kuralları (ADR 0022), `L 8080:localhost:80` biçiminde.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    forwards: Vec<String>,
 }
 
 impl HostMeta {
+    /// Geçerli yönlendirme kuralları (geçersiz satır atlanır).
+    pub fn forwards(&self) -> Vec<PortForward> {
+        self.forwards
+            .iter()
+            .filter_map(|f| PortForward::parse(f).ok())
+            .take(MAX_FORWARDS)
+            .collect()
+    }
+
+    pub fn set_forwards(&mut self, forwards: &[PortForward]) {
+        self.forwards = forwards
+            .iter()
+            .take(MAX_FORWARDS)
+            .map(ToString::to_string)
+            .collect();
+    }
+
     pub fn os(&self) -> Option<OsKind> {
         self.os.as_deref().and_then(OsKind::from_id)
     }
@@ -206,6 +227,7 @@ impl HostMeta {
             os: None,
             vault: false,
             last_used: None,
+            forwards: Vec::new(),
             group: group.map(|g| g.0),
             tags: tags.into_iter().map(|t| t.0).collect(),
         };
@@ -241,6 +263,7 @@ impl HostMeta {
     fn sanitize(&mut self) {
         self.group = self.group().map(|g| g.0);
         self.set_os(self.os());
+        self.forwards = self.forwards().iter().map(ToString::to_string).collect();
         let mut tags: Vec<TagName> = Vec::new();
         for tag in self.tags() {
             if !tags.iter().any(|t| t.same_as(&tag)) {
@@ -282,6 +305,7 @@ impl Connection {
             host: None,
             identity: self.identity.clone(),
             jump: self.jump.clone(),
+            forwards: Vec::new(),
         }
     }
 
@@ -560,6 +584,7 @@ impl HostItem {
             host: Some(self.key.clone()),
             identity: self.identity.clone(),
             jump: self.jump.clone(),
+            forwards: self.meta.forwards(),
         }
     }
 
