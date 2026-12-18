@@ -248,6 +248,94 @@ pub fn deb_install_command(package: &RuntimePath) -> CommandLine {
     ])
 }
 
+/// Sürüm notlarının (GitHub Markdown'ı) güncelleme penceresinde gösterilecek
+/// Pango biçimi. Yalnızca küçük bir alt küme: `#` başlıklar kalın, `-`/`*`
+/// maddeler `•`, `**kalın**`, `` `kod` `` eş aralıklı; bağlantılar yalnızca
+/// metinleriyle (tıklanmaz). Her şey önce kaçışlanır: notlardaki `<`/`&`
+/// biçim olarak yorumlanmaz.
+pub fn notes_markup(notes: &str) -> String {
+    let mut out = Vec::new();
+    for raw in notes.lines() {
+        let line = raw.trim_end();
+        let trimmed = line.trim_start();
+        let indent = line.len() - trimmed.len();
+        let rendered = if let Some(rest) = heading_text(trimmed) {
+            format!("<b>{}</b>", inline_markup(rest))
+        } else if let Some(rest) = trimmed
+            .strip_prefix("- ")
+            .or_else(|| trimmed.strip_prefix("* "))
+            .or_else(|| trimmed.strip_prefix("+ "))
+        {
+            let pad = if indent >= 2 { "    " } else { "" };
+            format!("{pad}• {}", inline_markup(rest))
+        } else {
+            inline_markup(trimmed)
+        };
+        out.push(rendered);
+    }
+    // Ardışık boş satırlar teke iner.
+    let mut text = String::new();
+    let mut blank = true;
+    for line in out {
+        if line.is_empty() {
+            if !blank {
+                text.push('\n');
+            }
+            blank = true;
+            continue;
+        }
+        blank = false;
+        text.push_str(&line);
+        text.push('\n');
+    }
+    text.trim_end().to_string()
+}
+
+fn heading_text(line: &str) -> Option<&str> {
+    let rest = line.trim_start_matches('#');
+    (rest.len() < line.len() && line.len() - rest.len() <= 6 && rest.starts_with(' '))
+        .then(|| rest.trim())
+}
+
+fn escape(text: &str) -> String {
+    text.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&apos;")
+}
+
+/// Satır içi biçim: kod, kalın, bağlantı metni. Kapanmayan işaret düz kalır.
+fn inline_markup(text: &str) -> String {
+    let mut out = String::new();
+    let mut rest = text;
+    while !rest.is_empty() {
+        if let Some(after) = rest.strip_prefix('`')
+            && let Some(end) = after.find('`')
+        {
+            out.push_str(&format!("<tt>{}</tt>", escape(&after[..end])));
+            rest = &after[end + 1..];
+        } else if let Some(after) = rest.strip_prefix("**")
+            && let Some(end) = after.find("**")
+            && end > 0
+        {
+            out.push_str(&format!("<b>{}</b>", escape(&after[..end])));
+            rest = &after[end + 2..];
+        } else if let Some(after) = rest.strip_prefix('[')
+            && let Some(close) = after.find("](")
+            && let Some(paren) = after[close + 2..].find(')')
+        {
+            out.push_str(&escape(&after[..close]));
+            rest = &after[close + 2 + paren + 1..];
+        } else {
+            let ch = rest.chars().next().unwrap_or_default();
+            out.push_str(&escape(&ch.to_string()));
+            rest = &rest[ch.len_utf8()..];
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -333,5 +421,17 @@ mod tests {
         );
         assert!(allowed_signers_line("ssh-rsa AAAA").is_none());
         assert!(allowed_signers_line("ssh-ed25519 AA\"AA").is_none());
+    }
+
+    #[test]
+    fn release_notes_markdown() {
+        let md = "## Yenilikler\n\n\n- **SFTP** sıralama\n  - alt <madde>\n\
+                  Bkz. [sürüm](https://x/y) ve `make check` & diğerleri\n* `açık";
+        assert_eq!(
+            notes_markup(md),
+            "<b>Yenilikler</b>\n\n• <b>SFTP</b> sıralama\n    • alt &lt;madde&gt;\n\
+             Bkz. sürüm ve <tt>make check</tt> &amp; diğerleri\n• `açık"
+        );
+        assert_eq!(notes_markup("#etiket değil"), "#etiket değil");
     }
 }
