@@ -122,6 +122,9 @@ mod imp {
         pub generation: Cell<u64>,
         /// "Yerelde aç ve düzenle" ile açılmış uzak dosyalar (ADR 0019).
         pub edits: RefCell<Vec<LocalEdit>>,
+        /// Sıralama: sütun (0 ad, 1 boyut, 2 tarih) ve artan mı.
+        pub sort: Cell<(u8, bool)>,
+        pub columns: OnceCell<[gtk::ColumnViewColumn; 3]>,
     }
 
     #[glib::object_subclass]
@@ -913,8 +916,9 @@ impl FilePane {
         let _ = imp.model.set(model);
         let _ = imp.selection.set(selection);
 
-        // Sıralama sabit: önce dizinler, sonra ada göre artan (▴).
-        let name = self.column("Ad ▴", None, |entry| {
+        // Başlığa tıklayınca o sütuna göre sıralanır (yeniden tıklayınca ters);
+        // dizinler her zaman önce. Ok işareti tuvaldeki gibi başlık metninde.
+        let name = self.column("Ad", None, |entry| {
             // Tuvaldeki renkli kare: dizin sarı, dosya gri; bağlantı kesik çerçeveli.
             let icon = match (entry.kind, entry.link) {
                 (EntryKind::Dir, false) => "dir",
@@ -945,7 +949,39 @@ impl FilePane {
         });
         date.set_fixed_width(140);
         for column in [&name, &size, &date] {
+            // Sıralamayı `populate` yapar; sıralayıcı yalnızca başlığı tıklanır kılar.
+            column.set_sorter(Some(&gtk::CustomSorter::new(|_, _| gtk::Ordering::Equal)));
             imp.column_view.append_column(column);
+        }
+        imp.sort.set((0, true));
+        imp.column_view
+            .sort_by_column(Some(&name), gtk::SortType::Ascending);
+        let _ = imp.columns.set([name.clone(), size.clone(), date.clone()]);
+        self.sync_sort_titles();
+        if let Some(sorter) = imp
+            .column_view
+            .sorter()
+            .and_downcast::<gtk::ColumnViewSorter>()
+        {
+            sorter.connect_changed(glib::clone!(
+                #[weak(rename_to = pane)]
+                self,
+                move |sorter, _| {
+                    let Some(columns) = pane.imp().columns.get() else {
+                        return;
+                    };
+                    let index = sorter
+                        .primary_sort_column()
+                        .and_then(|c| columns.iter().position(|x| *x == c))
+                        .unwrap_or(0);
+                    let ascending = sorter.primary_sort_order() == gtk::SortType::Ascending;
+                    let next = (u8::try_from(index).unwrap_or(0), ascending);
+                    if pane.imp().sort.replace(next) != next {
+                        pane.sync_sort_titles();
+                        pane.populate();
+                    }
+                }
+            ));
         }
         // Boyut ve tarih başlıkları da hücreler gibi sağa yaslı (tuval).
         // Başlık düğmeleri sütun eklenince oluşur: header > button > box.
@@ -1000,6 +1036,26 @@ impl FilePane {
             }
         ));
         imp.files_scroll.add_controller(click);
+    }
+
+    /// Etkin sütunun başlığında ▴ (artan) ya da ▾ (azalan).
+    fn sync_sort_titles(&self) {
+        let Some(columns) = self.imp().columns.get() else {
+            return;
+        };
+        let (active, ascending) = self.imp().sort.get();
+        for (i, (column, title)) in columns
+            .iter()
+            .zip(["Ad", "Boyut", "Değiştirilme"])
+            .enumerate()
+        {
+            let title = if usize::from(active) == i {
+                format!("{title} {}", if ascending { "▴" } else { "▾" })
+            } else {
+                title.to_string()
+            };
+            column.set_title(Some(&title));
+        }
     }
 
     /// Bir sütun: metin (ve isteğe bağlı simge sınıfları). `end` verilirse
@@ -1141,7 +1197,7 @@ impl FilePane {
         menu.popup();
     }
 
-    /// Listeyi süzer (gizli dosyalar) ve sıralar: önce dizinler, sonra ad.
+    /// Listeyi süzer (gizli dosyalar) ve sıralar: önce dizinler, sonra seçili sütun.
     fn populate(&self) {
         let imp = self.imp();
         let Some(model) = imp.model.get() else {
@@ -1155,7 +1211,19 @@ impl FilePane {
             .filter(|e| show_hidden || !e.name.starts_with(b"."))
             .cloned()
             .collect();
+        let (column, ascending) = imp.sort.get();
         entries.sort_by_cached_key(|e| (e.kind != EntryKind::Dir, e.display_name().to_lowercase()));
+        // Kararlı sıralama: eşitlerde ad sırası kalır; dizinler her zaman önce.
+        match column {
+            1 => entries.sort_by_key(|e| (e.kind != EntryKind::Dir, e.size)),
+            2 => entries.sort_by_key(|e| (e.kind != EntryKind::Dir, e.mtime)),
+            _ => {}
+        }
+        if !ascending {
+            let dirs = entries.iter().filter(|e| e.kind == EntryKind::Dir).count();
+            entries[..dirs].reverse();
+            entries[dirs..].reverse();
+        }
         let objects: Vec<EntryObject> = entries.into_iter().map(EntryObject::new).collect();
         model.splice(0, model.n_items(), &objects);
         self.update_actions();

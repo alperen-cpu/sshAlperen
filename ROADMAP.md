@@ -85,7 +85,8 @@ iş "ileride" diye koda yarım bırakılmaz; buraya yazılır.
 - [x] Çift panelli SFTP sekmesi (Hostlar'ın yanında): yerel ya da host, sürükle-bırak, dosya yöneticisinden bırakma, aktarım listesi, çakışma sorusu (ADR 0011)
 - [x] SFTP: değiştirilme zamanı korunur (dosya ve klasör)
 - [x] SFTP: dosyayı yerelde açıp düzenleme (kaydedince sunucuya yazılır, ADR 0019)
-- [ ] SFTP: terminal oturumuyla bağlantı paylaşımı, sütuna göre sıralama
+- [x] SFTP: sütuna göre sıralama (başlığa tıkla; yeniden tıklayınca ters; dizinler önce)
+- [ ] SFTP: terminal oturumuyla bağlantı paylaşımı
 - [ ] Kayıtlı port yönlendirme kuralları (L/R/D)
 - [x] Komut parçacıkları: başlıktaki menü (Ctrl+Shift+S), yönetim penceresi; kaçış dizisi içeremez (ADR 0015)
 
