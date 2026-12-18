@@ -515,6 +515,9 @@ pub fn os_icon_name(os: OsKind) -> String {
 /// sistemin simgesi (Ubuntu, Debian…), değilse harf (`?`, `$`). Kutu renk ve
 /// boyut sınıflarını (`.os-badge-*`) kendisi taşır.
 pub fn fill_avatar(avatar: &gtk::Box, letter: &str, icon: Option<&str>, icon_size: i32) {
+    // Tek çocuk kutunun tamamını alsın: yoksa doğal genişliğinde sola
+    // yaslanır, simge ortalanmaz.
+    avatar.set_homogeneous(true);
     while let Some(child) = avatar.first_child() {
         avatar.remove(&child);
     }

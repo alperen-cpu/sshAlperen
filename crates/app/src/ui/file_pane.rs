@@ -27,7 +27,7 @@ use gtk::{gdk, gio, glib};
 
 use super::batched::Batched;
 use super::dialogs;
-use super::host_card::{LOCAL_BADGE, os_badge};
+use super::host_card::{LOCAL_BADGE, avatar_box, fill_avatar, os_badge, os_icon_name};
 use super::menus;
 
 /// Yer düğmesinde yerel bilgisayarın avatarı (tuvalde ⌂).
@@ -66,7 +66,7 @@ mod imp {
     #[template(resource = "/io/github/alperen_cpu/SshAlperen/ui/file-pane.ui")]
     pub struct FilePane {
         #[template_child]
-        pub location_avatar: TemplateChild<gtk::Label>,
+        pub location_avatar: TemplateChild<gtk::Box>,
         #[template_child]
         pub location_label: TemplateChild<gtk::Label>,
         #[template_child]
@@ -428,15 +428,18 @@ impl FilePane {
         list.remove_all();
         let query = imp.chooser_search.text().to_string();
         // Tuvaldeki A: harf avatarı, kalın ad, yanında mono adres.
-        let row = |title: &str, subtitle: &str, badge: (&str, &str), suffix: Option<&str>| {
+        let row = |title: &str,
+                   subtitle: &str,
+                   badge: (&str, &str),
+                   icon: Option<String>,
+                   suffix: Option<&str>| {
             let content = gtk::Box::builder().spacing(10).build();
-            content.append(
-                &gtk::Label::builder()
-                    .label(badge.0)
-                    .valign(gtk::Align::Center)
-                    .css_classes(["location-avatar", "large", badge.1])
-                    .build(),
-            );
+            content.append(&avatar_box(
+                badge.0,
+                icon.as_deref(),
+                15,
+                &["location-avatar", "large", badge.1],
+            ));
             content.append(
                 &gtk::Label::builder()
                     .label(title)
@@ -475,7 +478,7 @@ impl FilePane {
             row
         };
         if query.trim().is_empty() || "yerel bilgisayar".contains(&query.trim().to_lowercase()) {
-            let local = row("Yerel bilgisayar", "", LOCAL_HOME_BADGE, Some("~/"));
+            let local = row("Yerel bilgisayar", "", LOCAL_HOME_BADGE, None, Some("~/"));
             local.add_css_class("local-row");
             local.connect_activated(glib::clone!(
                 #[weak(rename_to = pane)]
@@ -501,7 +504,14 @@ impl FilePane {
                 return false;
             };
             let host = hosts[i].clone();
-            let r = row(&host.label, &host.subtitle, os_badge(host.meta.os()), None);
+            let os = host.meta.os();
+            let r = row(
+                &host.label,
+                &host.subtitle,
+                os_badge(os),
+                os.map(os_icon_name),
+                None,
+            );
             // Tuvaldeki A: satır sonunda yalın erişilebilirlik noktası.
             let reach = pane
                 .imp()
@@ -558,12 +568,16 @@ impl FilePane {
             model.remove_all();
         }
         imp.target.replace(Some(target.clone()));
-        let (label, (letter, class)) = match &target {
-            Target::Local => ("Yerel bilgisayar".to_string(), LOCAL_HOME_BADGE),
-            Target::Host(h) => (h.label.clone(), os_badge(h.meta.os())),
+        let (label, (letter, class), icon) = match &target {
+            Target::Local => ("Yerel bilgisayar".to_string(), LOCAL_HOME_BADGE, None),
+            Target::Host(h) => (
+                h.label.clone(),
+                os_badge(h.meta.os()),
+                h.meta.os().map(os_icon_name),
+            ),
         };
         imp.location_label.set_label(&label);
-        imp.location_avatar.set_label(letter);
+        fill_avatar(&imp.location_avatar, letter, icon.as_deref(), 12);
         imp.location_avatar
             .set_css_classes(&["location-avatar", class]);
         match target {
