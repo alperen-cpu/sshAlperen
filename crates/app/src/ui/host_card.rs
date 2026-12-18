@@ -38,6 +38,8 @@ pub mod actions {
     /// Parametresiz: Anahtarlık / Parçacıklar ekranına geçip yenisini açar.
     pub const NEW_KEY: &str = "home.new-key";
     pub const NEW_SNIPPET: &str = "home.new-snippet";
+    /// Parametresiz: kasanın kilidini açar.
+    pub const UNLOCK_VAULT: &str = "home.unlock-vault";
     pub const RENAME_GROUP: &str = "home.rename-group";
     pub const DELETE_GROUP: &str = "home.delete-group";
     /// Seçim kipi (parametresiz; seçili hostlara uygulanır).

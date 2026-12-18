@@ -85,6 +85,14 @@ mod imp {
         #[template_child]
         pub count_label: TemplateChild<gtk::Label>,
         #[template_child]
+        pub page_header: TemplateChild<gtk::Box>,
+        #[template_child]
+        pub title_swatch: TemplateChild<gtk::Box>,
+        #[template_child]
+        pub locked_strip: TemplateChild<gtk::Box>,
+        /// Başlık karesine eklenen etiket rengi sınıfı.
+        pub swatch_class: Cell<&'static str>,
+        #[template_child]
         pub grid_view_button: TemplateChild<gtk::ToggleButton>,
         #[template_child]
         pub list_view_button: TemplateChild<gtk::ToggleButton>,
@@ -246,6 +254,9 @@ fn install_actions(klass: &mut <imp::HomePage as ObjectSubclass>::Class) {
     });
     klass.install_action(actions::NEW_GROUP, None, |page, _, _| {
         page.ask_new_group(None);
+    });
+    klass.install_action(actions::UNLOCK_VAULT, None, |page, _, _| {
+        super::vault_ui::unlock(page, page.vault(), None, None, |_| {});
     });
     klass.install_action(actions::NEW_KEY, None, |page, _, _| {
         page.show_keychain();
@@ -613,6 +624,17 @@ impl HomePage {
         imp.vault_icon.add_css_class(state);
     }
 
+    /// Kasa kilitliyken ve ekrandaki hostlardan biri kasadaki parolayı ya da
+    /// anahtarı kullanıyorsa içeriğin altında uyarı şeridi.
+    fn update_locked_strip(&self) {
+        let imp = self.imp();
+        let vault = self.vault();
+        let needed = vault.exists()
+            && !vault.is_unlocked()
+            && imp.visible.borrow().iter().any(|h| h.meta.vault);
+        imp.locked_strip.set_visible(needed);
+    }
+
     /// Kenar çubuğu: tüm hostlar, favoriler, etiketler. Gruplar burada değil,
     /// "Tüm hostlar" ekranında kutucuk olarak durur (Termius gibi).
     fn rebuild_nav(&self) {
@@ -633,6 +655,7 @@ impl HomePage {
         // Kilitliyken anahtar sayısı bilinmez; sayı yerine boş bırakılır.
         let keys = self.vault().data().map(|d| d.keys().len());
         self.update_vault_card();
+        self.update_locked_strip();
         let row = nav_row(
             Icon::Name("sshalperen-keychain-symbolic"),
             "Anahtarlık",
@@ -853,7 +876,22 @@ impl HomePage {
                 .set_menu_model(Some(&group_menu(g.as_str())));
         }
         imp.title_label.set_label(&filter.title());
+        let swatch = match &filter {
+            HostFilter::Tag(tag) => tag_color_class(tag.as_str()),
+            _ => "",
+        };
+        let old = imp.swatch_class.replace(swatch);
+        if !old.is_empty() {
+            imp.title_swatch.remove_css_class(old);
+        }
+        if !swatch.is_empty() {
+            imp.title_swatch.add_css_class(swatch);
+        }
+        imp.title_swatch.set_visible(!swatch.is_empty());
         let mut summary = format!("{} host", filter.count(&items));
+        if matches!(filter, HostFilter::Tag(_)) {
+            summary.push_str(" etiketli");
+        }
         if filter == HostFilter::All {
             summary.push_str(&format!(
                 " · {} grup · {} favori",
@@ -872,7 +910,14 @@ impl HomePage {
             all_groups: groups.clone(),
         });
         imp.grid.prune_selection();
+        // Bölüm başlığı (GRUPLAR/HOSTLAR) yoksa kartlar başlıktan biraz uzak.
+        if listing.groups.is_empty() {
+            imp.page_header.add_css_class("no-shelves");
+        } else {
+            imp.page_header.remove_css_class("no-shelves");
+        }
         imp.visible.replace(listing.hosts.clone());
+        self.update_locked_strip();
 
         if !listing.is_empty() {
             imp.content_stack.set_visible_child_name("hosts");

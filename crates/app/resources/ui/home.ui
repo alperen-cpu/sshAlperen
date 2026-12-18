@@ -234,7 +234,7 @@
                         <property name="orientation">vertical</property>
                         <child>
                           <!-- Başlık kaymaz; kartlar altında, ızgarada kayar. -->
-                          <object class="GtkBox">
+                          <object class="GtkBox" id="page_header">
                             <property name="spacing">8</property>
                             <style>
                               <class name="host-page-header"/>
@@ -258,12 +258,27 @@
                                 <property name="hexpand">true</property>
                                 <property name="valign">end</property>
                                 <child>
-                                  <object class="GtkLabel" id="title_label">
-                                    <property name="xalign">0</property>
-                                    <property name="ellipsize">end</property>
-                                    <style>
-                                      <class name="page-title"/>
-                                    </style>
+                                  <!-- Etiket görünümünde başlığın önünde etiketin rengi. -->
+                                  <object class="GtkBox">
+                                    <property name="spacing">10</property>
+                                    <child>
+                                      <object class="GtkBox" id="title_swatch">
+                                        <property name="visible">false</property>
+                                        <property name="valign">center</property>
+                                        <style>
+                                          <class name="title-swatch"/>
+                                        </style>
+                                      </object>
+                                    </child>
+                                    <child>
+                                      <object class="GtkLabel" id="title_label">
+                                        <property name="xalign">0</property>
+                                        <property name="ellipsize">end</property>
+                                        <style>
+                                          <class name="page-title"/>
+                                        </style>
+                                      </object>
+                                    </child>
                                   </object>
                                 </child>
                                 <child>
@@ -331,6 +346,35 @@
                         <child>
                           <object class="SshAlperenHostGrid" id="grid">
                             <property name="vexpand">true</property>
+                          </object>
+                        </child>
+                        <child>
+                          <!-- Kasa kilitliyken ve ekrandaki hostlardan biri kasayı
+                               kullanıyorsa (home.rs: update_locked_strip). -->
+                          <object class="GtkBox" id="locked_strip">
+                            <property name="visible">false</property>
+                            <property name="spacing">12</property>
+                            <style>
+                              <class name="locked-strip"/>
+                            </style>
+                            <child>
+                              <object class="GtkLabel">
+                                <property name="label">Kasa kilitli: kasadaki parola ve anahtarlar bağlanırken kullanılamaz.</property>
+                                <property name="hexpand">true</property>
+                                <property name="xalign">0</property>
+                                <property name="wrap">true</property>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="GtkButton">
+                                <property name="label">Kilidi aç</property>
+                                <property name="action-name">home.unlock-vault</property>
+                                <property name="valign">center</property>
+                                <style>
+                                  <class name="locked-unlock"/>
+                                </style>
+                              </object>
+                            </child>
                           </object>
                         </child>
                         <child>

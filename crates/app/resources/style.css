@@ -17,6 +17,11 @@
   --ls-hover: #eceef2;
   --ls-side-hover: #e9ecf0;
   --ls-chip-fg: #374151;
+  --ls-locked-bg: #fffbeb;
+  --ls-locked-line: #fde68a;
+  --ls-locked-fg: #92400e;
+  --ls-locked-button: #b45309;
+  --ls-locked-button-fg: #ffffff;
   --ls-banner-bg: #ecfdf5;
   --ls-banner-line: #a7f3d0;
   --ls-banner-fg: #065f46;
@@ -478,14 +483,14 @@ progressbar.update-progress > trough > progress {
   border-radius: 3px;
 }
 
-.tag-dot.tag-c0, .chip-dot.tag-c0 { background-color: #dc2626; }
-.tag-dot.tag-c1, .chip-dot.tag-c1 { background-color: #d97706; }
-.tag-dot.tag-c2, .chip-dot.tag-c2 { background-color: #2563eb; }
-.tag-dot.tag-c3, .chip-dot.tag-c3 { background-color: #7c3aed; }
-.tag-dot.tag-c4, .chip-dot.tag-c4 { background-color: #0891b2; }
-.tag-dot.tag-c5, .chip-dot.tag-c5 { background-color: #db2777; }
-.tag-dot.tag-c6, .chip-dot.tag-c6 { background-color: #65a30d; }
-.tag-dot.tag-c7, .chip-dot.tag-c7 { background-color: #475569; }
+.tag-dot.tag-c0, .chip-dot.tag-c0, .title-swatch.tag-c0 { background-color: #dc2626; }
+.tag-dot.tag-c1, .chip-dot.tag-c1, .title-swatch.tag-c1 { background-color: #d97706; }
+.tag-dot.tag-c2, .chip-dot.tag-c2, .title-swatch.tag-c2 { background-color: #2563eb; }
+.tag-dot.tag-c3, .chip-dot.tag-c3, .title-swatch.tag-c3 { background-color: #7c3aed; }
+.tag-dot.tag-c4, .chip-dot.tag-c4, .title-swatch.tag-c4 { background-color: #0891b2; }
+.tag-dot.tag-c5, .chip-dot.tag-c5, .title-swatch.tag-c5 { background-color: #db2777; }
+.tag-dot.tag-c6, .chip-dot.tag-c6, .title-swatch.tag-c6 { background-color: #65a30d; }
+.tag-dot.tag-c7, .chip-dot.tag-c7, .title-swatch.tag-c7 { background-color: #475569; }
 
 .tag-chip.tag-c0 { color: #b91c1c; background-color: alpha(#dc2626, 0.1); }
 .tag-chip.tag-c1 { color: #b45309; background-color: alpha(#d97706, 0.12); }
@@ -578,7 +583,7 @@ entry.search-field,
 .search-field > image {
   color: var(--ls-muted);
   -gtk-icon-size: 16px;
-  margin-right: 10px;
+  margin-right: 4px;
 }
 
 .search-field > text > placeholder {
@@ -652,6 +657,10 @@ button.suggested-action {
   padding: 8px 24px 6px;
 }
 
+.host-page-header.no-shelves {
+  padding-bottom: 14px;
+}
+
 .page-title {
   font-size: 22px;
   font-weight: 700;
@@ -661,6 +670,32 @@ button.suggested-action {
 
 .page-subtitle {
   color: var(--ls-muted);
+}
+
+/* Etiket görünümünde başlığın önündeki renk karesi. */
+.title-swatch {
+  min-width: 12px;
+  min-height: 12px;
+  border-radius: 4px;
+}
+
+/* Kasa kilitli uyarısı: içeriğin altında sarı şerit. */
+.locked-strip {
+  margin: 18px 24px 16px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background-color: var(--ls-locked-bg);
+  box-shadow: inset 0 0 0 1px var(--ls-locked-line);
+  color: var(--ls-locked-fg);
+}
+
+.locked-unlock {
+  min-height: 30px;
+  padding: 0 12px;
+  border-radius: 8px;
+  background-color: var(--ls-locked-button);
+  color: var(--ls-locked-button-fg);
+  font-weight: 700;
 }
 
 /* Izgara / liste seçimi: gri zeminde iki küçük düğme. */
@@ -1023,7 +1058,12 @@ actionbar.selection-bar button.destructive-action {
     --ls-surface-2: #1b2027;
     --ls-hover: #20252e;
     --ls-side-hover: #1d2229;
-    --ls-chip-fg: #cbd2db;
+    --ls-chip-fg: #cbd2da;
+    --ls-locked-bg: #2a2112;
+    --ls-locked-line: #5c4515;
+    --ls-locked-fg: #fcd34d;
+    --ls-locked-button: #fbbf24;
+    --ls-locked-button-fg: #1c1400;
     --ls-banner-bg: #0f2a22;
     --ls-banner-line: #1f4d3f;
     --ls-banner-fg: #6ee7c0;

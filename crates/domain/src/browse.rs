@@ -31,7 +31,7 @@ impl HostFilter {
             HostFilter::Favorites => "Favoriler".into(),
             HostFilter::Recent => "Son kullanılanlar".into(),
             HostFilter::Group(g) => g.to_string(),
-            HostFilter::Tag(t) => format!("#{t}"),
+            HostFilter::Tag(t) => t.to_string(),
         }
     }
 

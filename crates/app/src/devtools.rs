@@ -7,7 +7,7 @@
 //! görmez. `SSHALPEREN_SCREENSHOT_ACTIONS=local-tab,edit-host=s:1`: görüntüden
 //! önce bu pencere eylemlerini sırayla çalıştırır (`=` sonrası metin parametre;
 //! `home.` önekli olanlar ana ekranın eylemleridir; `sftp-tab` SFTP sekmesine geçer; `update-banner=available` örnek
-//! güncelleme şeridini gösterir).
+//! güncelleme şeridini gösterir; `nav=6` kenar çubuğunda o satırı seçer).
 //!
 //! `SSHALPEREN_SMOKE=1` (duman testi): normal akışta açılmayan bileşenlerin
 //! şablonlarını bir kez yükler ki şablon/kod uyuşmazlığı yakalansın.
@@ -134,6 +134,22 @@ fn run_actions(window: &gtk::Window, actions: &str) {
             None => (action, None),
         };
         // `sftp-tab`: eylem değil; SFTP sekmesine geçer (görüntü için).
+        // `nav=N`: kenar çubuğunun N. satırı seçilir (görüntü için).
+        if action == "nav" {
+            let index = param
+                .as_ref()
+                .and_then(|p| p.str())
+                .and_then(|p| p.parse::<i32>().ok())
+                .unwrap_or(0);
+            if let Some(list) = find_widget(window.upcast_ref(), "nav-list")
+                .and_then(|w| w.downcast::<gtk::ListBox>().ok())
+                && let Some(row) = list.row_at_index(index)
+            {
+                list.select_row(Some(&row));
+                row.activate();
+            }
+            continue;
+        }
         // `update-banner=durum`: örnek güncelleme şeridi (görüntü için).
         if action == "update-banner" {
             if let Some(win) = window.downcast_ref::<crate::ui::Window>() {
@@ -170,4 +186,19 @@ fn render(window: &gtk::Window) -> Option<gtk::gdk::Texture> {
     let renderer = window.renderer()?;
     let bounds = graphene::Rect::new(0.0, 0.0, w as f32, h as f32);
     Some(renderer.render_texture(&node, Some(&bounds)))
+}
+
+/// Bu CSS sınıfını taşıyan ilk alt bileşen (derinlik öncelikli).
+fn find_widget(root: &gtk::Widget, class: &str) -> Option<gtk::Widget> {
+    if root.has_css_class(class) {
+        return Some(root.clone());
+    }
+    let mut child = root.first_child();
+    while let Some(c) = child {
+        if let Some(found) = find_widget(&c, class) {
+            return Some(found);
+        }
+        child = c.next_sibling();
+    }
+    None
 }
