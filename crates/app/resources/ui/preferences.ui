@@ -6,8 +6,11 @@
   <requires lib="Adw" version="1.0"/>
   <template class="SshAlperenPreferencesDialog" parent="AdwDialog">
     <property name="title">Tercihler</property>
-    <property name="content-width">780</property>
-    <property name="content-height">560</property>
+    <property name="content-width">820</property>
+    <property name="content-height">680</property>
+    <style>
+      <class name="prefs-dialog"/>
+    </style>
     <property name="child">
       <object class="GtkBox">
         <style>
@@ -16,7 +19,7 @@
         <child>
           <object class="GtkBox">
             <property name="orientation">vertical</property>
-            <property name="width-request">200</property>
+            <property name="width-request">210</property>
             <style>
               <class name="prefs-sidebar"/>
             </style>
@@ -38,7 +41,6 @@
                   <property name="label">Tercih bölümleri</property>
                 </accessibility>
                 <style>
-                  <class name="navigation-sidebar"/>
                   <class name="nav-list"/>
                 </style>
               </object>
@@ -49,8 +51,6 @@
                 <property name="vexpand">true</property>
                 <property name="valign">end</property>
                 <style>
-                  <class name="dim-label"/>
-                  <class name="caption"/>
                   <class name="prefs-version"/>
                 </style>
               </object>
@@ -60,14 +60,27 @@
         <child>
           <object class="AdwToolbarView">
             <property name="hexpand">true</property>
+            <property name="top-bar-style">flat</property>
             <child type="top">
               <object class="AdwHeaderBar">
                 <property name="show-title">false</property>
+                <style>
+                  <class name="prefs-header"/>
+                </style>
               </object>
             </child>
             <child type="top">
-              <object class="AdwBanner" id="not_persistent_banner">
-                <property name="title">Ayar dosyası okunamadığı için değişiklikler yalnızca bu oturumda geçerli</property>
+              <object class="GtkLabel" id="not_persistent_banner">
+                <property name="visible">false</property>
+                <property name="xalign">0</property>
+                <property name="wrap">true</property>
+                <property name="label">Ayar dosyası okunamadığı için değişiklikler yalnızca bu oturumda geçerli</property>
+                <accessibility>
+                  <property name="label">Uyarı</property>
+                </accessibility>
+                <style>
+                  <class name="prefs-notice"/>
+                </style>
               </object>
             </child>
             <property name="content">
@@ -76,18 +89,18 @@
                 <property name="vexpand">true</property>
                 <property name="child">
                   <object class="AdwClamp">
-                    <property name="maximum-size">620</property>
+                    <property name="maximum-size">700</property>
                     <property name="child">
                       <object class="GtkBox" id="sections">
                         <property name="orientation">vertical</property>
-                        <property name="spacing">24</property>
+                        <property name="spacing">8</property>
                         <style>
                           <class name="prefs-content"/>
                         </style>
 
                         <child>
                           <object class="AdwPreferencesGroup" id="appearance_group">
-                            <property name="title">Görünüm</property>
+                            <property name="title">GÖRÜNÜM</property>
                             <child>
                               <object class="AdwPreferencesRow">
                                 <property name="activatable">false</property>
@@ -220,7 +233,7 @@
 
                         <child>
                           <object class="AdwPreferencesGroup" id="terminal_group">
-                            <property name="title">Terminal</property>
+                            <property name="title">TERMİNAL</property>
                             <child>
                               <object class="AdwSwitchRow" id="system_font_row">
                                 <property name="title">Sistemin eş aralıklı yazı tipini kullan</property>
@@ -232,7 +245,9 @@
                                 <child>
                                   <object class="GtkFontDialogButton" id="font_button">
                                     <property name="valign">center</property>
-                                    <property name="use-font">true</property>
+                                    <style>
+                                      <class name="prefs-font"/>
+                                    </style>
                                     <property name="level">font</property>
                                     <property name="dialog">
                                       <object class="GtkFontDialog" id="font_dialog">
@@ -244,17 +259,40 @@
                               </object>
                             </child>
                             <child>
-                              <object class="AdwSpinRow" id="scrollback_row">
+                              <object class="AdwActionRow" id="scrollback_row">
                                 <property name="title">Kaydırma geçmişi</property>
                                 <property name="subtitle">Sekme başına tutulan satır sayısı</property>
-                                <property name="adjustment">
-                                  <object class="GtkAdjustment">
-                                    <property name="lower">0</property>
-                                    <property name="upper">100000</property>
-                                    <property name="step-increment">1000</property>
-                                    <property name="page-increment">10000</property>
+                                <child>
+                                  <object class="GtkBox">
+                                    <property name="valign">center</property>
+                                    <style>
+                                      <class name="stepper"/>
+                                    </style>
+                                    <child>
+                                      <object class="GtkButton" id="scrollback_less">
+                                        <property name="label">−</property>
+                                        <property name="tooltip-text">Azalt</property>
+                                      </object>
+                                    </child>
+                                    <child>
+                                      <object class="GtkEntry" id="scrollback_entry">
+                                        <property name="width-chars">6</property>
+                                        <property name="max-width-chars">6</property>
+                                        <property name="xalign">0.5</property>
+                                        <property name="input-purpose">digits</property>
+                                        <accessibility>
+                                          <property name="label">Kaydırma geçmişi</property>
+                                        </accessibility>
+                                      </object>
+                                    </child>
+                                    <child>
+                                      <object class="GtkButton" id="scrollback_more">
+                                        <property name="label">+</property>
+                                        <property name="tooltip-text">Artır</property>
+                                      </object>
+                                    </child>
                                   </object>
-                                </property>
+                                </child>
                               </object>
                             </child>
                           </object>
@@ -262,11 +300,59 @@
 
                         <child>
                           <object class="AdwPreferencesGroup" id="hosts_group">
-                            <property name="title">Hostlar</property>
+                            <property name="title">HOSTLAR</property>
                             <child>
                               <object class="AdwSwitchRow" id="reachability_row">
                                 <property name="title">Erişilebilirliği göster</property>
-                                <property name="subtitle">Kartlardaki nokta: açılışta ve 10 dakikada bir hostun SSH portuna yalnızca bağlantı denenir, oturum açılmaz. Atlama sunucusu ya da ProxyCommand kullanan hostlar denenmez</property>
+                                <property name="subtitle">Kartlardaki nokta: açılışta ve 10 dakikada bir SSH portuna yalnızca bağlantı denenir, oturum açılmaz. Atlama sunucusu ya da ProxyCommand kullanan hostlar denenmez.</property>
+                              </object>
+                            </child>
+                          </object>
+                        </child>
+
+                        <child>
+                          <object class="AdwPreferencesGroup" id="vault_group">
+                            <property name="title">KASA</property>
+                            <child>
+                              <object class="AdwActionRow" id="vault_state_row">
+                                <property name="title">Kasa</property>
+                                <child>
+                                  <object class="GtkButton" id="vault_state_button">
+                                    <property name="valign">center</property>
+                                    <style>
+                                      <class name="prefs-button"/>
+                                    </style>
+                                  </object>
+                                </child>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="AdwActionRow" id="vault_password_row">
+                                <property name="title">Ana parola</property>
+                                <property name="subtitle">Kasa yeni parolayla yeniden şifrelenir</property>
+                                <child>
+                                  <object class="GtkButton" id="vault_password_button">
+                                    <property name="label">Değiştir…</property>
+                                    <property name="valign">center</property>
+                                    <style>
+                                      <class name="prefs-button"/>
+                                    </style>
+                                  </object>
+                                </child>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="AdwActionRow" id="vault_remember_row">
+                                <property name="title">Bu bilgisayarda hatırla</property>
+                                <child>
+                                  <object class="GtkButton" id="vault_forget_button">
+                                    <property name="label">Unut</property>
+                                    <property name="valign">center</property>
+                                    <style>
+                                      <class name="prefs-button"/>
+                                    </style>
+                                  </object>
+                                </child>
                               </object>
                             </child>
                           </object>
@@ -274,11 +360,11 @@
 
                         <child>
                           <object class="AdwPreferencesGroup" id="updates_group">
-                            <property name="title">Güncellemeler</property>
+                            <property name="title">GÜNCELLEMELER</property>
                             <child>
                               <object class="AdwSwitchRow" id="check_updates_row">
                                 <property name="title">Yeni sürümleri denetle</property>
-                                <property name="subtitle">Açılışta ve günde bir kez GitHub'a son sürüm sorulur; başka bilgi gönderilmez</property>
+                                <property name="subtitle">Açılışta ve günde bir kez GitHub'a son sürüm sorulur; başka bilgi gönderilmez.</property>
                               </object>
                             </child>
                           </object>

@@ -723,7 +723,7 @@ impl Window {
         self.imp().home.get().expect("setup_home ana sayfayı kurar")
     }
 
-    fn toast(&self, msg: &str) {
+    pub(crate) fn toast(&self, msg: &str) {
         self.imp()
             .toast_overlay
             .add_toast(adw::Toast::builder().title(msg).timeout(6).build());
@@ -2079,7 +2079,7 @@ impl Window {
         let entries = [
             gio::ActionEntry::builder(win::PREFERENCES)
                 .activate(|w: &Self, _, _| {
-                    PreferencesDialog::new(&w.ctx().settings).present(Some(w));
+                    PreferencesDialog::new(&w.ctx().settings, &w.ctx().vault).present(Some(w));
                 })
                 .build(),
             gio::ActionEntry::builder(win::SHOW_SHORTCUTS)

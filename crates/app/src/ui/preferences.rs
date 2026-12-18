@@ -13,7 +13,11 @@ use adw::subclass::prelude::*;
 use domain::settings::{ColorScheme, TerminalSettings};
 use gtk::{glib, pango};
 
-use crate::model::SettingsService;
+use super::vault_ui;
+use crate::model::{SettingsService, VaultService};
+
+/// Kaydırma geçmişi düğmelerinin adımı.
+const SCROLLBACK_STEP: u32 = 1000;
 
 /// Renk şeması düğmelerinin sırası (`preferences.ui` ile aynı).
 const COLOR_SCHEMES: [ColorScheme; 3] =
@@ -29,7 +33,7 @@ mod imp {
     #[template(resource = "/io/github/alperen_cpu/SshAlperen/ui/preferences.ui")]
     pub struct PreferencesDialog {
         #[template_child]
-        pub not_persistent_banner: TemplateChild<adw::Banner>,
+        pub not_persistent_banner: TemplateChild<gtk::Label>,
         #[template_child]
         pub section_list: TemplateChild<gtk::ListBox>,
         #[template_child]
@@ -45,7 +49,21 @@ mod imp {
         #[template_child]
         pub hosts_group: TemplateChild<adw::PreferencesGroup>,
         #[template_child]
+        pub vault_group: TemplateChild<adw::PreferencesGroup>,
+        #[template_child]
         pub updates_group: TemplateChild<adw::PreferencesGroup>,
+        #[template_child]
+        pub vault_state_row: TemplateChild<adw::ActionRow>,
+        #[template_child]
+        pub vault_state_button: TemplateChild<gtk::Button>,
+        #[template_child]
+        pub vault_password_row: TemplateChild<adw::ActionRow>,
+        #[template_child]
+        pub vault_password_button: TemplateChild<gtk::Button>,
+        #[template_child]
+        pub vault_remember_row: TemplateChild<adw::ActionRow>,
+        #[template_child]
+        pub vault_forget_button: TemplateChild<gtk::Button>,
         #[template_child]
         pub scheme_system: TemplateChild<gtk::ToggleButton>,
         #[template_child]
@@ -61,13 +79,19 @@ mod imp {
         #[template_child]
         pub font_dialog: TemplateChild<gtk::FontDialog>,
         #[template_child]
-        pub scrollback_row: TemplateChild<adw::SpinRow>,
+        pub scrollback_less: TemplateChild<gtk::Button>,
+        #[template_child]
+        pub scrollback_entry: TemplateChild<gtk::Entry>,
+        #[template_child]
+        pub scrollback_more: TemplateChild<gtk::Button>,
         #[template_child]
         pub check_updates_row: TemplateChild<adw::SwitchRow>,
         #[template_child]
         pub reachability_row: TemplateChild<adw::SwitchRow>,
 
         pub service: OnceCell<SettingsService>,
+        pub vault: OnceCell<VaultService>,
+        pub scrollback: std::cell::Cell<u32>,
         /// Listeden seçilince kaydırma sürerken kaydırma olayı seçimi değiştirmesin.
         pub scrolling_to: std::cell::Cell<bool>,
     }
@@ -99,15 +123,112 @@ glib::wrapper! {
 }
 
 impl PreferencesDialog {
-    pub fn new(service: &SettingsService) -> Self {
+    pub fn new(service: &SettingsService, vault: &VaultService) -> Self {
         let dialog: Self = glib::Object::new();
         let _ = dialog.imp().service.set(service.clone());
+        let _ = dialog.imp().vault.set(vault.clone());
         dialog.setup_font_filter();
         dialog.setup_sections();
         // Önce mevcut değerler, sonra olay bağlama: yükleme değişiklik sayılmasın.
         dialog.load_values();
         dialog.connect_handlers();
+        dialog.setup_vault();
         dialog
+    }
+
+    fn vault(&self) -> &VaultService {
+        self.imp()
+            .vault
+            .get()
+            .expect("PreferencesDialog::new kasayı ayarlar")
+    }
+
+    /// Bildirim, tercihlerin açıldığı pencerede gösterilir.
+    fn toast(&self, msg: &str) {
+        if let Some(win) = self.root().and_downcast::<super::window::Window>() {
+            win.toast(msg);
+        }
+    }
+
+    /// KASA bölümü: durum (oluştur / kilidi aç / kilitle), ana parola,
+    /// anahtarlıkta hatırlanıyorsa "Unut".
+    fn setup_vault(&self) {
+        let imp = self.imp();
+        self.vault().connect_changed(glib::clone!(
+            #[weak(rename_to = dialog)]
+            self,
+            move |_| dialog.sync_vault()
+        ));
+        imp.vault_state_button.connect_clicked(glib::clone!(
+            #[weak(rename_to = dialog)]
+            self,
+            move |_| {
+                let vault = dialog.vault().clone();
+                if vault.is_unlocked() {
+                    vault.lock();
+                } else {
+                    vault_ui::unlock(&dialog, &vault, None, None, |_| {});
+                }
+            }
+        ));
+        imp.vault_password_button.connect_clicked(glib::clone!(
+            #[weak(rename_to = dialog)]
+            self,
+            move |_| {
+                let target = dialog.clone();
+                vault_ui::change_password(&dialog, dialog.vault(), move |result| match result {
+                    Ok(()) => target.toast("Ana parola değiştirildi"),
+                    Err(e) => target.toast(&e),
+                });
+            }
+        ));
+        imp.vault_forget_button.connect_clicked(glib::clone!(
+            #[weak(rename_to = dialog)]
+            self,
+            move |_| {
+                glib::spawn_future_local(glib::clone!(
+                    #[weak]
+                    dialog,
+                    async move {
+                        match dialog.vault().forget_remembered().await {
+                            Ok(()) => {
+                                dialog.toast(
+                                    "Ana parola artık hatırlanmıyor; bir sonraki açılışta sorulacak",
+                                );
+                                dialog.sync_vault();
+                            }
+                            Err(e) => dialog.toast(&format!("Anahtarlıktan silinemedi: {e}")),
+                        }
+                    }
+                ));
+            }
+        ));
+        self.sync_vault();
+    }
+
+    fn sync_vault(&self) {
+        let imp = self.imp();
+        let vault = self.vault();
+        let (state, button) = if !vault.is_available() {
+            ("Bu ortamda kullanılamıyor", None)
+        } else if !vault.exists() {
+            ("Henüz oluşturulmadı", Some("Oluştur…"))
+        } else if vault.is_unlocked() {
+            ("Açık", Some("Kilitle"))
+        } else {
+            ("Kilitli", Some("Kilidi aç…"))
+        };
+        imp.vault_state_row.set_subtitle(state);
+        imp.vault_state_button.set_visible(button.is_some());
+        imp.vault_state_button.set_label(button.unwrap_or_default());
+        imp.vault_password_row.set_sensitive(vault.is_unlocked());
+        let remembered = vault.is_remembered();
+        imp.vault_remember_row.set_subtitle(if remembered {
+            "Ana parola GNOME Anahtarlığı'nda; oturum açınca sorulmaz"
+        } else {
+            "Hatırlanmıyor; kilidi açarken “Bu bilgisayarda hatırla”yı seç"
+        });
+        imp.vault_forget_button.set_visible(remembered);
     }
 
     fn service(&self) -> &SettingsService {
@@ -126,12 +247,13 @@ impl PreferencesDialog {
         ]
     }
 
-    fn groups(&self) -> [adw::PreferencesGroup; 4] {
+    fn groups(&self) -> [adw::PreferencesGroup; 5] {
         let imp = self.imp();
         [
             imp.appearance_group.get(),
             imp.terminal_group.get(),
             imp.hosts_group.get(),
+            imp.vault_group.get(),
             imp.updates_group.get(),
         ]
     }
@@ -142,15 +264,22 @@ impl PreferencesDialog {
         let imp = self.imp();
         imp.version_label
             .set_label(&format!("sshAlperen {}", env!("CARGO_PKG_VERSION")));
+        // Tuvaldeki gibi simge karakterleri (groups() ile aynı sıra).
         let sections = [
-            ("Görünüm", "preferences-desktop-appearance-symbolic"),
-            ("Terminal", "utilities-terminal-symbolic"),
-            ("Hostlar", "network-server-symbolic"),
-            ("Güncellemeler", "software-update-available-symbolic"),
+            ("◐", "Görünüm"),
+            ("⌨", "Terminal"),
+            ("▤", "Hostlar"),
+            ("⚿", "Kasa"),
+            ("⇩", "Güncellemeler"),
         ];
-        for (title, icon) in sections {
-            let row_box = gtk::Box::new(gtk::Orientation::Horizontal, 10);
-            row_box.append(&gtk::Image::from_icon_name(icon));
+        for (glyph, title) in sections {
+            let row_box = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+            row_box.append(
+                &gtk::Label::builder()
+                    .label(glyph)
+                    .css_classes(["nav-glyph"])
+                    .build(),
+            );
             row_box.append(&gtk::Label::new(Some(title)));
             let row = gtk::ListBoxRow::builder()
                 .child(&row_box)
@@ -239,7 +368,7 @@ impl PreferencesDialog {
         let settings = self.service().get();
 
         imp.not_persistent_banner
-            .set_revealed(!self.service().is_persistent());
+            .set_visible(!self.service().is_persistent());
 
         let scheme_index = COLOR_SCHEMES
             .iter()
@@ -261,10 +390,7 @@ impl PreferencesDialog {
             .sync_create()
             .build();
 
-        imp.scrollback_row
-            .set_range(0.0, f64::from(TerminalSettings::MAX_SCROLLBACK));
-        imp.scrollback_row
-            .set_value(f64::from(settings.terminal.scrollback_lines));
+        self.show_scrollback(settings.terminal.scrollback_lines);
 
         imp.check_updates_row.set_active(settings.updates.check);
         imp.reachability_row.set_active(settings.hosts.reachability);
@@ -316,17 +442,70 @@ impl PreferencesDialog {
             }
         ));
 
-        imp.scrollback_row.connect_value_notify(glib::clone!(
+        // − / + bin satır; kutuya yazılan sayı Enter'da ya da kutudan
+        // çıkınca alınır.
+        imp.scrollback_less.connect_clicked(glib::clone!(
             #[weak(rename_to = dialog)]
             self,
-            move |row| {
-                // Aralık zaten 0..=MAX; servis ayrıca sanitize eder.
-                let lines = row.value().round().clamp(0.0, f64::from(u32::MAX)) as u32;
-                dialog
-                    .service()
-                    .update(|s| s.terminal.scrollback_lines = lines);
+            move |_| {
+                let lines = dialog
+                    .imp()
+                    .scrollback
+                    .get()
+                    .saturating_sub(SCROLLBACK_STEP);
+                dialog.set_scrollback(lines);
             }
         ));
+        imp.scrollback_more.connect_clicked(glib::clone!(
+            #[weak(rename_to = dialog)]
+            self,
+            move |_| {
+                let lines = dialog
+                    .imp()
+                    .scrollback
+                    .get()
+                    .saturating_add(SCROLLBACK_STEP);
+                dialog.set_scrollback(lines);
+            }
+        ));
+        imp.scrollback_entry.connect_activate(glib::clone!(
+            #[weak(rename_to = dialog)]
+            self,
+            move |_| dialog.take_scrollback_entry()
+        ));
+        let focus = gtk::EventControllerFocus::new();
+        focus.connect_leave(glib::clone!(
+            #[weak(rename_to = dialog)]
+            self,
+            move |_| dialog.take_scrollback_entry()
+        ));
+        imp.scrollback_entry.add_controller(focus);
+    }
+
+    fn show_scrollback(&self, lines: u32) {
+        let imp = self.imp();
+        imp.scrollback.set(lines);
+        imp.scrollback_entry.set_text(&lines.to_string());
+        imp.scrollback_less.set_sensitive(lines > 0);
+        imp.scrollback_more
+            .set_sensitive(lines < TerminalSettings::MAX_SCROLLBACK);
+    }
+
+    fn set_scrollback(&self, lines: u32) {
+        let lines = lines.min(TerminalSettings::MAX_SCROLLBACK);
+        self.show_scrollback(lines);
+        // Servis ayrıca sınırlar.
+        self.service()
+            .update(|s| s.terminal.scrollback_lines = lines);
+    }
+
+    /// Kutudaki sayı; sayı değilse eski değer geri yazılır.
+    fn take_scrollback_entry(&self) {
+        let imp = self.imp();
+        match imp.scrollback_entry.text().trim().parse::<u32>() {
+            Ok(lines) if lines != imp.scrollback.get() => self.set_scrollback(lines),
+            _ => self.show_scrollback(imp.scrollback.get()),
+        }
     }
 
     /// Anahtar ve yazı tipi seçicinin birleşik durumunu ayara yazar.

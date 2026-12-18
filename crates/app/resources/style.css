@@ -28,6 +28,7 @@
   --ls-snippet-bg: #e0f2fe;
   --ls-snippet-fg: #075985;
   --ls-row-alt: #fafbfc;
+  --ls-side-bg: #f0f2f5;
   --ls-path-fg: #374151;
   --ls-locked-line: #fde68a;
   --ls-locked-fg: #92400e;
@@ -1802,6 +1803,7 @@ button.transfer-cancel.gone {
     --ls-snippet-bg: #0c2a3a;
     --ls-snippet-fg: #7dd3fc;
     --ls-row-alt: #191d24;
+    --ls-side-bg: #14181d;
     --ls-path-fg: #cbd2da;
     --ls-locked-line: #5c4515;
     --ls-locked-fg: #fcd34d;
@@ -2677,29 +2679,210 @@ button.manage-link:hover {
   background-color: var(--ls-hover);
 }
 
-/* Tercihler: solda bölüm listesi (preferences.ui). */
+/* Tercihler (preferences.ui; tuvalde Preferences): solda bölüm listesi,
+   sağda gri zemin üstünde beyaz kutular. */
+dialog.prefs-dialog floating-sheet > sheet {
+  border-radius: 20px;
+  background-color: var(--ls-surface-2);
+}
+
 .prefs-sidebar {
-  padding: 18px 10px 14px;
-  background-color: var(--ls-bg);
+  padding: 16px 12px;
+  background-color: var(--ls-side-bg);
   border-right: 1px solid var(--ls-line);
 }
 
 .prefs-title {
   font-weight: 700;
-  font-size: 1.1em;
-  margin: 0 8px 12px;
+  font-size: 16px;
+  margin: 4px 10px 14px;
 }
 
-.prefs-sidebar .nav-list {
+list.nav-list {
   background: none;
 }
 
+list.nav-list > row {
+  min-height: 34px;
+  margin-bottom: 2px;
+  padding: 0 10px;
+  border-radius: 9px;
+  color: var(--ls-fg);
+}
+
+list.nav-list > row:hover {
+  background-color: var(--ls-hover);
+}
+
+list.nav-list > row:selected {
+  background-color: var(--ls-selected);
+  color: var(--ls-selected-fg);
+  font-weight: 600;
+}
+
+.nav-glyph {
+  min-width: 14px;
+}
+
 .prefs-version {
-  margin: 0 8px;
+  margin: 0 10px;
+  font-size: 11.5px;
+  color: var(--ls-muted);
+}
+
+headerbar.prefs-header {
+  min-height: 52px;
+  padding: 0 12px;
+  background: none;
+  box-shadow: none;
+}
+
+headerbar.prefs-header windowcontrols button {
+  min-width: 30px;
+  min-height: 30px;
+  padding: 0;
+}
+
+headerbar.prefs-header windowcontrols button > image {
+  background-color: #e5e7eb;
+  color: var(--ls-fg);
+  padding: 7px;
+  border-radius: 999px;
+}
+
+.prefs-notice {
+  margin: 0 24px 6px;
+  padding: 9px 12px;
+  border-radius: 12px;
+  background-color: var(--ls-locked-bg);
+  border: 1px solid var(--ls-locked-line);
+  color: var(--ls-notice-fg);
+  font-size: 12.5px;
 }
 
 .prefs-content {
-  padding: 4px 24px 28px;
+  padding: 4px 24px 20px;
+}
+
+/* Başlık çubuğu içerikle aynı zeminde, yalnızca kapatma düğmesi. */
+.prefs-dialog toolbarview > .top-bar {
+  background: none;
+  box-shadow: none;
+}
+
+/* Bölüm başlıkları küçük, büyük harf, aralıklı. */
+.prefs-content preferencesgroup > box {
+  border-spacing: 8px;
+}
+
+.prefs-content preferencesgroup > box > box.header {
+  margin: 6px 2px 0;
+  padding: 0;
+}
+
+.prefs-content preferencesgroup > box > box.header box.labels > label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--ls-muted);
+}
+
+.prefs-content > preferencesgroup:first-child > box > box.header {
+  margin-top: 0;
+}
+
+.prefs-content list.boxed-list {
+  border-radius: 14px;
+  border: 1px solid var(--ls-line);
+  background-color: var(--ls-surface);
+  box-shadow: none;
+}
+
+.prefs-content list.boxed-list > row {
+  min-height: 52px;
+  border-bottom: 1px solid var(--ls-row-line);
+}
+
+.prefs-content list.boxed-list > row:last-child {
+  border-bottom: none;
+}
+
+.prefs-content list.boxed-list > row > box.header {
+  margin-left: 16px;
+  margin-right: 16px;
+  min-height: 52px;
+}
+
+.prefs-content list.boxed-list > row .subtitle {
+  font-size: 12px;
+  color: var(--ls-muted);
+  opacity: 1;
+}
+
+.prefs-content switch {
+  min-width: 40px;
+  min-height: 22px;
+}
+
+button.prefs-font,
+button.prefs-button {
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: 9px;
+  border: 1px solid var(--ls-control-line);
+  background-color: var(--ls-surface);
+  box-shadow: none;
+  font-weight: 400;
+  color: var(--ls-fg);
+}
+
+button.prefs-font {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 12.5px;
+}
+
+button.prefs-font:hover,
+button.prefs-button:hover {
+  background-color: var(--ls-hover);
+}
+
+/* Kaydırma geçmişi: − sayı + tek çerçevede. */
+.stepper {
+  border: 1px solid var(--ls-control-line);
+  border-radius: 9px;
+}
+
+.stepper > button {
+  min-width: 30px;
+  min-height: 30px;
+  padding: 0;
+  border-radius: 0;
+  background-color: var(--ls-surface-2);
+  box-shadow: none;
+}
+
+.stepper > button:first-child {
+  border-radius: 8px 0 0 8px;
+}
+
+.stepper > button:last-child {
+  border-radius: 0 8px 8px 0;
+}
+
+.stepper > button:hover {
+  background-color: var(--ls-hover);
+}
+
+.stepper > entry {
+  min-height: 30px;
+  min-width: 70px;
+  padding: 0;
+  border-radius: 0;
+  border: none;
+  background: none;
+  box-shadow: none;
+  outline: none;
+  font-feature-settings: "tnum";
 }
 
 .scheme-row {
@@ -2709,20 +2892,21 @@ button.manage-link:hover {
 .scheme-button {
   padding: 8px;
   border-radius: 12px;
-  background: none;
+  background: var(--ls-surface);
   box-shadow: inset 0 0 0 1px var(--ls-line);
+  font-weight: 400;
 }
 
 .scheme-button:checked {
-  background-color: var(--ls-selected);
-  color: var(--ls-selected-fg);
+  background-color: var(--ls-surface);
+  color: var(--ls-fg);
+  font-weight: 600;
   box-shadow: inset 0 0 0 2px var(--ls-accent);
 }
 
 .scheme-swatch {
-  min-height: 46px;
+  min-height: 50px;
   border-radius: 8px;
-  box-shadow: 0 0 0 1px var(--ls-line);
 }
 
 .scheme-swatch > box:first-child {
@@ -2735,12 +2919,14 @@ button.manage-link:hover {
 
 .scheme-light {
   background-color: #f3f4f6;
-  background-image: linear-gradient(to bottom, #e8eaee 30%, #ffffff 30%);
+}
+
+.scheme-swatch.scheme-light {
+  box-shadow: inset 0 0 0 1px #e3e6ea;
 }
 
 .scheme-dark {
-  background-color: #111419;
-  background-image: linear-gradient(to bottom, #0d1014 30%, #171b21 30%);
+  background-color: #0d1117;
 }
 
 /* Anahtar panelinde kullanan hostlar (key_editor.rs). */
