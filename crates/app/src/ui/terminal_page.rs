@@ -25,6 +25,19 @@ use vte4::prelude::*;
 use super::host_card::tag_color_class;
 use super::palette;
 
+/// Sürekli oturum kaydı (`script` gibi; ADR 0021 eki): tamamlanan her
+/// satır zaman damgasıyla dosyaya eklenir. Satırlar VTE'nin mutlak satır
+/// numaralarıyla izlenir; tam ekran programlar (vim, top) düz metin olarak
+/// yalnızca kaydırılan satırlarıyla görünür.
+#[derive(Debug)]
+pub struct Recording {
+    stream: gio::FileOutputStream,
+    /// Henüz yazılmamış ilk satır.
+    next_row: i64,
+    /// Kaydın yazıldığı yer (kullanıcıya gösterilir).
+    pub path: String,
+}
+
 mod imp {
     use super::*;
 
@@ -63,6 +76,8 @@ mod imp {
         pub cleanups: RefCell<Vec<Box<dyn FnOnce()>>>,
         /// Yeniden bağlanmadan hemen önce çalışır (askpass cevaplarını yeniler).
         pub restart_hooks: RefCell<Vec<Box<dyn Fn()>>>,
+        /// Sürekli kayıt açıksa yazılan dosya (ADR 0021 eki).
+        pub recording: RefCell<Option<super::Recording>>,
     }
 
     impl std::fmt::Debug for TerminalPage {
@@ -95,6 +110,7 @@ mod imp {
         }
 
         fn dispose(&self) {
+            self.obj().stop_recording();
             for cleanup in self.cleanups.take() {
                 cleanup();
             }
@@ -131,6 +147,7 @@ mod imp {
                     if !imp.got_output.replace(true) {
                         imp.connecting.set_visible(false);
                     }
+                    obj.record_completed_lines(false);
                 }
             ));
 
@@ -193,6 +210,7 @@ mod imp {
                 #[weak]
                 obj,
                 move |_, status| {
+                    obj.record_completed_lines(true);
                     obj.apply(SessionEvent::ChildExited(ExitStatus::from_wait_status(
                         status,
                     )));
@@ -592,6 +610,95 @@ impl TerminalPage {
         stream
             .close(gio::Cancellable::NONE)
             .map_err(|e| e.to_string())
+    }
+
+    /// Sürekli kaydı başlatır: dosya baştan yazılır (`0600`), o andan sonra
+    /// tamamlanan satırlar zaman damgasıyla eklenir.
+    pub fn start_recording(&self, file: &gio::File) -> Result<(), String> {
+        let stream = file
+            .replace(
+                None,
+                false,
+                gio::FileCreateFlags::PRIVATE | gio::FileCreateFlags::REPLACE_DESTINATION,
+                gio::Cancellable::NONE,
+            )
+            .map_err(|e| e.to_string())?;
+        let now = glib::DateTime::now_local()
+            .and_then(|d| d.format("%Y-%m-%d %H:%M:%S"))
+            .map(|d| d.to_string())
+            .unwrap_or_default();
+        let header = format!("# sshAlperen oturum kaydı: {} ({now})\n", self.title());
+        stream
+            .write_all(header.as_bytes(), gio::Cancellable::NONE)
+            .map_err(|e| e.to_string())?;
+        let (row, _) = self.imp().terminal.cursor_position();
+        let path = file
+            .path()
+            .map(|p| p.display().to_string())
+            .unwrap_or_else(|| file.uri().to_string());
+        self.stop_recording();
+        self.imp().recording.replace(Some(Recording {
+            stream,
+            next_row: row,
+            path,
+        }));
+        Ok(())
+    }
+
+    /// Kaydı durdurur (imleçteki satır dahil yazılır); kaydın yolunu döner.
+    pub fn stop_recording(&self) -> Option<String> {
+        self.record_completed_lines(true);
+        let recording = self.imp().recording.take()?;
+        let _ = recording.stream.close(gio::Cancellable::NONE);
+        Some(recording.path)
+    }
+
+    pub fn is_recording(&self) -> bool {
+        self.imp().recording.borrow().is_some()
+    }
+
+    /// İmlecin üstündeki (tamamlanmış) yeni satırları kayda ekler;
+    /// `with_cursor_line` ise imleçteki satırı da (kayıt biterken).
+    fn record_completed_lines(&self, with_cursor_line: bool) {
+        let imp = self.imp();
+        let mut slot = imp.recording.borrow_mut();
+        let Some(rec) = slot.as_mut() else {
+            return;
+        };
+        let term = &imp.terminal;
+        let (row, _) = term.cursor_position();
+        // Ekran sıfırlandıysa (`reset`) satır numaraları geri gidebilir.
+        if row < rec.next_row {
+            rec.next_row = row;
+        }
+        let last = if with_cursor_line { row } else { row - 1 };
+        if last < rec.next_row {
+            return;
+        }
+        let (text, _) = term.text_range_format(
+            vte4::Format::Text,
+            rec.next_row,
+            0,
+            last,
+            term.column_count(),
+        );
+        rec.next_row = last + 1;
+        let stamp = glib::DateTime::now_local()
+            .and_then(|d| d.format("%H:%M:%S"))
+            .map(|d| d.to_string())
+            .unwrap_or_default();
+        let mut out = String::new();
+        for line in text.as_deref().unwrap_or_default().lines() {
+            out.push_str(&format!("[{stamp}] {}\n", line.trim_end()));
+        }
+        if let Err(e) = rec
+            .stream
+            .write_all(out.as_bytes(), gio::Cancellable::NONE)
+        {
+            tracing::warn!("oturum kaydı yazılamadı: {e}");
+            let _ = rec.stream.close(gio::Cancellable::NONE);
+            *slot = None;
+        }
     }
 
     /// Terminalde görünen metni (ör. bağlantı hatası) panoya kopyalar.

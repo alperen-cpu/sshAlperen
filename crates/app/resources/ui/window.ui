@@ -297,6 +297,10 @@
         <attribute name="label">⇩&#x2002;&#x2009;Oturum çıktısını kaydet…</attribute>
         <attribute name="action">win.save-output</attribute>
       </item>
+      <item>
+        <attribute name="label">⏺&#x2002;&#x2009;Oturumu sürekli kaydet…</attribute>
+        <attribute name="action">win.record-output</attribute>
+      </item>
     </section>
     <section>
       <item>

@@ -1912,9 +1912,15 @@ impl Window {
         let Some(page) = group.focused() else {
             return;
         };
+        // Kayıt sürüyorsa sekmede görünsün (kullanıcı unutmasın).
+        let rec = if pages.iter().any(TerminalPage::is_recording) {
+            "⏺ "
+        } else {
+            ""
+        };
         tab.set_title(&match pages.len() {
-            0 | 1 => page.title(),
-            n => format!("{} +{}", page.title(), n - 1),
+            0 | 1 => format!("{rec}{}", page.title()),
+            n => format!("{rec}{} +{}", page.title(), n - 1),
         });
         tab.set_tooltip(
             &pages
@@ -2207,6 +2213,14 @@ impl Window {
         {
             action.set_enabled(on_session);
         }
+        if let Some(action) = self
+            .lookup_action(win::RECORD_OUTPUT)
+            .and_downcast::<gio::SimpleAction>()
+        {
+            action.set_enabled(on_session);
+            let recording = self.current_session().is_some_and(|p| p.is_recording());
+            action.set_state(&recording.to_variant());
+        }
         for name in [win::DETACH_PANE, win::FOCUS_PANE] {
             if let Some(action) = self.lookup_action(name).and_downcast::<gio::SimpleAction>() {
                 action.set_enabled(split);
@@ -2432,6 +2446,10 @@ impl Window {
             gio::ActionEntry::builder(win::SAVE_OUTPUT)
                 .activate(|w: &Self, _, _| w.save_output())
                 .build(),
+            gio::ActionEntry::builder(win::RECORD_OUTPUT)
+                .state(false.to_variant())
+                .activate(|w: &Self, _, _| w.toggle_recording())
+                .build(),
             gio::ActionEntry::builder(win::BROADCAST_ALL)
                 .state(false.to_variant())
                 .activate(|w: &Self, _, _| {
@@ -2503,19 +2521,10 @@ impl Window {
             self.toast("Önce bir terminal sekmesi seç");
             return;
         };
-        let stamp = glib::DateTime::now_local()
-            .and_then(|d| d.format("%Y-%m-%d-%H%M"))
-            .map(|d| d.to_string())
-            .unwrap_or_default();
-        let name: String = page
-            .title()
-            .chars()
-            .map(|c| if c.is_alphanumeric() || matches!(c, '.' | '-' | '_') { c } else { '-' })
-            .collect();
         let dialog = gtk::FileDialog::builder()
             .title("Oturum çıktısını kaydet")
             .accept_label("Kaydet")
-            .initial_name(format!("{name}-{stamp}.txt"))
+            .initial_name(output_file_name(&page, "txt"))
             .modal(true)
             .build();
         dialog.save(
@@ -2535,6 +2544,52 @@ impl Window {
                 }
             ),
         );
+    }
+
+    /// Sürekli kayıt (ADR 0021 eki): kapalıysa dosya sorulup başlar,
+    /// açıksa durur.
+    fn toggle_recording(&self) {
+        let Some(page) = self.current_session() else {
+            self.toast("Önce bir terminal sekmesi seç");
+            return;
+        };
+        if let Some(path) = page.stop_recording() {
+            self.toast(&format!("Kayıt durdu: {path}"));
+            self.refresh_page_tab(&page);
+            return;
+        }
+        let dialog = gtk::FileDialog::builder()
+            .title("Oturum kaydı")
+            .accept_label("Kaydetmeye başla")
+            .initial_name(output_file_name(&page, "log"))
+            .modal(true)
+            .build();
+        dialog.save(
+            Some(self),
+            gio::Cancellable::NONE,
+            glib::clone!(
+                #[weak(rename_to = win)]
+                self,
+                move |result| {
+                    let Ok(file) = result else {
+                        win.update_split_actions();
+                        return;
+                    };
+                    match page.start_recording(&file) {
+                        Ok(()) => win.toast("Kayıt başladı; durdurmak için menüden yeniden seç"),
+                        Err(e) => win.toast(&format!("Kayıt başlatılamadı: {e}")),
+                    }
+                    win.refresh_page_tab(&page);
+                }
+            ),
+        );
+    }
+
+    fn refresh_page_tab(&self, page: &TerminalPage) {
+        match Self::group_of(page) {
+            Some(group) => self.update_tab(&group),
+            None => self.update_split_actions(),
+        }
     }
 
     // --- Oturumları geri açma (ADR 0016) ---
@@ -2876,4 +2931,18 @@ fn about_dialog() -> adw::AboutDialog {
         .website(repository)
         .issue_url(format!("{repository}/issues"))
         .build()
+}
+
+/// Oturum çıktısı/kaydı için önerilen dosya adı: `<başlık>-YYYY-MM-DD-HHMM.<uzantı>`.
+fn output_file_name(page: &TerminalPage, ext: &str) -> String {
+    let stamp = glib::DateTime::now_local()
+        .and_then(|d| d.format("%Y-%m-%d-%H%M"))
+        .map(|d| d.to_string())
+        .unwrap_or_default();
+    let name: String = page
+        .title()
+        .chars()
+        .map(|c| if c.is_alphanumeric() || matches!(c, '.' | '-' | '_') { c } else { '-' })
+        .collect();
+    format!("{name}-{stamp}.{ext}")
 }
