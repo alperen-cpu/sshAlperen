@@ -81,12 +81,12 @@ iş "ileride" diye koda yarım bırakılmaz; buraya yazılır.
 
 ## Faz 3: Dosya ve ağ araçları
 
-- [ ] ControlMaster ile sekmeler arası bağlantı paylaşımı (oturum içi paylaşım algılama için var: ADR 0006)
+- [x] ControlMaster ile sekmeler arası bağlantı paylaşımı (tercihle, varsayılan kapalı; ADR 0023)
 - [x] Çift panelli SFTP sekmesi (Hostlar'ın yanında): yerel ya da host, sürükle-bırak, dosya yöneticisinden bırakma, aktarım listesi, çakışma sorusu (ADR 0011)
 - [x] SFTP: değiştirilme zamanı korunur (dosya ve klasör)
 - [x] SFTP: dosyayı yerelde açıp düzenleme (kaydedince sunucuya yazılır, ADR 0019)
 - [x] SFTP: sütuna göre sıralama (başlığa tıkla; yeniden tıklayınca ters; dizinler önce)
-- [ ] SFTP: terminal oturumuyla bağlantı paylaşımı
+- [x] SFTP: terminal oturumuyla bağlantı paylaşımı (aynı tercih; ADR 0023)
 - [x] Kayıtlı port yönlendirme kuralları (L/R/D): host panelinde, terminal oturumunda `-L/-R/-D` (ADR 0022)
 - [x] Komut parçacıkları: başlıktaki menü (Ctrl+Shift+S), yönetim penceresi; kaçış dizisi içeremez (ADR 0015)
 

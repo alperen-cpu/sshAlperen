@@ -1416,7 +1416,12 @@ impl Window {
                 let _ = store::secure_fs::remove_private(&path);
             }));
         }
-        let Some(command) = spec.sftp_command(&ctx.programs) else {
+        let shared = if ctx.settings.get().hosts.share_connections {
+            crate::model::connection_share::socket_for(&spec, &ctx.programs)
+        } else {
+            None
+        };
+        let Some(command) = spec.sftp_command(&ctx.programs, shared.as_ref()) else {
             for cleanup in cleanups {
                 cleanup();
             }
@@ -1822,10 +1827,16 @@ impl Window {
         placement: Placement,
     ) -> SessionGroup {
         let ctx = self.ctx();
-        // Bağlantı paylaşımı yalnızca algılama gerekecekse açılır.
-        let control = self
-            .os_probe_target(&spec)
-            .and_then(|_| os_probe::new_control_socket());
+        // Bağlantı paylaşımı: ayar açıksa aynı hedefin sekmeleri arasında
+        // (ADR 0023), değilse yalnızca algılama gerekecekse bu oturumda.
+        let control = if ctx.settings.get().hosts.share_connections {
+            crate::model::connection_share::socket_for(&spec, &ctx.programs)
+                .map(domain::Control::Shared)
+        } else {
+            self.os_probe_target(&spec)
+                .and_then(|_| os_probe::new_control_socket())
+                .map(domain::Control::Session)
+        };
         let command = spec.command(&ctx.programs, control.as_ref());
         // Hostlar ekranı en son bağlanılan hosttan başlar.
         if let Some(key) = spec.host().cloned() {
@@ -1886,7 +1897,7 @@ impl Window {
         }
         page.start();
         page.grab_focus();
-        self.schedule_os_probe(&page, control);
+        self.schedule_os_probe(&page, control.map(|c| c.path().clone()));
         group
     }
 

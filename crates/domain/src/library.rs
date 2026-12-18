@@ -1022,7 +1022,10 @@ mod config_block_tests {
             identity: None,
             jump: None,
         };
-        assert_eq!(bare.config_block(), "Host db.internal\n    HostName db.internal\n");
+        assert_eq!(
+            bare.config_block(),
+            "Host db.internal\n    HostName db.internal\n"
+        );
     }
 }
 

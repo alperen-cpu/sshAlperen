@@ -17,7 +17,8 @@ yazıldı; Termius'un düzenini GNOME masaüstüne taşır.
   Sunucunun işletim sistemi bağlanınca algılanır, kartta simgesiyle görünür.
 - **Oturumlar:** sekmeler, bölünmüş ekran (sağa/alta), sekmeyi açık oturumun
   kenarına sürükleyerek bölme (önizlemeli), bölmeyi sürükleyip yeniden ayrı
-  sekme yapma. Bağlantı koparsa Enter ile yeniden bağlanma.
+  sekme yapma. Bağlantı koparsa Enter ile yeniden bağlanma. İstenirse aynı
+  hosta açılan sekmeler ve SFTP tek bağlantıyı paylaşır (tercihlerde).
 - **SFTP:** iki panelli dosya aktarımı; yerel bilgisayar ya da herhangi bir
   host, sürükle-bırak (dosya yöneticisinden de), aktarım listesi.
 - **Kasa ve anahtarlık:** parolalar ve SSH anahtarları ana parolayla

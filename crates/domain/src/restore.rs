@@ -127,14 +127,15 @@ impl Layout {
             return None;
         }
         let mut seen = vec![false; panes];
-        layout.leaves(&mut |i| match seen.get_mut(i) {
-            Some(slot) if !*slot => {
-                *slot = true;
-                true
-            }
-            _ => false,
-        })
-        .then_some(())?;
+        layout
+            .leaves(&mut |i| match seen.get_mut(i) {
+                Some(slot) if !*slot => {
+                    *slot = true;
+                    true
+                }
+                _ => false,
+            })
+            .then_some(())?;
         seen.iter().all(|s| *s).then_some(layout)
     }
 
@@ -221,7 +222,10 @@ impl OpenSessions {
     }
 
     pub fn tabs(&self) -> Vec<Vec<PaneRef>> {
-        self.tabs_with_layouts().into_iter().map(|(t, _)| t).collect()
+        self.tabs_with_layouts()
+            .into_iter()
+            .map(|(t, _)| t)
+            .collect()
     }
 
     /// Sekmeler ve geçerliyse düzenleri.
@@ -230,8 +234,7 @@ impl OpenSessions {
             .iter()
             .enumerate()
             .map(|(i, panes)| {
-                let panes: Vec<PaneRef> =
-                    panes.iter().filter_map(|p| PaneRef::decode(p)).collect();
+                let panes: Vec<PaneRef> = panes.iter().filter_map(|p| PaneRef::decode(p)).collect();
                 let layout = self
                     .layouts
                     .get(i)
@@ -260,12 +263,12 @@ impl OpenSessions {
                     .filter_map(|p| PaneRef::decode(&p).map(|r| r.encode()))
                     .take(MAX_PANES)
                     .collect();
-                let layout = if kept.len() == before && Layout::decode(&layout, kept.len()).is_some()
-                {
-                    layout
-                } else {
-                    String::new()
-                };
+                let layout =
+                    if kept.len() == before && Layout::decode(&layout, kept.len()).is_some() {
+                        layout
+                    } else {
+                        String::new()
+                    };
                 (kept, layout)
             })
             .filter(|(panes, _)| !panes.is_empty())
@@ -335,7 +338,15 @@ mod tests {
         };
         assert_eq!(layout.encode(), "v(h(0,1),2)");
         assert_eq!(Layout::decode("v(h(0,1),2)", 3), Some(layout.clone()));
-        for bad in ["v(h(0,1),2)x", "h(0,0)", "h(0,1)", "h(0,", "x", "", "h(0,3)"] {
+        for bad in [
+            "v(h(0,1),2)x",
+            "h(0,0)",
+            "h(0,1)",
+            "h(0,",
+            "x",
+            "",
+            "h(0,3)",
+        ] {
             assert_eq!(Layout::decode(bad, 3), None, "{bad}");
         }
         assert_eq!(Layout::decode("0", 1), Some(Layout::Pane(0)));

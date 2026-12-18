@@ -307,6 +307,12 @@
                                 <property name="subtitle">Kartlardaki nokta: açılışta ve 10 dakikada bir SSH portuna yalnızca bağlantı denenir, oturum açılmaz. Atlama sunucusu ya da ProxyCommand kullanan hostlar denenmez.</property>
                               </object>
                             </child>
+                            <child>
+                              <object class="AdwSwitchRow" id="share_connections_row">
+                                <property name="title">Bağlantıyı paylaş</property>
+                                <property name="subtitle">Aynı hosta açılan sekmeler ve SFTP tek bağlantıyı kullanır: yeniden parola sorulmaz, açılış hızlanır. Bağlantı son sekme kapandıktan bir dakika sonra kapanır.</property>
+                              </object>
+                            </child>
                           </object>
                         </child>
 

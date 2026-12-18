@@ -38,8 +38,8 @@ pub use os::OsKind;
 pub use reach::{ProbeTarget, Reachability};
 pub use restore::{OpenSessions, PaneRef};
 pub use session::{
-    CommandLine, Destination, ExitStatus, InvalidTransition, JumpHosts, Programs, ResolvedTarget,
-    RuntimePath, SessionEvent, SessionSpec, SessionState,
+    CommandLine, Control, Destination, ExitStatus, InvalidTransition, JumpHosts, Programs,
+    ResolvedTarget, RuntimePath, SessionEvent, SessionSpec, SessionState,
 };
 pub use settings::Settings;
 pub use snippet::{Snippet, SnippetDraft, SnippetLibrary};

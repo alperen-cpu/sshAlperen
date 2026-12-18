@@ -2,6 +2,7 @@
 //! modelleri ve servisler. Widget içermez; `ui` buna bağlıdır, tersi değil.
 
 pub mod askpass;
+pub mod connection_share;
 pub mod files;
 mod host_object;
 mod hosts_service;

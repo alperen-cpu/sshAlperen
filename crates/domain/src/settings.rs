@@ -85,11 +85,17 @@ pub struct HostSettings {
     /// Kartlarda erişilebilirlik noktası: SSH portuna yalnızca TCP bağlantısı
     /// denenir (ADR 0014).
     pub reachability: bool,
+    /// Aynı hedefe açılan sekmeler ve SFTP tek bağlantıyı paylaşır
+    /// (`ControlMaster`, ADR 0023). Varsayılan kapalı.
+    pub share_connections: bool,
 }
 
 impl Default for HostSettings {
     fn default() -> Self {
-        Self { reachability: true }
+        Self {
+            reachability: true,
+            share_connections: false,
+        }
     }
 }
 

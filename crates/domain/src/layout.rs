@@ -108,7 +108,10 @@ mod tests {
         let from = r(0.0, 0.0, 100.0, 100.0);
         let diagonal = r(106.0, 200.0, 100.0, 100.0);
         let beside = r(106.0, 50.0, 100.0, 100.0);
-        assert_eq!(neighbor(from, &[diagonal, beside], Direction::Right), Some(1));
+        assert_eq!(
+            neighbor(from, &[diagonal, beside], Direction::Right),
+            Some(1)
+        );
     }
 
     #[test]

@@ -59,7 +59,8 @@ pub fn run() -> glib::ExitCode {
             library.flush();
             snippets.flush();
             sessions.flush();
-            // Geçici anahtarlar ve soketler.
+            // Paylaşılan ana bağlantılar, geçici anahtarlar ve soketler.
+            crate::model::connection_share::close_all();
             store::runtime::cleanup();
         });
         let window = Window::new(app, ctx);

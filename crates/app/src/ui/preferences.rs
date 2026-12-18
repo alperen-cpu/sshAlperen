@@ -96,6 +96,8 @@ mod imp {
         pub check_updates_row: TemplateChild<adw::SwitchRow>,
         #[template_child]
         pub reachability_row: TemplateChild<adw::SwitchRow>,
+        #[template_child]
+        pub share_connections_row: TemplateChild<adw::SwitchRow>,
 
         pub service: OnceCell<SettingsService>,
         pub vault: OnceCell<VaultService>,
@@ -445,6 +447,8 @@ impl PreferencesDialog {
 
         imp.check_updates_row.set_active(settings.updates.check);
         imp.reachability_row.set_active(settings.hosts.reachability);
+        imp.share_connections_row
+            .set_active(settings.hosts.share_connections);
         let auto_lock = VaultSettings::AUTO_LOCK_CHOICES
             .iter()
             .position(|m| *m == settings.vault.auto_lock_minutes)
@@ -496,6 +500,15 @@ impl PreferencesDialog {
             move |row| {
                 let on = row.is_active();
                 dialog.service().update(|s| s.hosts.reachability = on);
+            }
+        ));
+
+        imp.share_connections_row.connect_active_notify(glib::clone!(
+            #[weak(rename_to = dialog)]
+            self,
+            move |row| {
+                let on = row.is_active();
+                dialog.service().update(|s| s.hosts.share_connections = on);
             }
         ));
 

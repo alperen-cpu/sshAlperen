@@ -125,7 +125,10 @@ impl PortForward {
                 h.as_str(),
                 p.get()
             ),
-            _ => format!("Bu bilgisayarda {} portunda SOCKS vekili", self.listen.get()),
+            _ => format!(
+                "Bu bilgisayarda {} portunda SOCKS vekili",
+                self.listen.get()
+            ),
         }
     }
 }

@@ -152,6 +152,43 @@ impl RuntimePath {
     }
 }
 
+/// Oturumun bağlantı paylaşım soketi (ADR 0006, ADR 0023).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Control {
+    /// Yalnızca bu oturum sürerken (algılama için): `ControlMaster=yes`,
+    /// `ControlPersist=no`.
+    Session(RuntimePath),
+    /// Aynı hedefe açılan sekmeler ve SFTP tek bağlantıyı paylaşır:
+    /// `ControlMaster=auto`; ana bağlantı arka planda, son oturum kapandıktan
+    /// [`Control::PERSIST_SECS`] saniye sonra (ya da uygulama kapanınca) biter.
+    Shared(RuntimePath),
+}
+
+impl Control {
+    pub const PERSIST_SECS: u32 = 60;
+
+    pub fn path(&self) -> &RuntimePath {
+        match self {
+            Control::Session(p) | Control::Shared(p) => p,
+        }
+    }
+
+    fn args(&self) -> Vec<String> {
+        let (master, persist) = match self {
+            Control::Session(_) => ("yes", "no".to_string()),
+            Control::Shared(_) => ("auto", Self::PERSIST_SECS.to_string()),
+        };
+        vec![
+            "-o".into(),
+            format!("ControlMaster={master}"),
+            "-o".into(),
+            format!("ControlPath={}", self.path().as_str()),
+            "-o".into(),
+            format!("ControlPersist={persist}"),
+        ]
+    }
+}
+
 /// Bir sekmede ne çalışacağının tanımı. Yeniden bağlanma aynı tanımla yapılır.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SessionSpec {
@@ -259,26 +296,12 @@ impl SessionSpec {
     /// Güvenlik: hedef her zaman `--` ayracından sonra gelir, kullanıcı adı ve
     /// port ayrı argümanlardır; hiçbir değer kabuktan geçmez.
     ///
-    /// `control` verilirse bağlantı paylaşıma açılır (yalnızca bu oturum
-    /// sürerken; `ControlPersist=no`), böylece algılama parola sormadan aynı
-    /// bağlantıyı kullanır.
-    pub fn command(&self, programs: &Programs, control: Option<&RuntimePath>) -> CommandLine {
+    /// `control` verilirse bağlantı paylaşıma açılır: yalnızca bu oturum
+    /// sürerken algılama için ya da sekmeler arasında (bkz. [`Control`]).
+    pub fn command(&self, programs: &Programs, control: Option<&Control>) -> CommandLine {
         match self {
             SessionSpec::Ssh { forwards, .. } => {
-                let mut extra: Vec<String> = control
-                    .map(|c| {
-                        [
-                            "-o",
-                            "ControlMaster=yes",
-                            "-o",
-                            &format!("ControlPath={}", c.as_str()),
-                            "-o",
-                            "ControlPersist=no",
-                        ]
-                        .map(str::to_string)
-                        .to_vec()
-                    })
-                    .unwrap_or_default();
+                let mut extra: Vec<String> = control.map(Control::args).unwrap_or_default();
                 // Yönlendirmeler yalnızca terminal oturumunda (algılama, SFTP,
                 // `ssh -G` aynı portu ikinci kez açmaya çalışmasın).
                 for forward in forwards {
@@ -337,12 +360,19 @@ impl SessionSpec {
 
     /// SFTP alt sistemi (ADR 0011): `ssh … -s -- host sftp`. Yönlendirmeler
     /// kapalıdır (OpenSSH `sftp` komutunun yaptığı gibi); kimlik doğrulama ve
-    /// host anahtarı denetimi terminal oturumundakiyle aynıdır. Yerel kabukta
-    /// `None`.
-    pub fn sftp_command(&self, programs: &Programs) -> Option<CommandLine> {
+    /// host anahtarı denetimi terminal oturumundakiyle aynıdır. Paylaşım
+    /// soketi verilirse terminal sekmeleriyle aynı bağlantı kullanılır
+    /// (ADR 0023). Yerel kabukta `None`.
+    pub fn sftp_command(
+        &self,
+        programs: &Programs,
+        shared: Option<&RuntimePath>,
+    ) -> Option<CommandLine> {
         match self {
             SessionSpec::Ssh { .. } => {
-                let mut extra: Vec<String> = Vec::new();
+                let mut extra: Vec<String> = shared
+                    .map(|p| Control::Shared(p.clone()).args())
+                    .unwrap_or_default();
                 for opt in [
                     "ForwardX11=no",
                     "ForwardAgent=no",
@@ -355,6 +385,51 @@ impl SessionSpec {
                 }
                 extra.push("-s".to_string());
                 Some(self.ssh_argv(programs, &extra, Some("sftp")))
+            }
+            SessionSpec::LocalShell => None,
+        }
+    }
+
+    /// Bağlantı paylaşımında aynı ana bağlantıyı kullanacak oturumların
+    /// anahtarı (ADR 0023): hedef (takma ad ya da kullanıcı/host/port) ve
+    /// atlama hostları. Anahtar dosyası dahil değildir (kasadaki anahtar her
+    /// sekmede başka geçici dosyadır); aynı hedefe ilk girişte kullanılan
+    /// kimlik geçerlidir. Yerel kabukta `None`.
+    pub fn share_key(&self) -> Option<String> {
+        let SessionSpec::Ssh {
+            destination, jump, ..
+        } = self
+        else {
+            return None;
+        };
+        let target = match destination {
+            Destination::Alias(alias) => format!("a:{}", alias.as_str()),
+            Destination::Address { user, host, port } => format!(
+                "h:{}@{}:{}",
+                user.as_ref().map(ToString::to_string).unwrap_or_default(),
+                host.as_str(),
+                port.map(|p| p.to_string()).unwrap_or_default()
+            ),
+        };
+        let jump = jump.as_ref().map(JumpHosts::as_str).unwrap_or_default();
+        Some(format!("{target}|{jump}"))
+    }
+
+    /// Paylaşılan ana bağlantıyı kapatır: `ssh -O exit` (uygulama kapanırken).
+    pub fn control_exit_command(
+        &self,
+        programs: &Programs,
+        path: &RuntimePath,
+    ) -> Option<CommandLine> {
+        match self {
+            SessionSpec::Ssh { .. } => {
+                let extra = [
+                    "-o".to_string(),
+                    format!("ControlPath={}", path.as_str()),
+                    "-O".to_string(),
+                    "exit".to_string(),
+                ];
+                Some(self.ssh_argv(programs, &extra, None))
             }
             SessionSpec::LocalShell => None,
         }
@@ -658,9 +733,17 @@ Host key verification failed.\n";
         };
         assert_eq!(
             argv(&spec),
-            ["/usr/bin/ssh", "-L", "8080:localhost:80", "-D", "1080", "--", "web"]
+            [
+                "/usr/bin/ssh",
+                "-L",
+                "8080:localhost:80",
+                "-D",
+                "1080",
+                "--",
+                "web"
+            ]
         );
-        let sftp = spec.sftp_command(&programs()).unwrap();
+        let sftp = spec.sftp_command(&programs(), None).unwrap();
         assert!(!sftp.argv().iter().any(|a| a == "-L" || a == "-D"));
         let probe = spec.probe_command(&programs(), None).unwrap();
         assert!(!probe.argv().iter().any(|a| a == "-L" || a == "-D"));
@@ -754,7 +837,7 @@ Host key verification failed.\n";
     #[test]
     fn sftp_uses_subsystem_without_forwarding() {
         let spec = SessionSpec::ssh(Destination::parse_address("ali@web:2222").unwrap());
-        let cmd = spec.sftp_command(&programs()).unwrap();
+        let cmd = spec.sftp_command(&programs(), None).unwrap();
         let argv = cmd.argv();
         assert_eq!(argv[0], "/usr/bin/ssh");
         assert!(argv.contains(&"ClearAllForwardings=yes".to_string()));
@@ -763,7 +846,11 @@ Host key verification failed.\n";
             &argv[argv.len() - 8..],
             ["-s", "-l", "ali", "-p", "2222", "--", "web", "sftp"]
         );
-        assert!(SessionSpec::LocalShell.sftp_command(&programs()).is_none());
+        assert!(
+            SessionSpec::LocalShell
+                .sftp_command(&programs(), None)
+                .is_none()
+        );
     }
 
     #[test]
@@ -771,7 +858,8 @@ Host key verification failed.\n";
         let spec = SessionSpec::ssh(Destination::Alias(HostAlias::new("web").unwrap()));
         let sock = RuntimePath::new("/run/user/1000/sshalperen/ab-12").unwrap();
         assert_eq!(
-            spec.command(&programs(), Some(&sock)).argv(),
+            spec.command(&programs(), Some(&Control::Session(sock.clone())))
+                .argv(),
             [
                 "/usr/bin/ssh",
                 "-o",
@@ -796,6 +884,44 @@ Host key verification failed.\n";
             ]
         );
         assert_eq!(probe.argv().last().unwrap(), OS_PROBE);
+    }
+
+    #[test]
+    fn shared_connection_between_tabs() {
+        let spec = SessionSpec::ssh(Destination::Alias(HostAlias::new("web").unwrap()));
+        let sock = RuntimePath::new("/run/user/1000/sshalperen/m-1").unwrap();
+        let argv = spec
+            .command(&programs(), Some(&Control::Shared(sock.clone())))
+            .argv()
+            .to_vec();
+        assert_eq!(
+            &argv[1..7],
+            [
+                "-o",
+                "ControlMaster=auto",
+                "-o",
+                "ControlPath=/run/user/1000/sshalperen/m-1",
+                "-o",
+                "ControlPersist=60"
+            ]
+        );
+        let sftp = spec.sftp_command(&programs(), Some(&sock)).unwrap();
+        assert!(sftp.argv().contains(&"ControlMaster=auto".to_string()));
+        let exit = spec.control_exit_command(&programs(), &sock).unwrap();
+        assert_eq!(
+            exit.argv(),
+            [
+                "/usr/bin/ssh",
+                "-o",
+                "ControlPath=/run/user/1000/sshalperen/m-1",
+                "-O",
+                "exit",
+                "--",
+                "web"
+            ]
+        );
+        assert_eq!(spec.share_key().as_deref(), Some("a:web|"));
+        assert!(SessionSpec::LocalShell.share_key().is_none());
     }
 
     #[test]

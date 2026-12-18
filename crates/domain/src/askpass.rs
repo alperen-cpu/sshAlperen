@@ -445,7 +445,10 @@ mod tests {
             Some("pp".into())
         );
         // Bir kez.
-        assert!(p.answer("Enter passphrase for key '/home/u/.ssh/id_rsa': ").is_none());
+        assert!(
+            p.answer("Enter passphrase for key '/home/u/.ssh/id_rsa': ")
+                .is_none()
+        );
 
         let mut p = AskpassPlan::default().learn_passphrase_any(&paths);
         let prompt = "Enter passphrase for key '/home/u/.ssh/id_ed25519': ";
@@ -454,7 +457,12 @@ mod tests {
         p.remember_passphrase(Secret::new("yeni"));
         p.rearm();
         assert!(p.answer(prompt).is_some());
-        assert!(AskpassPlan::default().learn_passphrase_any(&[]).learn_attempt(prompt).is_none());
+        assert!(
+            AskpassPlan::default()
+                .learn_passphrase_any(&[])
+                .learn_attempt(prompt)
+                .is_none()
+        );
     }
 
     #[test]
