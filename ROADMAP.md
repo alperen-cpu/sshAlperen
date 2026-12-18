@@ -47,7 +47,7 @@ iş "ileride" diye koda yarım bırakılmaz; buraya yazılır.
 - [x] Kartlar bir kademe küçüldü (simge kutusu 48 → 42 px, kart en az 196 → 176 px); etiketsiz kart da aynı yükseklikte
 - [x] Açılışta Hostlar ekranı bir kez kurulur (önce yalnız kayıtlı hostlarla, sonra config ile iki kez kuruluyordu)
 - [x] Performans testi: `make perf`, 1000 sahte hostla arama/kaydırma/görünüm/seçim/SFTP; adımda 300 ms'den uzun tıkanma = hata (`make check` içinde)
-- [ ] 5000+ host: veri tarafı (sıralama, süzme, kopyalama) doğrusal; debug derlemede bazı adımlar 0,3–0,6 sn
+- [x] 5000+ host: düzenlemede tam doğrulama yerine hafif `normalized()`, toplu işlemler tek dizinle, grup sayımı/sorgu tek geçişte; `make perf HOSTS=5000` debug derlemede geçiyor (en uzun ~280 ms)
 - [x] "Son kullanılanlar" görünümü (kenar çubuğu; en son bağlanılan 10 host)
 - [x] Kartta erişilebilirlik noktası: SSH portuna yalnızca TCP bağlantısı, 10 dakikada bir; proxy arkasındakilere bakılmaz; tercihlerden kapatılır (ADR 0014)
 - [x] Toplu işlem: seçim kipi; gruba taşı, etiket ekle, favori, sil (yalnızca kayıtlı hostlar)

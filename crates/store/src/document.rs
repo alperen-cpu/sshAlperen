@@ -28,6 +28,11 @@ pub trait Versioned: Serialize + DeserializeOwned + Default + Clone {
     fn set_schema_version(&mut self, version: u32);
     /// Değerleri geçerli aralıklara çeker; dosyadan okunan her belge bundan geçer.
     fn sanitized(self) -> Self;
+    /// Uygulama içindeki bir düzenlemeden sonra: varsayılanı tam
+    /// [`Versioned::sanitized`]; büyük belgeler daha hafifini verebilir.
+    fn normalized(self) -> Self {
+        self.sanitized()
+    }
 }
 
 impl Versioned for Settings {
@@ -55,6 +60,9 @@ impl Versioned for HostLibrary {
     }
     fn sanitized(self) -> Self {
         HostLibrary::sanitized(self)
+    }
+    fn normalized(self) -> Self {
+        HostLibrary::normalized(self)
     }
 }
 

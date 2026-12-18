@@ -13,7 +13,7 @@
 //! atılır. Bu yüzden erişim yöntemleri doğrulanmış tipler döner.
 
 use std::cmp::Ordering;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt;
 
 use serde::{Deserialize, Serialize};
@@ -63,8 +63,15 @@ macro_rules! display_name {
             }
 
             /// Büyük/küçük harf farkı gözetmeden aynı ad mı?
+            /// Büyük/küçük harf farkı gözetmeden aynı mı (bellek ayırmadan;
+            /// binlerce hostta her süzmede çağrılır).
             pub fn same_as(&self, other: &Self) -> bool {
-                self.0.to_lowercase() == other.0.to_lowercase()
+                self.0.len() == other.0.len() && self.0 == other.0
+                    || self
+                        .0
+                        .chars()
+                        .flat_map(char::to_lowercase)
+                        .eq(other.0.chars().flat_map(char::to_lowercase))
             }
         }
 
@@ -590,16 +597,27 @@ impl HostItem {
 
     /// Arama: ad, adres, grup ve etiketlerde (büyük/küçük harf duyarsız).
     pub fn matches(&self, query: &str) -> bool {
-        let q = query.trim().to_lowercase();
+        self.matches_prepared(&prepare_query(query))
+    }
+
+    /// [`HostItem::matches`], sorgu [`prepare_query`] ile bir kez
+    /// hazırlanmışsa (binlerce hostta sorgu her host için yeniden
+    /// küçültülmesin).
+    pub fn matches_prepared(&self, q: &str) -> bool {
         if q.is_empty() {
             return true;
         }
-        let hit = |s: &str| s.to_lowercase().contains(&q);
+        let hit = |s: &str| s.to_lowercase().contains(q);
         hit(&self.label)
             || hit(&self.subtitle)
             || self.meta.group().is_some_and(|g| hit(g.as_str()))
             || self.meta.tags().iter().any(|t| hit(t.as_str()))
     }
+}
+
+/// Arama sorgusu: kırpılmış, küçük harf.
+pub fn prepare_query(query: &str) -> String {
+    query.trim().to_lowercase()
 }
 
 // --- Kütüphane ---
@@ -731,6 +749,55 @@ impl HostLibrary {
                 }
             }
         }
+    }
+
+    /// Birden çok hostun bilgisini birlikte değiştirir (toplu işlem):
+    /// kayıtlı hostlar bir kez dizinlenir (binlerce hostta host başına
+    /// arama yapılmasın).
+    fn edit_many(&mut self, keys: &[HostKey], f: impl Fn(&mut HostMeta)) {
+        let index: HashMap<u64, usize> = self
+            .saved
+            .iter()
+            .enumerate()
+            .map(|(i, h)| (h.id, i))
+            .rev()
+            .collect();
+        for key in keys {
+            match key {
+                HostKey::Saved(id) => {
+                    if let Some(&i) = index.get(id) {
+                        let meta = &mut self.saved[i].meta;
+                        f(meta);
+                        meta.sanitize();
+                    }
+                }
+                HostKey::Config(_) => self.edit_meta(key, &f),
+            }
+        }
+    }
+
+    /// Toplu favori: [`HostLibrary::set_favorite`], birden çok host için.
+    pub fn set_favorite_many(&mut self, keys: &[HostKey], favorite: bool) {
+        self.edit_many(keys, |m| m.favorite = favorite);
+    }
+
+    /// Toplu gruba taşıma: [`HostLibrary::set_group`], birden çok host için.
+    pub fn set_group_many(&mut self, keys: &[HostKey], group: Option<GroupName>) {
+        if let Some(g) = &group {
+            self.add_group(g);
+        }
+        self.edit_many(keys, |m| m.set_group(group.clone()));
+    }
+
+    /// Toplu etiket: [`HostLibrary::add_tag`], birden çok host için.
+    pub fn add_tag_many(&mut self, keys: &[HostKey], tag: &TagName) {
+        self.edit_many(keys, |m| {
+            let mut tags = m.tags();
+            if !tags.iter().any(|t| t.same_as(tag)) {
+                tags.push(tag.clone());
+                m.set_tags(tags);
+            }
+        });
     }
 
     // Gruplar
@@ -952,22 +1019,38 @@ impl HostLibrary {
         self.hidden.sort();
         self.hidden.dedup();
 
-        let mut seen = Vec::new();
-        self.saved.retain(|h| {
-            let keep = h.connection().is_some() && !seen.contains(&h.id);
-            seen.push(h.id);
-            keep
+        let mut seen = HashSet::new();
+        self.saved.retain_mut(|h| {
+            let first = seen.insert(h.id);
+            let Some(conn) = h.connection().filter(|_| first) else {
+                return false;
+            };
+            h.set_connection(conn);
+            h.meta.sanitize();
+            true
         });
-        for host in &mut self.saved {
-            if let Some(conn) = host.connection() {
-                host.set_connection(conn);
-            }
-            host.meta.sanitize();
-        }
 
-        // Grup listesi: önce açıkça oluşturulanlar, sonra kullanılanlar;
-        // büyük/küçük harf farkı aynı grup sayılır.
-        let mut groups: Vec<GroupName> = Vec::new();
+        self.normalize_groups();
+        self
+    }
+
+    /// Düzenlemeden sonra (dosyadan okunmamış, doğrulanmış tiplerle
+    /// değiştirilmiş belge): yalnızca bütünlük kuralları, her hostu yeniden
+    /// doğrulamadan. Binlerce hostta her değişiklikte tam
+    /// [`HostLibrary::sanitized`] çalışmasın.
+    pub fn normalized(mut self) -> Self {
+        let mut seen = HashSet::new();
+        self.saved.retain(|h| seen.insert(h.id));
+        self.normalize_groups();
+        self
+    }
+
+    /// Grup listesi: önce açıkça oluşturulanlar, sonra kullanılanlar;
+    /// büyük/küçük harf farkı aynı grup sayılır ve listedeki yazılışa çevrilir.
+    fn normalize_groups(&mut self) {
+        // Küçük harfli ad → listedeki yazılış (binlerce hostta grup × host
+        // karşılaştırması yapılmasın).
+        let mut canonical: HashMap<String, GroupName> = HashMap::new();
         let used: Vec<GroupName> = self
             .hosts
             .values()
@@ -980,18 +1063,19 @@ impl HostLibrary {
             .filter_map(|g| GroupName::new(g).ok())
             .chain(used)
         {
-            if !groups.iter().any(|x| x.same_as(&g)) {
-                groups.push(g);
-            }
+            canonical.entry(g.as_str().to_lowercase()).or_insert(g);
         }
+        let mut groups: Vec<GroupName> = canonical.values().cloned().collect();
         groups.sort();
         self.for_each_meta(|m| {
             if let Some(g) = m.group() {
-                m.set_group(groups.iter().find(|x| x.same_as(&g)).cloned());
+                let fixed = canonical.get(&g.as_str().to_lowercase()).cloned();
+                if fixed.as_ref() != Some(&g) {
+                    m.set_group(fixed);
+                }
             }
         });
         self.groups = groups.into_iter().map(|g| g.0).collect();
-        self
     }
 }
 
@@ -1450,5 +1534,29 @@ mod tests {
         };
         let conn = plain.validate().expect("geçerli taslak");
         assert_eq!(conn.session().preview(), "ssh -- example.com");
+    }
+
+    #[test]
+    fn normalized_matches_sanitized_after_edits() {
+        let mut lib = HostLibrary::default();
+        let conn = |name: &str| Connection {
+            label: HostLabel::new(name).unwrap(),
+            hostname: Hostname::new("10.0.0.1").unwrap(),
+            user: None,
+            port: None,
+            identity: None,
+            jump: None,
+        };
+        let a = lib.add_saved(conn("a"), HostMeta::default());
+        let b = lib.add_saved(conn("b"), HostMeta::default());
+        let keys = [HostKey::Saved(a), HostKey::Saved(b)];
+        lib.set_group_many(&keys, Some(GroupName::new("Prod").unwrap()));
+        lib.set_group(&HostKey::Saved(b), Some(GroupName::new("prod").unwrap()));
+        lib.add_tag_many(&keys, &TagName::new("web").unwrap());
+        lib.set_favorite_many(&keys, true);
+        let normalized = lib.clone().normalized();
+        assert_eq!(normalized, lib.sanitized());
+        assert_eq!(normalized.groups(), [GroupName::new("Prod").unwrap()]);
+        assert!(normalized.meta(&HostKey::Saved(b)).favorite);
     }
 }

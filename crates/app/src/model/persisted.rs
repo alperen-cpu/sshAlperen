@@ -62,11 +62,13 @@ impl<T: Versioned + PartialEq> Persisted<T> {
         self.store.is_some()
     }
 
-    /// Değeri değiştirir ve `sanitized()` eder. Gerçekten değiştiyse `true`.
+    /// Değeri değiştirir ve `normalized()` eder (düzenleme doğrulanmış
+    /// tiplerle yapılır; dosyadan okunan belge tam `sanitized()`dan geçer).
+    /// Gerçekten değiştiyse `true`.
     pub fn update(&self, f: impl FnOnce(&mut T)) -> bool {
         let mut next = self.get();
         f(&mut next);
-        let next = next.sanitized();
+        let next = next.normalized();
         if next == *self.current.borrow() {
             return false;
         }

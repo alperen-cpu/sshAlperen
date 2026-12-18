@@ -81,23 +81,37 @@ pub fn arrange(
     filter: &HostFilter,
     query: &str,
 ) -> Listing {
-    let searching = !query.trim().is_empty();
+    let query = crate::library::prepare_query(query);
+    let searching = !query.is_empty();
     let matching = |pred: &dyn Fn(&HostItem) -> bool| -> Vec<HostItem> {
         items
             .iter()
-            .filter(|i| pred(i) && i.matches(query))
+            .filter(|i| pred(i) && i.matches_prepared(&query))
             .cloned()
             .collect()
     };
     match filter {
         HostFilter::All if !searching => Listing {
-            groups: groups
-                .iter()
-                .map(|g| GroupSummary {
-                    name: g.clone(),
-                    hosts: HostFilter::Group(g.clone()).count(items),
-                })
-                .collect(),
+            groups: {
+                // Tek geçişte sayılır (grup × host karşılaştırması yerine).
+                let mut counts: std::collections::HashMap<String, usize> =
+                    std::collections::HashMap::new();
+                for item in items {
+                    if let Some(g) = item.meta.group() {
+                        *counts.entry(g.as_str().to_lowercase()).or_default() += 1;
+                    }
+                }
+                groups
+                    .iter()
+                    .map(|g| GroupSummary {
+                        name: g.clone(),
+                        hosts: counts
+                            .get(&g.as_str().to_lowercase())
+                            .copied()
+                            .unwrap_or(0),
+                    })
+                    .collect()
+            },
             hosts: matching(&|_| true),
         },
         HostFilter::Recent => {
@@ -109,7 +123,7 @@ pub fn arrange(
                 .collect();
             recent.sort_by_key(|a| std::cmp::Reverse(a.meta.last_used()));
             recent.truncate(RECENT_LIMIT);
-            recent.retain(|i| i.matches(query));
+            recent.retain(|i| i.matches_prepared(&query));
             Listing {
                 groups: Vec::new(),
                 hosts: recent,

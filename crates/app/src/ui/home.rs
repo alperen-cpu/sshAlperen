@@ -920,7 +920,7 @@ impl HomePage {
         let filter = imp.filter.borrow().clone();
         let query = imp.search_entry.text();
         let groups = self.library().get().groups();
-        let items = imp.items.borrow().clone();
+        let items = imp.items.borrow();
         let listing = arrange(&items, &groups, &filter, &query);
 
         // Başlık: grubun içindeyken geri düğmesi ve grup menüsü.
@@ -968,17 +968,14 @@ impl HomePage {
             ));
         }
         imp.summary.replace(summary);
+        let no_items = items.is_empty();
+        drop(items);
         self.update_count();
 
         let view = self.host_view();
         imp.shown_view.set(view);
         imp.grid.set_view(view);
-        imp.grid.set_content(GridContent {
-            groups: listing.groups.clone(),
-            hosts: listing.hosts.clone(),
-            all_groups: groups.clone(),
-        });
-        imp.grid.prune_selection();
+        let listing_empty = listing.is_empty();
         // Bölüm başlığı (GRUPLAR/HOSTLAR) yoksa kartlar başlıktan biraz uzak.
         if listing.groups.is_empty() {
             imp.page_header.add_css_class("no-shelves");
@@ -986,10 +983,16 @@ impl HomePage {
             imp.page_header.remove_css_class("no-shelves");
         }
         imp.visible.replace(listing.hosts.clone());
+        imp.grid.set_content(GridContent {
+            groups: listing.groups,
+            hosts: listing.hosts,
+            all_groups: groups.clone(),
+        });
+        imp.grid.prune_selection();
         self.update_locked_strip();
 
         imp.search_box.remove_css_class("address");
-        if !listing.is_empty() {
+        if !listing_empty {
             imp.content_stack.set_visible_child_name("hosts");
             return;
         }
@@ -998,7 +1001,7 @@ impl HomePage {
         let address = (!query.is_empty())
             .then(|| Destination::parse_address(query).ok())
             .flatten();
-        let first_run = query.is_empty() && items.is_empty() && groups.is_empty();
+        let first_run = query.is_empty() && no_items && groups.is_empty();
         let (icon, tone, title, description) = if !query.is_empty() {
             (
                 "⌕",
@@ -1257,11 +1260,7 @@ impl HomePage {
 
     fn bulk_set_group(&self, group: Option<GroupName>) {
         let keys = self.selected_keys();
-        self.library().update(|lib| {
-            for key in &keys {
-                lib.set_group(key, group.clone());
-            }
-        });
+        self.library().update(|lib| lib.set_group_many(&keys, group));
     }
 
     fn ask_bulk_new_group(&self) {
@@ -1297,11 +1296,7 @@ impl HomePage {
                     return;
                 };
                 let keys = page.selected_keys();
-                page.library().update(|lib| {
-                    for key in &keys {
-                        lib.add_tag(key, &tag);
-                    }
-                });
+                page.library().update(|lib| lib.add_tag_many(&keys, &tag));
             },
         );
     }
@@ -1310,11 +1305,8 @@ impl HomePage {
     fn bulk_toggle_favorite(&self) {
         let selected = self.imp().grid.selected();
         let favorite = !selected.iter().all(|i| i.meta.favorite);
-        self.library().update(|lib| {
-            for item in &selected {
-                lib.set_favorite(&item.key, favorite);
-            }
-        });
+        let keys: Vec<HostKey> = selected.into_iter().map(|i| i.key).collect();
+        self.library().update(|lib| lib.set_favorite_many(&keys, favorite));
     }
 
     /// Yalnızca uygulamada kayıtlı hostlar silinebilir; config hostlarına
