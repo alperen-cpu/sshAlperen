@@ -33,6 +33,8 @@ mod imp {
         pub context_menu: OnceCell<ContextMenu>,
         /// Bağlı grup (bırakılan hostun taşınacağı yer).
         pub name: RefCell<Option<GroupName>>,
+        /// Sayı metni (sürükleme bitince geri konur).
+        pub count_text: RefCell<String>,
     }
 
     #[glib::object_subclass]
@@ -98,10 +100,12 @@ impl GroupCard {
         let imp = self.imp();
         imp.name.replace(Some(group.name.clone()));
         imp.title_label.set_label(group.name.as_str());
-        imp.count_label.set_label(&match group.hosts {
+        let count = match group.hosts {
             0 => "Boş".to_string(),
             n => format!("{n} host"),
-        });
+        };
+        imp.count_label.set_label(&count);
+        imp.count_text.replace(count);
         self.set_tooltip_text(Some(group.name.as_str()));
         let menu = group_menu(group.name.as_str());
         imp.menu_button.set_menu_model(Some(&menu));
@@ -109,6 +113,18 @@ impl GroupCard {
 }
 
 impl GroupCard {
+    /// Üzerinde host sürükleniyor: kesikli yeşil çerçeve, "Bırak: bu gruba taşı".
+    pub fn set_drop_hover(&self, on: bool) {
+        let imp = self.imp();
+        if on {
+            self.add_css_class("drop-hover");
+            imp.count_label.set_label("Bırak: bu gruba taşı");
+        } else {
+            self.remove_css_class("drop-hover");
+            imp.count_label.set_label(&imp.count_text.borrow());
+        }
+    }
+
     pub fn name(&self) -> Option<GroupName> {
         self.imp().name.borrow().clone()
     }

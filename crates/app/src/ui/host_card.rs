@@ -42,6 +42,8 @@ pub mod actions {
     pub const NEW_SNIPPET: &str = "home.new-snippet";
     /// Parametresiz: kasanın kilidini açar.
     pub const UNLOCK_VAULT: &str = "home.unlock-vault";
+    /// Parametresiz: aramaya yazılan adresi yeni host formuna doldurur.
+    pub const SAVE_ADDRESS: &str = "home.save-address";
     pub const RENAME_GROUP: &str = "home.rename-group";
     /// Hedef: grup adı; yeni host o grupta başlar.
     pub const NEW_HOST_IN_GROUP: &str = "home.new-host-in-group";
@@ -420,9 +422,10 @@ fn attach_drag_source(card: &HostCard) {
     drag.connect_drag_begin(glib::clone!(
         #[weak]
         card,
-        move |source, _| {
+        move |_, drag| {
             card.add_css_class("dragging");
-            source.set_icon(Some(&gtk::WidgetPaintable::new(Some(&card))), 24, 24);
+            let icon = gtk::DragIcon::for_drag(drag);
+            icon.set_child(Some(&drag_preview(&card)));
         }
     ));
     drag.connect_drag_end(glib::clone!(
@@ -514,6 +517,50 @@ pub fn tag_color_class(tag: &str) -> &'static str {
         (h ^ u32::from(b)).wrapping_mul(0x0100_0193)
     });
     TAG_CLASSES[(hash as usize) % TAG_CLASSES.len()]
+}
+
+/// Sürüklenen kartın önizlemesi: avatar, ad ve adres; hafif eğik (tuvaldeki gibi).
+fn drag_preview(card: &HostCard) -> gtk::Widget {
+    let imp = card.imp();
+    let avatar = gtk::Label::builder()
+        .label(imp.avatar_label.label())
+        .valign(gtk::Align::Center)
+        .css_classes(["host-avatar", "letter-avatar", imp.os_class.get()])
+        .build();
+    let text = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .valign(gtk::Align::Center)
+        .build();
+    text.append(
+        &gtk::Label::builder()
+            .label(imp.title_label.label())
+            .xalign(0.0)
+            .ellipsize(gtk::pango::EllipsizeMode::End)
+            .css_classes(["card-title"])
+            .build(),
+    );
+    text.append(
+        &gtk::Label::builder()
+            .label(imp.subtitle_label.label())
+            .xalign(0.0)
+            .max_width_chars(16)
+            .ellipsize(gtk::pango::EllipsizeMode::End)
+            .css_classes(["card-address"])
+            .build(),
+    );
+    let row = gtk::Box::builder()
+        .spacing(10)
+        .width_request(210)
+        .css_classes(["drag-preview-card"])
+        .build();
+    row.append(&avatar);
+    row.append(&text);
+    // Döndürülünce köşeler kesilmesin diye çevresinde boşluk.
+    let frame = gtk::Box::builder()
+        .css_classes(["drag-preview-frame"])
+        .build();
+    frame.append(&row);
+    frame.upcast()
 }
 
 /// Kartın çipleri: sıraları sabit, görünürlükleri bağlanan hosta göre.

@@ -113,7 +113,21 @@ mod imp {
         #[template_child]
         pub bulk_group_button: TemplateChild<gtk::MenuButton>,
         #[template_child]
-        pub empty_page: TemplateChild<adw::StatusPage>,
+        pub empty_icon: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub empty_title: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub empty_description: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub empty_connect: TemplateChild<gtk::Button>,
+        #[template_child]
+        pub empty_address: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub empty_save: TemplateChild<gtk::Button>,
+        #[template_child]
+        pub empty_first_actions: TemplateChild<gtk::Box>,
+        #[template_child]
+        pub empty_group_add: TemplateChild<gtk::Button>,
         #[template_child]
         pub editor_split: TemplateChild<adw::OverlaySplitView>,
         #[template_child]
@@ -263,6 +277,9 @@ fn install_actions(klass: &mut <imp::HomePage as ObjectSubclass>::Class) {
     });
     klass.install_action(actions::UNLOCK_VAULT, None, |page, _, _| {
         super::vault_ui::unlock(page, page.vault(), None, None, |_| {});
+    });
+    klass.install_action(actions::SAVE_ADDRESS, None, |page, _, _| {
+        page.save_address();
     });
     klass.install_action(actions::NEW_KEY, None, |page, _, _| {
         page.show_keychain();
@@ -939,41 +956,86 @@ impl HomePage {
         imp.visible.replace(listing.hosts.clone());
         self.update_locked_strip();
 
+        imp.search_box.remove_css_class("address");
         if !listing.is_empty() {
             imp.content_stack.set_visible_child_name("hosts");
             return;
         }
-        // AdwStatusPage açıklaması Pango işaretlemesi yorumlar: kullanıcı metni kaçırılır.
+        // Etiketler düz metin gösterir: kullanıcının yazdığı yorumlanmaz.
         let query = query.trim();
-        let (title, description) = if !query.is_empty() {
+        let address = (!query.is_empty())
+            .then(|| Destination::parse_address(query).ok())
+            .flatten();
+        let first_run = query.is_empty() && items.is_empty() && groups.is_empty();
+        let (icon, tone, title, description) = if !query.is_empty() {
             (
-                "Eşleşen host yok".to_string(),
-                format!(
-                    "Enter'a basarak doğrudan bağlan: {}",
-                    glib::markup_escape_text(query)
-                ),
+                "⌕",
+                "",
+                "Eşleşen host yok",
+                if address.is_some() {
+                    "Kayıtlı bir host değil, ama geçerli bir adres."
+                } else {
+                    "Başka bir ad, adres ya da etiket dene."
+                },
             )
-        } else if items.is_empty() && groups.is_empty() {
+        } else if first_run {
             (
-                "Host yok".to_string(),
-                "“Yeni host” ile ekle ya da ~/.ssh/config dosyana Host yaz. \
-                 Yukarıya user@host yazıp Enter'a basarak da bağlanabilirsin."
-                    .to_string(),
+                "▤",
+                "green",
+                "Henüz host yok",
+                "Yeni host ekle. ~/.ssh/config dosyandaki hostlar buraya kendiliğinden gelir; \
+                 dosya değişince liste yenilenir.",
             )
         } else if in_group.is_some() {
             (
-                "Bu grup boş".to_string(),
-                "Yeni host eklerken bu grubu seç ya da bir hostun menüsünden “Gruba taşı”."
-                    .to_string(),
+                "▭",
+                "",
+                "Bu grup boş",
+                "Yeni host eklerken bu grubu seç ya da bir hostu buraya sürükle.",
+            )
+        } else if filter == HostFilter::Favorites {
+            (
+                "☆",
+                "star",
+                "Favori yok",
+                "Kartlardaki yıldıza bas ya da hostu kenar çubuğundaki Favoriler'e sürükle.",
+            )
+        } else if filter == HostFilter::Recent {
+            (
+                "◷",
+                "",
+                "Henüz bağlantı yok",
+                "En son bağlandığın 10 host burada görünür.",
             )
         } else {
             (
-                format!("{}: boş", filter.title()),
-                "Hostun menüsündeki “Düzenle…” ile buraya ekleyebilirsin.".to_string(),
+                "▤",
+                "",
+                "Burada host yok",
+                "Hostun menüsündeki “Düzenle…” ile buraya ekleyebilirsin.",
             )
         };
-        imp.empty_page.set_title(&title);
-        imp.empty_page.set_description(Some(&description));
+        // Adres yazıldıysa arama kutusu adres yazısıyla (tuvaldeki gibi).
+        if address.is_some() {
+            imp.search_box.add_css_class("address");
+        }
+        imp.empty_icon.set_label(icon);
+        for class in ["green", "star"] {
+            imp.empty_icon.remove_css_class(class);
+        }
+        if !tone.is_empty() {
+            imp.empty_icon.add_css_class(tone);
+        }
+        imp.empty_title.set_label(title);
+        imp.empty_description.set_label(description);
+        imp.empty_connect.set_visible(address.is_some());
+        imp.empty_save.set_visible(address.is_some());
+        if let Some(dest) = &address {
+            imp.empty_address.set_label(&dest.display_name());
+        }
+        imp.empty_first_actions.set_visible(first_run);
+        imp.empty_group_add
+            .set_visible(in_group.is_some() && query.is_empty());
         imp.content_stack.set_visible_child_name("empty");
     }
 
@@ -1268,6 +1330,11 @@ impl HomePage {
             }
         ));
         imp.search_box.add_controller(click);
+        imp.empty_connect.connect_clicked(glib::clone!(
+            #[weak(rename_to = page)]
+            self,
+            move |_| page.quick_connect()
+        ));
         let imp = self.imp();
         imp.search_entry.connect_search_changed(glib::clone!(
             #[weak(rename_to = page)]
@@ -1288,6 +1355,20 @@ impl HomePage {
         if let Some(item) = self.item(key) {
             self.request(item.session());
         }
+    }
+
+    /// Aramaya yazılan adresi yeni host formuna doldurur.
+    fn save_address(&self) {
+        let query = self.imp().search_entry.text().trim().to_string();
+        let Ok(dest) = Destination::parse_address(&query) else {
+            return;
+        };
+        let group = match &*self.imp().filter.borrow() {
+            HostFilter::Group(g) => Some(g.clone()),
+            _ => None,
+        };
+        let editor = self.open_editor(EditTarget::New(group));
+        editor.prefill(&dest);
     }
 
     /// Arama kutusunda Enter: ilk görünen hosta, yoksa yazılan adrese bağlan.
@@ -1337,7 +1418,7 @@ impl HomePage {
     }
 
     /// Düzenleme panelini sağdan açar; açık bir panel varsa yerini alır.
-    fn open_editor(&self, target: EditTarget) {
+    fn open_editor(&self, target: EditTarget) -> HostEditor {
         let editor = HostEditor::new(self.library(), self.vault(), target);
         editor.connect_closed(glib::clone!(
             #[weak(rename_to = page)]
@@ -1347,12 +1428,15 @@ impl HomePage {
         editor.connect_open_saved(glib::clone!(
             #[weak(rename_to = page)]
             self,
-            move |_, id| page.open_editor(EditTarget::Saved(id))
+            move |_, id| {
+                page.open_editor(EditTarget::Saved(id));
+            }
         ));
         let split = &self.imp().editor_split;
         split.set_sidebar(Some(&editor));
         split.set_show_sidebar(true);
         editor.focus_first();
+        editor
     }
 
     fn ask_delete_host(&self, key: HostKey) {

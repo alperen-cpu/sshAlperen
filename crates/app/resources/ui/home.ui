@@ -490,8 +490,127 @@
                   <object class="GtkStackPage">
                     <property name="name">empty</property>
                     <property name="child">
-                      <object class="AdwStatusPage" id="empty_page">
-                        <property name="icon-name">network-server-symbolic</property>
+                      <!-- Boş durumlar (home.rs: show_empty): arama eşleşmedi,
+                           ilk açılış, boş grup/favori/son kullanılanlar. -->
+                      <object class="GtkBox">
+                        <property name="orientation">vertical</property>
+                        <property name="valign">center</property>
+                        <property name="halign">center</property>
+                        <property name="spacing">10</property>
+                        <style>
+                          <class name="empty-state"/>
+                        </style>
+                        <child>
+                          <object class="GtkLabel" id="empty_icon">
+                            <property name="halign">center</property>
+                            <style>
+                              <class name="empty-icon"/>
+                            </style>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkLabel" id="empty_title">
+                            <style>
+                              <class name="empty-title"/>
+                            </style>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkLabel" id="empty_description">
+                            <property name="wrap">true</property>
+                            <property name="justify">center</property>
+                            <property name="max-width-chars">52</property>
+                            <style>
+                              <class name="empty-description"/>
+                            </style>
+                          </object>
+                        </child>
+                        <child>
+                          <!-- Yazılan adrese doğrudan bağlan (Enter ile aynı). -->
+                          <object class="GtkButton" id="empty_connect">
+                            <property name="halign">center</property>
+                            <property name="visible">false</property>
+                            <style>
+                              <class name="connect-direct"/>
+                            </style>
+                            <property name="child">
+                              <object class="GtkBox">
+                                <property name="spacing">10</property>
+                                <child>
+                                  <object class="GtkLabel">
+                                    <property name="label">Doğrudan bağlan</property>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkLabel" id="empty_address">
+                                    <style>
+                                      <class name="connect-address"/>
+                                    </style>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkLabel">
+                                    <property name="label">Enter</property>
+                                    <style>
+                                      <class name="enter-chip"/>
+                                    </style>
+                                  </object>
+                                </child>
+                              </object>
+                            </property>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkButton" id="empty_save">
+                            <property name="label">Bu adresi host olarak kaydet</property>
+                            <property name="halign">center</property>
+                            <property name="visible">false</property>
+                            <property name="action-name">home.save-address</property>
+                            <style>
+                              <class name="text-link"/>
+                            </style>
+                          </object>
+                        </child>
+                        <child>
+                          <!-- İlk açılış: yeni host / yeni grup. -->
+                          <object class="GtkBox" id="empty_first_actions">
+                            <property name="halign">center</property>
+                            <property name="spacing">8</property>
+                            <property name="visible">false</property>
+                            <child>
+                              <object class="GtkButton">
+                                <property name="label">+ Yeni host</property>
+                                <property name="action-name">win.new-host</property>
+                                <style>
+                                  <class name="pill"/>
+                                  <class name="pill-primary"/>
+                                </style>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="GtkButton">
+                                <property name="label">Yeni grup…</property>
+                                <property name="action-name">home.new-group</property>
+                                <style>
+                                  <class name="pill"/>
+                                </style>
+                              </object>
+                            </child>
+                          </object>
+                        </child>
+                        <child>
+                          <!-- Boş grup: o gruba yeni host. -->
+                          <object class="GtkButton" id="empty_group_add">
+                            <property name="label">+ Bu gruba host</property>
+                            <property name="halign">center</property>
+                            <property name="visible">false</property>
+                            <property name="action-name">win.new-host</property>
+                            <style>
+                              <class name="pill"/>
+                              <class name="pill-small"/>
+                            </style>
+                          </object>
+                        </child>
                       </object>
                     </property>
                   </object>

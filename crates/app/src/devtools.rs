@@ -8,7 +8,8 @@
 //! önce bu pencere eylemlerini sırayla çalıştırır (`=` sonrası metin parametre;
 //! `home.` önekli olanlar ana ekranın eylemleridir; `sftp-tab` SFTP sekmesine geçer; `update-banner=available` örnek
 //! güncelleme şeridini gösterir; `nav=6` kenar çubuğunda o satırı seçer;
-//! `activate=group-tile:0` o CSS sınıfındaki n. bileşeni etkinleştirir).
+//! `activate=group-tile:0` o CSS sınıfındaki n. bileşeni etkinleştirir;
+//! `type=metin` arama kutusuna yazar; `toast=restore` örnek bildirim gösterir).
 //!
 //! `SSHALPEREN_SMOKE=1` (duman testi): normal akışta açılmayan bileşenlerin
 //! şablonlarını bir kez yükler ki şablon/kod uyuşmazlığı yakalansın.
@@ -149,6 +150,23 @@ fn run_actions(window: &gtk::Window, actions: &str) {
                 } else {
                     widget.activate();
                 }
+            }
+            continue;
+        }
+        // `toast=tür`: örnek bildirim (görüntü için).
+        if action == "toast" {
+            if let Some(win) = window.downcast_ref::<crate::ui::Window>() {
+                win.show_sample_toast(param.as_ref().and_then(|p| p.str()).unwrap_or(""));
+            }
+            continue;
+        }
+        // `type=metin`: Hostlar ekranının arama kutusuna yazar.
+        if action == "type" {
+            let text = param.as_ref().and_then(|p| p.str()).unwrap_or("");
+            if let Some(entry) = find_widget(window.upcast_ref(), "search-field")
+                .and_then(|w| w.downcast::<gtk::SearchEntry>().ok())
+            {
+                entry.set_text(text);
             }
             continue;
         }

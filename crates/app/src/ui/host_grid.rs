@@ -1032,7 +1032,25 @@ impl CardRow {
 fn accept_drops(card: &GroupCard, grid: glib::WeakRef<HostGrid>) {
     let target = gtk::DropTarget::new(String::static_type(), gdk::DragAction::MOVE);
     let weak = card.downgrade();
+    target.connect_enter(glib::clone!(
+        #[weak]
+        card,
+        #[upgrade_or]
+        gdk::DragAction::empty(),
+        move |_, _, _| {
+            card.set_drop_hover(true);
+            gdk::DragAction::MOVE
+        }
+    ));
+    target.connect_leave(glib::clone!(
+        #[weak]
+        card,
+        move |_| card.set_drop_hover(false)
+    ));
     target.connect_drop(move |_, value, _, _| {
+        if let Some(card) = weak.upgrade() {
+            card.set_drop_hover(false);
+        }
         let (Some(card), Some(grid)) = (weak.upgrade(), grid.upgrade()) else {
             return false;
         };

@@ -251,6 +251,21 @@ impl HostEditor {
         )
     }
 
+    /// Yeni host formunu yazılan adresle doldurur ("Bu adresi host olarak
+    /// kaydet"). Adres `Destination::parse_address`'ten geçmiştir.
+    pub fn prefill(&self, dest: &Destination) {
+        let Destination::Address { user, host, port } = dest else {
+            return;
+        };
+        let imp = self.imp();
+        imp.label_row.set_text(host.as_str());
+        imp.hostname_row.set_text(host.as_str());
+        imp.user_row
+            .set_text(user.as_ref().map(|u| u.as_str()).unwrap_or(""));
+        imp.port_row
+            .set_text(&port.map(|p| p.to_string()).unwrap_or_default());
+    }
+
     /// İlk alana odaklanır (panel açılınca).
     pub fn focus_first(&self) {
         let imp = self.imp();

@@ -573,6 +573,61 @@ impl Window {
             .add_toast(adw::Toast::builder().title(msg).timeout(6).build());
     }
 
+    /// Config uyarısı: kahverengi bildirim, "Kapat" düğmesiyle (tuvaldeki gibi).
+    fn warning_toast(&self, msg: &str) {
+        let title = gtk::Label::builder()
+            .label(msg)
+            .wrap(true)
+            .xalign(0.0)
+            .hexpand(true)
+            .build();
+        mark_toast(&title, "warning");
+        self.imp().toast_overlay.add_toast(
+            adw::Toast::builder()
+                .custom_title(&title)
+                .button_label("Kapat")
+                .timeout(10)
+                .build(),
+        );
+    }
+
+    /// Ekran görüntüsü için örnek bildirim (`devtools`): `restore`, `warning`.
+    pub fn show_sample_toast(&self, kind: &str) {
+        match kind {
+            "warning" => self.warning_toast("ssh config: satır 14 okunamadı (+2 uyarı)"),
+            "restore" => self.restore_toast("Son kapanışta 2 sekmede 3 oturum açıktı"),
+            _ => self.toast("sshAlperen güncel (0.2.1)"),
+        }
+    }
+
+    /// "Geri aç" önerisi: ↺ karosu, başlık, yeşil düğme.
+    fn restore_toast(&self, text: &str) {
+        let title = gtk::Box::builder().spacing(12).hexpand(true).build();
+        title.append(
+            &gtk::Label::builder()
+                .label("↺")
+                .css_classes(["toast-icon"])
+                .build(),
+        );
+        title.append(
+            &gtk::Label::builder()
+                .label(text)
+                .wrap(true)
+                .xalign(0.0)
+                .hexpand(true)
+                .build(),
+        );
+        mark_toast(&title, "with-icon");
+        self.imp().toast_overlay.add_toast(
+            adw::Toast::builder()
+                .custom_title(&title)
+                .button_label("Geri aç")
+                .action_name(actions::detailed(win::RESTORE_SESSIONS))
+                .timeout(15)
+                .build(),
+        );
+    }
+
     // --- Sekmeler ---
 
     fn setup_tabs(&self) {
@@ -1191,7 +1246,7 @@ impl Window {
                     } else {
                         String::new()
                     };
-                    self.toast(&format!("ssh config: {first}{suffix}"));
+                    self.warning_toast(&format!("ssh config: {first}{suffix}"));
                 }
             }
             Err(e) => {
@@ -2053,14 +2108,7 @@ impl Window {
         } else {
             format!("Son kapanışta {} sekmede {panes} oturum açıktı", tabs.len())
         };
-        self.imp().toast_overlay.add_toast(
-            adw::Toast::builder()
-                .title(title)
-                .button_label("Geri aç")
-                .action_name(actions::detailed(win::RESTORE_SESSIONS))
-                .timeout(15)
-                .build(),
-        );
+        self.restore_toast(&title);
     }
 
     /// Kayıtlı sekmeleri sırayla açar: her sekmenin ilk oturumu yeni sekmede,
@@ -2283,4 +2331,19 @@ async fn prompt_dialog(win: &Window, prompt: &str) -> Option<Secret> {
         editable.set_text("");
     }
     (response == OK).then(|| Secret::new(text))
+}
+
+/// Özel başlıklı bildirimin `toast` düğümüne CSS sınıfı ekler (AdwToast'ın
+/// kendi sınıf ayarı yok; başlık bileşeni yerleşince ataları bulunur).
+fn mark_toast(title: &impl IsA<gtk::Widget>, class: &'static str) {
+    title.connect_realize(move |w| {
+        let mut node = w.parent();
+        while let Some(n) = node {
+            if n.css_name() == "toast" {
+                n.add_css_class(class);
+                break;
+            }
+            node = n.parent();
+        }
+    });
 }
