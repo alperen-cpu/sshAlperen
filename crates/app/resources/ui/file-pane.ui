@@ -208,19 +208,28 @@
                 <property name="child">
                   <object class="GtkBox">
                     <property name="orientation">vertical</property>
-                    <property name="spacing">12</property>
+                    <property name="spacing">10</property>
                     <property name="valign">center</property>
+                    <property name="margin-start">24</property>
+                    <property name="margin-end">24</property>
                     <child>
                       <object class="AdwSpinner">
                         <property name="width-request">32</property>
                         <property name="height-request">32</property>
+                        <property name="halign">center</property>
+                        <style>
+                          <class name="pane-spinner"/>
+                        </style>
                       </object>
                     </child>
                     <child>
                       <object class="GtkLabel" id="loading_label">
                         <property name="label">Bağlanıyor…</property>
+                        <property name="wrap">true</property>
+                        <property name="justify">center</property>
                         <style>
-                          <class name="dim-label"/>
+                          <class name="pane-state-message"/>
+                          <class name="loading"/>
                         </style>
                       </object>
                     </child>
@@ -232,13 +241,43 @@
               <object class="GtkStackPage">
                 <property name="name">error</property>
                 <property name="child">
-                  <object class="AdwStatusPage" id="error_page">
-                    <property name="icon-name">dialog-warning-symbolic</property>
-                    <property name="title">Açılamadı</property>
-                    <style>
-                      <class name="compact"/>
-                    </style>
-                    <property name="child">
+                  <object class="GtkBox">
+                    <property name="orientation">vertical</property>
+                    <property name="spacing">10</property>
+                    <property name="valign">center</property>
+                    <property name="margin-start">24</property>
+                    <property name="margin-end">24</property>
+                    <child>
+                      <object class="GtkLabel">
+                        <property name="label">!</property>
+                        <property name="halign">center</property>
+                        <style>
+                          <class name="pane-error-icon"/>
+                        </style>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkLabel" id="error_title">
+                        <property name="label">Açılamadı</property>
+                        <property name="wrap">true</property>
+                        <property name="justify">center</property>
+                        <style>
+                          <class name="pane-state-title"/>
+                        </style>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkLabel" id="error_message">
+                        <property name="wrap">true</property>
+                        <property name="wrap-mode">word-char</property>
+                        <property name="justify">center</property>
+                        <property name="selectable">true</property>
+                        <style>
+                          <class name="pane-state-message"/>
+                        </style>
+                      </object>
+                    </child>
+                    <child>
                       <object class="GtkBox">
                         <property name="spacing">8</property>
                         <property name="halign">center</property>
@@ -247,7 +286,7 @@
                             <property name="label">Başka yer seç</property>
                             <property name="action-name">pane.choose</property>
                             <style>
-                              <class name="pill"/>
+                              <class name="pane-pill"/>
                             </style>
                           </object>
                         </child>
@@ -256,13 +295,13 @@
                             <property name="label">Yeniden dene</property>
                             <property name="action-name">pane.retry</property>
                             <style>
-                              <class name="pill"/>
-                              <class name="suggested-action"/>
+                              <class name="pane-pill"/>
+                              <class name="primary"/>
                             </style>
                           </object>
                         </child>
                       </object>
-                    </property>
+                    </child>
                   </object>
                 </property>
               </object>

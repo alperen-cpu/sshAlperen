@@ -20,7 +20,7 @@ use std::sync::OnceLock;
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use domain::sftp;
-use domain::{HostItem, SessionSpec};
+use domain::{HostItem, Reachability, SessionSpec};
 use gtk::glib::subclass::Signal;
 use gtk::{gdk, gio, glib};
 
@@ -85,7 +85,9 @@ mod imp {
         #[template_child]
         pub loading_label: TemplateChild<gtk::Label>,
         #[template_child]
-        pub error_page: TemplateChild<adw::StatusPage>,
+        pub error_title: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub error_message: TemplateChild<gtk::Label>,
         #[template_child]
         pub files_scroll: TemplateChild<gtk::ScrolledWindow>,
         #[template_child]
@@ -111,6 +113,8 @@ mod imp {
         pub model: OnceCell<gio::ListStore>,
         pub selection: OnceCell<gtk::MultiSelection>,
         pub menu: OnceCell<gtk::PopoverMenu>,
+        /// Yer seç listesindeki erişilebilirlik noktaları (ADR 0014).
+        pub reach: OnceCell<crate::model::ReachService>,
         /// Eski bir yüklemenin sonucu yenisinin üstüne yazmasın.
         pub generation: Cell<u64>,
     }
@@ -245,6 +249,22 @@ impl FilePane {
             return;
         }
         imp.hosts.replace(hosts);
+        self.queue_chooser();
+    }
+
+    /// Yer seç listesi erişilebilirlik noktalarını bu servisten alır.
+    pub fn follow_reach(&self, reach: &crate::model::ReachService) {
+        let _ = self.imp().reach.set(reach.clone());
+        reach.connect_changed(glib::clone!(
+            #[weak(rename_to = pane)]
+            self,
+            move |_| pane.queue_chooser()
+        ));
+        self.queue_chooser();
+    }
+
+    fn queue_chooser(&self) {
+        let imp = self.imp();
         imp.chooser_stale.set(true);
         // Art arda gelen değişiklikler tek kurulumda birleşir.
         if !imp.chooser_queued.replace(true) {
@@ -474,6 +494,27 @@ impl FilePane {
             };
             let host = hosts[i].clone();
             let r = row(&host.label, &host.subtitle, os_badge(host.meta.os()), None);
+            // Tuvaldeki A: satır sonunda yalın erişilebilirlik noktası.
+            let reach = pane
+                .imp()
+                .reach
+                .get()
+                .map(|r| r.state(&host.key))
+                .unwrap_or_default();
+            let class = match reach {
+                Reachability::Up => Some(("up", "Erişilebilir")),
+                Reachability::Down => Some(("down", "Erişilemiyor")),
+                Reachability::Unknown => None,
+            };
+            if let Some((class, tip)) = class {
+                r.add_suffix(
+                    &gtk::Box::builder()
+                        .valign(gtk::Align::Center)
+                        .tooltip_text(tip)
+                        .css_classes(["chooser-dot", class])
+                        .build(),
+                );
+            }
             r.connect_activated(glib::clone!(
                 #[weak]
                 pane,
@@ -596,9 +637,8 @@ impl FilePane {
 
     fn show_error(&self, title: &str, message: &str) {
         let imp = self.imp();
-        imp.error_page.set_title(title);
-        imp.error_page
-            .set_description(Some(&glib::markup_escape_text(message)));
+        imp.error_title.set_label(title);
+        imp.error_message.set_label(message);
         imp.stack.set_visible_child_name("error");
         imp.path_entry
             .set_sensitive(imp.location.borrow().is_some());
@@ -1318,6 +1358,18 @@ impl FilePane {
         if menu && let Some(first) = rows.first() {
             let y = 28.0 + 32.0 * (*first as f64 + 1.0);
             self.popup_menu(self.imp().files_scroll.upcast_ref(), 200.0, y);
+        }
+    }
+
+    /// Ekran görüntüsü için: bağlanıyor ya da açılamadı ekranı.
+    pub(crate) fn show_sample_state(&self, kind: &str) {
+        if kind == "connecting" {
+            self.show_loading("“web-01 · prod” sunucusuna bağlanılıyor…");
+        } else {
+            self.show_error(
+                "Bağlanılamadı",
+                "Permission denied (publickey). Anahtar ya da parola kasada değil.",
+            );
         }
     }
 

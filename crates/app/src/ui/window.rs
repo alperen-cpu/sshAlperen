@@ -1137,6 +1137,7 @@ impl Window {
             self,
             move |_, msg| win.toast(msg)
         ));
+        page.follow_reach(&self.ctx().reach);
         self.imp().main_stack.add_named(&page, Some("sftp"));
         let _ = self.imp().sftp.set(page);
 

@@ -6,7 +6,7 @@
 //! bırakılan öğeler aktarılır; hedefte aynı adla öğe varsa önce sorulur.
 //! Aktarımlar altta ilerlemeleriyle listelenir ve iptal edilebilir.
 
-use std::cell::OnceCell;
+use std::cell::{Cell, OnceCell};
 use std::collections::BTreeMap;
 use std::os::unix::ffi::OsStrExt;
 use std::sync::OnceLock;
@@ -27,6 +27,10 @@ mod imp {
     #[derive(Debug, Default, gtk::CompositeTemplate)]
     #[template(resource = "/io/github/alperen_cpu/SshAlperen/ui/sftp-page.ui")]
     pub struct SftpPage {
+        #[template_child]
+        pub panes: TemplateChild<gtk::Paned>,
+        /// Paneller kullanıcı ayırıcıyı sürükleyene dek eşit bölünür.
+        pub user_split: Cell<bool>,
         #[template_child]
         pub left: TemplateChild<FilePane>,
         #[template_child]
@@ -80,10 +84,43 @@ mod imp {
             let obj = self.obj();
             obj.setup_transfers();
             obj.setup_panes();
+            // Ayırıcıdan başlayan sürükleme kullanıcının bölmesidir.
+            let drag = gtk::GestureDrag::new();
+            drag.set_propagation_phase(gtk::PropagationPhase::Capture);
+            drag.connect_drag_begin(glib::clone!(
+                #[weak(rename_to = imp)]
+                self,
+                move |_, x, _| {
+                    let left_end = imp
+                        .left
+                        .compute_bounds(&*imp.panes)
+                        .map(|b| f64::from(b.x() + b.width()))
+                        .unwrap_or(f64::MAX);
+                    let right_start = imp
+                        .right
+                        .compute_bounds(&*imp.panes)
+                        .map(|b| f64::from(b.x()))
+                        .unwrap_or(f64::MIN);
+                    if x >= left_end - 2.0 && x <= right_start + 2.0 {
+                        imp.user_split.set(true);
+                    }
+                }
+            ));
+            self.panes.add_controller(drag);
         }
     }
 
-    impl WidgetImpl for SftpPage {}
+    impl WidgetImpl for SftpPage {
+        /// Tuvaldeki gibi iki eşit panel (doğal genişliğe göre değil);
+        /// kullanıcı ayırıcıyı sürükleyince onun bölmesi kalır.
+        fn size_allocate(&self, width: i32, height: i32, baseline: i32) {
+            self.parent_size_allocate(width, height, baseline);
+            let half = self.panes.max_position() / 2;
+            if !self.user_split.get() && half > 0 && self.panes.position() != half {
+                self.panes.set_position(half);
+            }
+        }
+    }
     impl BinImpl for SftpPage {}
 }
 
@@ -118,6 +155,12 @@ impl SftpPage {
     pub fn set_hosts(&self, hosts: Vec<HostItem>) {
         for pane in self.panes() {
             pane.set_hosts(hosts.clone());
+        }
+    }
+
+    pub fn follow_reach(&self, reach: &crate::model::ReachService) {
+        for pane in self.panes() {
+            pane.follow_reach(reach);
         }
     }
 
@@ -158,7 +201,8 @@ impl SftpPage {
 
     /// Ekran görüntüsü için (`devtools`): `menu` sol panelde iki dosya seçili
     /// sağ tık menüsü, `drop` sağ panele sürükleme anı, `transfers` örnek
-    /// aktarımlar.
+    /// aktarımlar, `error` solda bağlanıyor sağda açılamadı, `conflict`
+    /// çakışma sorusu.
     pub(crate) fn show_sample(&self, kind: &str) {
         let imp = self.imp();
         let (left, right) = (imp.left.get(), imp.right.get());
@@ -194,6 +238,25 @@ impl SftpPage {
                     title, detail, direction, state, fraction, status,
                 ));
             }
+            return;
+        }
+        if kind == "connecting" || kind == "error" {
+            left.show_sample_state("connecting");
+            right.show_sample_state("error");
+            return;
+        }
+        if kind == "conflict" {
+            glib::spawn_future_local(glib::clone!(
+                #[weak(rename_to = page)]
+                self,
+                async move {
+                    let names: Vec<Vec<u8>> = ["nginx.conf", "deploy.sh", "README"]
+                        .iter()
+                        .map(|n| n.as_bytes().to_vec())
+                        .collect();
+                    page.ask_conflict(&names).await;
+                }
+            ));
             return;
         }
         left.show_sample(&[3, 4], kind == "menu");
@@ -421,9 +484,26 @@ impl SftpPage {
             [one] => format!("Hedefte “{}” zaten var.", sftp::display_name(one)),
             many => format!("Hedefte bu adlarla {} öğe zaten var.", many.len()),
         };
+        // Tuvaldeki D: çakışan adlar eş aralıklı bir kutuda (en çok 6 ad).
+        const SHOWN: usize = 6;
+        let mut names: Vec<String> = existing
+            .iter()
+            .take(SHOWN)
+            .map(|n| sftp::display_name(n))
+            .collect();
+        if existing.len() > SHOWN {
+            names.push(format!("… ve {} öğe daha", existing.len() - SHOWN));
+        }
+        let list = gtk::Label::builder()
+            .label(names.join("\n"))
+            .xalign(0.0)
+            .ellipsize(gtk::pango::EllipsizeMode::Middle)
+            .css_classes(["conflict-names"])
+            .build();
         let dialog = adw::AlertDialog::builder()
             .heading("Üzerine yazılsın mı?")
             .body(body)
+            .extra_child(&list)
             .default_response("skip")
             .close_response("cancel")
             .build();
