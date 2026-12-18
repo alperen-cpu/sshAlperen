@@ -34,6 +34,8 @@ pub mod win {
     pub const EDIT_HOST: &str = "edit-host";
     /// SFTP sekmesinde sağ panelde hostu açar. Hedef: host kimliği.
     pub const OPEN_SFTP: &str = "open-sftp";
+    /// Odaktaki oturumun çıktısını (geçmiş + ekran) metin dosyasına kaydeder (ADR 0021).
+    pub const SAVE_OUTPUT: &str = "save-output";
     /// GitHub'a son sürümü sorar (ADR 0012).
     pub const CHECK_UPDATES: &str = "check-updates";
     /// Başlıktaki parçacık menüsünü açar (ADR 0015).

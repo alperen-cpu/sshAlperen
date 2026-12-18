@@ -73,6 +73,8 @@ kendisindeki açıklar (Ubuntu güncellemeleriyle kapanır).
    ve kartlardaki erişilebilirlik noktası için hostun SSH portuna kurulan
    veri göndermeyen TCP bağlantısıdır (proxy arkasındaki hostlara bakılmaz;
    tercihlerden kapatılabilir; ADR 0014).
-6. Günlüklere terminal içeriği, parola, anahtar yazılmaz.
+6. Günlüklere terminal içeriği, parola, anahtar yazılmaz. Terminal içeriği
+   yalnızca kullanıcı "Oturum çıktısını kaydet…" deyince, seçtiği dosyaya
+   (`0600`) yazılır (ADR 0021).
 7. `unsafe` yalnızca gtk-rs makrolarının ürettiği bağlama kodunda bulunur
    (`app` crate'i); elle `unsafe` yazılmaz.

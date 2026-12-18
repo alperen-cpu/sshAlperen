@@ -2165,6 +2165,12 @@ impl Window {
         self.imp().broadcast_strip.set_visible(broadcasting);
         self.imp().snippets_button.set_sensitive(on_session);
         // Tek bölmede Alt+ok terminale gitsin (eylem kapalıyken kısayol yutulmaz).
+        if let Some(action) = self
+            .lookup_action(win::SAVE_OUTPUT)
+            .and_downcast::<gio::SimpleAction>()
+        {
+            action.set_enabled(on_session);
+        }
         for name in [win::DETACH_PANE, win::FOCUS_PANE] {
             if let Some(action) = self.lookup_action(name).and_downcast::<gio::SimpleAction>() {
                 action.set_enabled(split);
@@ -2387,6 +2393,9 @@ impl Window {
                     w.update_split_actions();
                 })
                 .build(),
+            gio::ActionEntry::builder(win::SAVE_OUTPUT)
+                .activate(|w: &Self, _, _| w.save_output())
+                .build(),
             gio::ActionEntry::builder(win::BROADCAST_ALL)
                 .state(false.to_variant())
                 .activate(|w: &Self, _, _| {
@@ -2449,6 +2458,47 @@ impl Window {
             target.feed_input(&input);
         }
         page.grab_focus();
+    }
+
+    /// "Oturum çıktısını kaydet…" (ADR 0021): odaktaki bölmenin geçmişi ve
+    /// ekranı, kullanıcının seçtiği metin dosyasına (`0600`).
+    fn save_output(&self) {
+        let Some(page) = self.current_session() else {
+            self.toast("Önce bir terminal sekmesi seç");
+            return;
+        };
+        let stamp = glib::DateTime::now_local()
+            .and_then(|d| d.format("%Y-%m-%d-%H%M"))
+            .map(|d| d.to_string())
+            .unwrap_or_default();
+        let name: String = page
+            .title()
+            .chars()
+            .map(|c| if c.is_alphanumeric() || matches!(c, '.' | '-' | '_') { c } else { '-' })
+            .collect();
+        let dialog = gtk::FileDialog::builder()
+            .title("Oturum çıktısını kaydet")
+            .accept_label("Kaydet")
+            .initial_name(format!("{name}-{stamp}.txt"))
+            .modal(true)
+            .build();
+        dialog.save(
+            Some(self),
+            gio::Cancellable::NONE,
+            glib::clone!(
+                #[weak(rename_to = win)]
+                self,
+                move |result| {
+                    let Ok(file) = result else {
+                        return;
+                    };
+                    match page.save_output(&file) {
+                        Ok(()) => win.toast("Oturum çıktısı kaydedildi"),
+                        Err(e) => win.toast(&format!("Kaydedilemedi: {e}")),
+                    }
+                }
+            ),
+        );
     }
 
     // --- Oturumları geri açma (ADR 0016) ---

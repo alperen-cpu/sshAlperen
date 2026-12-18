@@ -574,6 +574,26 @@ impl TerminalPage {
         imp.bar.clone()
     }
 
+    /// Kaydırma geçmişi ve ekranı düz metin olarak `file`a yazar (ADR 0021):
+    /// yalnızca kullanıcı isteyince, seçtiği yere, `0600` izinle.
+    pub fn save_output(&self, file: &gio::File) -> Result<(), String> {
+        let stream = file
+            .replace(
+                None,
+                false,
+                gio::FileCreateFlags::PRIVATE | gio::FileCreateFlags::REPLACE_DESTINATION,
+                gio::Cancellable::NONE,
+            )
+            .map_err(|e| e.to_string())?;
+        self.imp()
+            .terminal
+            .write_contents_sync(&stream, vte4::WriteFlags::Default, gio::Cancellable::NONE)
+            .map_err(|e| e.to_string())?;
+        stream
+            .close(gio::Cancellable::NONE)
+            .map_err(|e| e.to_string())
+    }
+
     /// Terminalde görünen metni (ör. bağlantı hatası) panoya kopyalar.
     fn copy_screen(&self) {
         let term = &self.imp().terminal;

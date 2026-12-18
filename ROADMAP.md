@@ -137,4 +137,5 @@ yumuşatma, alt piksel) GTK ile HTML arasında mümkün değil; geri kalanı ayn
 
 - [x] Bölmelere yayın: bölünmüş sekmede yazılanlar tüm bölmelere (Ctrl+Shift+B; ADR 0015)
 - [x] Sekmeler arası (birden çok sekmeye) aynı komutu gönderme (☰ › Tüm sekmelere yaz, Ctrl+Alt+Shift+B; ADR 0015 eki)
-- [ ] Oturum kaydı (isteğe bağlı, yerel)
+- [x] Oturum kaydı (isteğe bağlı, yerel): ☰ › Oturum çıktısını kaydet… (geçmiş + ekran, düz metin, 0600; ADR 0021)
+- [ ] Sürekli, zaman damgalı oturum kaydı (`script` gibi)
