@@ -18,6 +18,11 @@ cargo build -q -p sshalperen
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 make_fixture "$WORK"
+# Tasarımın yazı tipleri (yoksa indirilir; yalnızca geçici ev dizinine).
+"$ROOT/scripts/fonts.sh" >/dev/null || true
+if [ -d "$ROOT/target/fonts" ]; then
+  mkdir -p "$WORK/.local/share/fonts" && cp "$ROOT/target/fonts/"* "$WORK/.local/share/fonts/"
+fi
 
 case "$SCHEME" in
   dark) ADW="prefer-dark" ;;

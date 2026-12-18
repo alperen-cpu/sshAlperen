@@ -29,7 +29,7 @@ Architecture: $ARCH
 Maintainer: alperen-cpu
 Section: net
 Priority: optional
-Depends: libgtk-4-1 (>= 4.18), libadwaita-1-0 (>= 1.8), libvte-2.91-gtk4-0 (>= 0.80), openssh-client
+Depends: libgtk-4-1 (>= 4.18), libadwaita-1-0 (>= 1.8), libvte-2.91-gtk4-0 (>= 0.80), openssh-client, fonts-inter, fonts-jetbrains-mono
 Homepage: https://github.com/alperen-cpu/sshAlperen
 Description: Güvenlik öncelikli SSH istemcisi
  OpenSSH üzerinde çalışan, ~/.ssh/config'i okuyan, gruplar, etiketler ve

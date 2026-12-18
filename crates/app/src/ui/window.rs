@@ -23,11 +23,12 @@ use gtk::{gdk, gio, glib};
 
 use super::file_pane::Connector;
 use super::home::HomePage;
-use super::host_card::os_icon_name;
+use super::host_card::{LOCAL_BADGE, os_badge, os_icon_name};
 use super::preferences::PreferencesDialog;
 use super::session_group::{Edge, SessionGroup};
 use super::sftp_page::SftpPage;
 use super::snippets_popover::SnippetsPopover;
+use super::tab_strip::{TabInfo, TabStrip};
 use super::terminal_page::TerminalPage;
 use super::vault_ui;
 use crate::actions::{self, win};
@@ -92,6 +93,17 @@ mod imp {
         pub tab_view: TemplateChild<adw::TabView>,
         #[template_child]
         pub tabs_overlay: TemplateChild<gtk::Overlay>,
+        /// Hostlar, SFTP ve oturum sekmeleri (`tabs`).
+        #[template_child]
+        pub main_stack: TemplateChild<gtk::Stack>,
+        #[template_child]
+        pub tab_strip: TemplateChild<TabStrip>,
+        #[template_child]
+        pub start_controls: TemplateChild<gtk::WindowControls>,
+        #[template_child]
+        pub home_button: TemplateChild<gtk::ToggleButton>,
+        #[template_child]
+        pub sftp_button: TemplateChild<gtk::ToggleButton>,
         #[template_child]
         pub titlebar: TemplateChild<gtk::Box>,
         #[template_child]
@@ -490,9 +502,45 @@ impl Window {
     /// SFTP sekmesine geçer; sağ panelin yer seçme listesinin kaydırıcısını verir.
     pub(crate) fn select_sftp_tab(&self) -> Option<gtk::ScrolledWindow> {
         let page = self.imp().sftp.get()?;
-        let tab_view = &self.imp().tab_view;
-        tab_view.set_selected_page(&tab_view.page(page));
+        self.show_fixed("sftp");
         Some(page.chooser_scroller())
+    }
+
+    /// Hostlar ya da SFTP sayfasını gösterir; oturum sekmeleri seçili görünmez.
+    fn show_fixed(&self, name: &str) {
+        let imp = self.imp();
+        imp.main_stack.set_visible_child_name(name);
+        let button = if name == "sftp" {
+            &imp.sftp_button
+        } else {
+            &imp.home_button
+        };
+        button.set_active(true);
+        imp.tab_strip.set_inactive(true);
+        if let Some(child) = imp.main_stack.visible_child() {
+            child.grab_focus();
+        }
+        self.update_split_actions();
+    }
+
+    /// Oturum sekmelerini gösterir (bir sekme seçilince ya da tıklanınca).
+    fn show_tabs(&self) {
+        let imp = self.imp();
+        if imp.tab_view.n_pages() == 0 {
+            return;
+        }
+        imp.main_stack.set_visible_child_name("tabs");
+        imp.home_button.set_active(false);
+        imp.sftp_button.set_active(false);
+        imp.tab_strip.set_inactive(false);
+        if let Some(page) = imp.tab_view.selected_page() {
+            page.child().grab_focus();
+        }
+        self.update_split_actions();
+    }
+
+    fn showing_tabs(&self) -> bool {
+        self.imp().main_stack.visible_child_name().as_deref() == Some("tabs")
     }
 
     fn home(&self) -> &HomePage {
@@ -508,6 +556,13 @@ impl Window {
     // --- Sekmeler ---
 
     fn setup_tabs(&self) {
+        // Soldaki pencere düğmeleri yalnızca masaüstü onları sola koyduysa yer kaplar.
+        let controls = &self.imp().start_controls;
+        controls
+            .bind_property("empty", &**controls, "visible")
+            .invert_boolean()
+            .sync_create()
+            .build();
         let tab_view = &self.imp().tab_view;
         // Sabit sekme (Hostlar) kapatılamaz; Ctrl+Shift+W dahil. Bağlantısı
         // açık bir sekme kapatılmadan önce onay istenir.
@@ -540,9 +595,48 @@ impl Window {
                     if let Ok(group) = page.child().downcast::<SessionGroup>() {
                         win.imp().last_group.replace(group.downgrade());
                     }
-                    page.child().grab_focus();
+                    win.show_tabs();
                 }
                 win.update_split_actions();
+            }
+        ));
+        // Son sekme kapanınca Hostlar'a dönülür.
+        tab_view.connect_n_pages_notify(glib::clone!(
+            #[weak(rename_to = win)]
+            self,
+            move |tv| {
+                if tv.n_pages() == 0 && win.showing_tabs() {
+                    win.show_home();
+                }
+            }
+        ));
+        // Zaten seçili sekmeye tıklamak da oturumlara döner (seçim değişmez).
+        let strip = &self.imp().tab_strip;
+        strip.connect_activated(glib::clone!(
+            #[weak(rename_to = win)]
+            self,
+            move |_| win.show_tabs()
+        ));
+        strip.bind(
+            tab_view,
+            glib::clone!(
+                #[weak(rename_to = win)]
+                self,
+                #[upgrade_or_default]
+                move |tab| win.tab_info(tab)
+            ),
+        );
+        let imp = self.imp();
+        imp.home_button.connect_clicked(glib::clone!(
+            #[weak(rename_to = win)]
+            self,
+            move |_| win.show_home()
+        ));
+        imp.sftp_button.connect_clicked(glib::clone!(
+            #[weak(rename_to = win)]
+            self,
+            move |_| {
+                win.select_sftp_tab();
             }
         ));
     }
@@ -856,11 +950,9 @@ impl Window {
             move |_, msg| win.toast(msg)
         ));
 
-        let tab_view = &self.imp().tab_view;
-        let tab = tab_view.append_pinned(&home);
-        tab.set_title("Hostlar");
-        tab.set_icon(Some(&gio::ThemedIcon::new("network-server-symbolic")));
-        tab_view.set_selected_page(&tab);
+        self.imp().main_stack.add_named(&home, Some("home"));
+        self.imp().main_stack.set_visible_child_name("home");
+        self.imp().tab_strip.set_inactive(true);
         let _ = self.imp().home.set(home);
     }
 
@@ -881,9 +973,7 @@ impl Window {
             self,
             move |_, msg| win.toast(msg)
         ));
-        let tab = self.imp().tab_view.append_pinned(&page);
-        tab.set_title("SFTP");
-        tab.set_icon(Some(&gio::ThemedIcon::new("folder-remote-symbolic")));
+        self.imp().main_stack.add_named(&page, Some("sftp"));
         let _ = self.imp().sftp.set(page);
 
         // Host listesi (config + kayıtlı) değişince panellerin seçimi de.
@@ -1057,6 +1147,9 @@ impl Window {
 
     /// Seçili sekme bir oturum sekmesiyse onun grubu.
     fn current_group(&self) -> Option<SessionGroup> {
+        if !self.showing_tabs() {
+            return None;
+        }
         self.imp().tab_view.selected_page()?.child().downcast().ok()
     }
 
@@ -1065,9 +1158,7 @@ impl Window {
     }
 
     fn show_home(&self) {
-        let tab_view = &self.imp().tab_view;
-        let tab = tab_view.page(self.home());
-        tab_view.set_selected_page(&tab);
+        self.show_fixed("home");
     }
 
     fn reload_hosts(&self) {
@@ -1433,11 +1524,40 @@ impl Window {
             (None, _) => "network-server-symbolic".into(),
         };
         tab.set_icon(Some(&gio::ThemedIcon::new(&icon)));
-        if pages.iter().any(|p| p.state().is_finished()) {
-            tab.set_indicator_icon(Some(&gio::ThemedIcon::new("network-offline-symbolic")));
-            tab.set_indicator_tooltip("Bağlantı kapalı. Yeniden bağlanmak için Enter");
+        self.imp().tab_strip.refresh();
+    }
+
+    /// Sekme şeridindeki avatar ve durum noktası (odaktaki bölmeden).
+    fn tab_info(&self, tab: &adw::TabPage) -> TabInfo {
+        let Ok(group) = tab.child().downcast::<SessionGroup>() else {
+            return TabInfo::default();
+        };
+        let pages = group.pages();
+        let Some(page) = group.focused() else {
+            return TabInfo::default();
+        };
+        let local = matches!(page.spec(), Some(SessionSpec::LocalShell));
+        let (letter, color_class) = if local {
+            LOCAL_BADGE
         } else {
-            tab.set_indicator_icon(None::<&gio::Icon>);
+            let os = page
+                .spec()
+                .and_then(SessionSpec::host)
+                .and_then(|key| self.ctx().library.get().meta(key).os());
+            os_badge(os)
+        };
+        let (dot_class, dot_tooltip) = if pages.iter().any(|p| p.state().is_finished()) {
+            ("closed", "Bağlantı kapalı. Yeniden bağlanmak için Enter")
+        } else if local {
+            ("local", "Yerel kabuk")
+        } else {
+            ("live", "Bağlı")
+        };
+        TabInfo {
+            letter: letter.to_string(),
+            color_class,
+            dot_class,
+            dot_tooltip: dot_tooltip.to_string(),
         }
     }
 
@@ -1534,6 +1654,9 @@ impl Window {
     /// Açık bağlantı varsa önce sorulur.
     fn close_current(&self) {
         let tab_view = &self.imp().tab_view;
+        if !self.showing_tabs() {
+            return;
+        }
         let Some(tab) = tab_view.selected_page() else {
             return;
         };
@@ -1632,7 +1755,7 @@ impl Window {
             action.set_enabled(split);
             action.set_state(&broadcasting.to_variant());
         }
-        self.imp().broadcast_button.set_visible(split);
+        self.imp().broadcast_button.set_visible(broadcasting);
         let panes = self.current_group().map_or(0, |g| g.pages().len());
         self.imp()
             .broadcast_label

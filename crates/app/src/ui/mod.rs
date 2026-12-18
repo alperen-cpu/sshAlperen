@@ -18,6 +18,7 @@ mod session_group;
 mod sftp_page;
 mod snippets_page;
 mod snippets_popover;
+mod tab_strip;
 mod terminal_page;
 mod vault_ui;
 mod window;

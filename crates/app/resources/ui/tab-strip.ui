@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Başlık çubuğundaki oturum sekmeleri. Davranış: src/ui/tab_strip.rs -->
+<interface>
+  <requires lib="gtk" version="4.0"/>
+  <template class="SshAlperenTabStrip" parent="AdwBin">
+    <property name="child">
+      <object class="GtkScrolledWindow" id="scroller">
+        <property name="hscrollbar-policy">external</property>
+        <property name="vscrollbar-policy">never</property>
+        <property name="propagate-natural-width">true</property>
+        <property name="child">
+          <object class="GtkBox" id="tabs">
+            <property name="spacing">2</property>
+            <property name="valign">end</property>
+            <style>
+              <class name="tab-strip"/>
+            </style>
+          </object>
+        </property>
+      </object>
+    </property>
+  </template>
+</interface>

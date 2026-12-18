@@ -22,68 +22,160 @@
               <object class="GtkWindowHandle">
                 <property name="child">
                   <object class="GtkBox" id="titlebar">
-                    <property name="spacing">6</property>
+                    <property name="spacing">2</property>
                     <style>
                       <class name="app-titlebar"/>
                     </style>
                     <child>
-                      <object class="GtkWindowControls">
+                      <object class="GtkWindowControls" id="start_controls">
                         <property name="side">start</property>
                       </object>
                     </child>
                     <child>
-                      <object class="AdwTabBar" id="tab_bar">
-                        <property name="view">tab_view</property>
-                        <property name="autohide">false</property>
-                        <property name="hexpand">true</property>
-                        <!-- Termius gibi: sekmeler satırı kaplamaz, soldan sabit genişlikte dizilir. -->
-                        <property name="expand-tabs">false</property>
+                      <object class="GtkLabel">
+                        <property name="label">&gt;_</property>
+                        <property name="valign">center</property>
+                        <style>
+                          <class name="app-logo"/>
+                        </style>
+                      </object>
+                    </child>
+                    <!-- Sabit sayfalar: Hostlar ve SFTP (sekme görünümünde değil;
+                         main_stack'te). Seçili olan beyaz sekme gibi görünür. -->
+                    <child>
+                      <object class="GtkToggleButton" id="home_button">
+                        <property name="active">true</property>
+                        <property name="tooltip-text">Hostlar</property>
+                        <style>
+                          <class name="fixed-tab"/>
+                        </style>
+                        <property name="child">
+                          <object class="GtkBox">
+                            <property name="spacing">7</property>
+                            <child>
+                              <object class="GtkImage">
+                                <property name="icon-name">sshalperen-hosts-symbolic</property>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="GtkLabel">
+                                <property name="label">Hostlar</property>
+                              </object>
+                            </child>
+                          </object>
+                        </property>
                       </object>
                     </child>
                     <child>
-                      <!-- Yayın: yalnızca seçili sekme bölünmüşken görünür. -->
+                      <object class="GtkToggleButton" id="sftp_button">
+                        <property name="group">home_button</property>
+                        <property name="tooltip-text">SFTP</property>
+                        <style>
+                          <class name="fixed-tab"/>
+                        </style>
+                        <property name="child">
+                          <object class="GtkBox">
+                            <property name="spacing">7</property>
+                            <child>
+                              <object class="GtkImage">
+                                <property name="icon-name">sshalperen-sftp-symbolic</property>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="GtkLabel">
+                                <property name="label">SFTP</property>
+                              </object>
+                            </child>
+                          </object>
+                        </property>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkSeparator">
+                        <property name="orientation">vertical</property>
+                        <property name="valign">center</property>
+                        <style>
+                          <class name="titlebar-separator"/>
+                        </style>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="SshAlperenTabStrip" id="tab_strip">
+                        <property name="valign">end</property>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkButton" id="new_tab_button">
+                        <property name="icon-name">sshalperen-plus-symbolic</property>
+                        <property name="tooltip-text">Yerel terminal (Ctrl+Shift+T)</property>
+                        <property name="action-name">win.local-tab</property>
+                        <property name="valign">center</property>
+                        <style>
+                          <class name="titlebar-button"/>
+                        </style>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkBox">
+                        <property name="hexpand">true</property>
+                      </object>
+                    </child>
+                    <child>
+                      <!-- Yayın: yalnızca açıkken görünür; tıklayınca kapanır. -->
                       <object class="GtkToggleButton" id="broadcast_button">
-                        <property name="icon-name">network-transmit-symbolic</property>
                         <property name="tooltip-text">Tüm bölmelere yaz (Ctrl+Shift+B)</property>
                         <property name="action-name">win.broadcast</property>
                         <property name="visible">false</property>
                         <property name="valign">center</property>
                         <style>
-                          <class name="flat"/>
                           <class name="broadcast-button"/>
                         </style>
+                        <property name="child">
+                          <object class="GtkBox">
+                            <property name="spacing">6</property>
+                            <child>
+                              <object class="GtkImage">
+                                <property name="icon-name">sshalperen-broadcast-symbolic</property>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="GtkLabel">
+                                <property name="label">Yayın açık</property>
+                              </object>
+                            </child>
+                          </object>
+                        </property>
                       </object>
                     </child>
                     <child>
                       <object class="GtkMenuButton" id="snippets_button">
-                        <property name="icon-name">insert-text-symbolic</property>
+                        <property name="icon-name">sshalperen-snippets-symbolic</property>
                         <property name="tooltip-text">Komut parçacıkları (Ctrl+Shift+S)</property>
                         <property name="valign">center</property>
                         <style>
-                          <class name="flat"/>
-                        </style>
-                      </object>
-                    </child>
-                    <child>
-                      <object class="GtkButton">
-                        <property name="icon-name">tab-new-symbolic</property>
-                        <property name="tooltip-text">Yerel terminal (Ctrl+Shift+T)</property>
-                        <property name="action-name">win.local-tab</property>
-                        <property name="valign">center</property>
-                        <style>
-                          <class name="flat"/>
+                          <class name="titlebar-button"/>
                         </style>
                       </object>
                     </child>
                     <child>
                       <object class="GtkMenuButton">
-                        <property name="icon-name">open-menu-symbolic</property>
+                        <property name="icon-name">sshalperen-menu-symbolic</property>
                         <property name="tooltip-text">Ana menü</property>
                         <property name="primary">true</property>
                         <property name="menu-model">main_menu</property>
                         <property name="valign">center</property>
                         <style>
-                          <class name="flat"/>
+                          <class name="titlebar-button"/>
+                        </style>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkSeparator">
+                        <property name="orientation">vertical</property>
+                        <property name="valign">center</property>
+                        <style>
+                          <class name="titlebar-separator"/>
+                          <class name="before-controls"/>
                         </style>
                       </object>
                     </child>
@@ -106,6 +198,12 @@
               <!-- Sekmeyi başlıktan tutup buraya sürüklemek ekranı böler
                    (ADR 0009): drop_preview, bırakılınca oturumun geleceği
                    yeri gösterir. -->
+              <object class="GtkStack" id="main_stack">
+                <property name="transition-type">none</property>
+                <child>
+                  <object class="GtkStackPage">
+                    <property name="name">tabs</property>
+                    <property name="child">
               <object class="GtkOverlay" id="tabs_overlay">
                 <property name="child">
                   <object class="AdwTabView" id="tab_view"/>
@@ -146,6 +244,10 @@
                         <property name="action-name">win.broadcast</property>
                       </object>
                     </child>
+                  </object>
+                </child>
+              </object>
+                    </property>
                   </object>
                 </child>
               </object>

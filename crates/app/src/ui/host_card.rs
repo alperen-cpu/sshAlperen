@@ -435,6 +435,32 @@ pub fn on_activate(widget: &impl IsA<gtk::Widget>, f: impl Fn() + 'static) {
 }
 
 /// İşletim sisteminin simge adı (`resources/icons`).
+/// Harf avatarı: işletim sisteminin baş harfi ve renk sınıfı (`os-badge-*`,
+/// `style.css`). Tasarımdaki eşleme: Ubuntu U, Debian D, Alma A, Rocky R,
+/// Linux ve Raspberry Pi L, Windows W, bilinmeyen ?; yerel kabuk $.
+pub fn os_badge(os: Option<OsKind>) -> (&'static str, &'static str) {
+    match os {
+        Some(OsKind::Ubuntu) => ("U", "os-badge-u"),
+        Some(OsKind::Debian) => ("D", "os-badge-d"),
+        Some(OsKind::Alma) => ("A", "os-badge-a"),
+        Some(OsKind::Rocky) => ("R", "os-badge-r"),
+        Some(OsKind::Linux | OsKind::Raspbian) => ("L", "os-badge-l"),
+        Some(OsKind::Windows) => ("W", "os-badge-w"),
+        Some(OsKind::Centos) => ("C", "os-badge-c"),
+        Some(OsKind::Rhel) => ("R", "os-badge-h"),
+        Some(OsKind::Fedora) => ("F", "os-badge-f"),
+        Some(OsKind::Suse) => ("S", "os-badge-s"),
+        Some(OsKind::Arch) => ("A", "os-badge-arch"),
+        Some(OsKind::Alpine) => ("A", "os-badge-alpine"),
+        Some(OsKind::Freebsd) => ("F", "os-badge-bsd"),
+        Some(OsKind::Macos) => ("M", "os-badge-mac"),
+        None => ("?", "os-badge-unknown"),
+    }
+}
+
+/// Yerel kabuk sekmesinin avatarı.
+pub const LOCAL_BADGE: (&str, &str) = ("$", "os-badge-local");
+
 pub fn os_icon_name(os: OsKind) -> String {
     format!("sshalperen-os-{}-symbolic", os.icon_slug())
 }

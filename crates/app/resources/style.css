@@ -10,6 +10,8 @@
 :root {
   --ls-bg: #f3f4f6;
   --ls-titlebar: #e8eaee;
+  --ls-titlebar-line: #d9dde3;
+  --ls-titlebar-hover: #dde1e7;
   --ls-surface: #ffffff;
   --ls-surface-2: #f7f8fa;
   --ls-hover: #eceef2;
@@ -58,34 +60,202 @@ vte-terminal {
   padding: 4px 8px;
 }
 
-/* --- Başlık satırı: sekmeler + düğmeler + pencere denetimleri --- */
+/* --- Genel yazı tipi (tasarım: Inter 13px; eş aralıklı JetBrains Mono) --- */
+
+window,
+popover,
+dialog,
+tooltip {
+  font-family: "Inter", sans-serif;
+  font-size: 13px;
+}
+
+.monospace,
+.mono {
+  font-family: "JetBrains Mono", monospace;
+}
+
+/* --- Başlık satırı: logo, Hostlar/SFTP, oturum sekmeleri, düğmeler (Titlebar.dc) --- */
 
 .app-titlebar {
-  min-height: 46px;
-  padding: 0 6px;
-  background-color: var(--headerbar-bg-color);
-  box-shadow: inset 0 -1px var(--ls-line);
+  min-height: 44px;
+  padding: 0 8px 0 10px;
+  background-color: var(--ls-titlebar);
+  box-shadow: inset 0 -1px var(--ls-titlebar-line);
 }
 
-.app-titlebar tabbar .box {
-  background-color: transparent;
+.app-logo {
+  min-width: 26px;
+  min-height: 26px;
+  margin-right: 8px;
+  border-radius: 8px;
+  background-color: #0a7a5c;
+  color: #ffffff;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+/* Hostlar / SFTP: seçiliyken içerikle birleşen beyaz sekme. */
+.fixed-tab {
+  min-height: 36px;
+  padding: 0 12px;
+  margin-top: 8px;
+  border-radius: 10px 10px 0 0;
+  background: none;
   box-shadow: none;
-  border: none;
+  color: var(--ls-fg);
+  font-weight: 600;
 }
 
-/* Seçili sekme içerikle birleşir: üstü yuvarlak, içerik renginde. */
-.app-titlebar tabbar tab {
-  border-radius: 10px;
+.fixed-tab:hover {
+  background-color: var(--ls-titlebar-hover);
 }
 
-.app-titlebar tabbar tab:selected {
+.fixed-tab:checked {
   background-color: var(--ls-surface);
-  box-shadow: 0 1px 2px var(--ls-shadow);
+  color: var(--ls-fg);
 }
 
-/* Geliştirme sürümü: başlık satırının altında vurgu çizgisi. */
-window.devel .app-titlebar {
-  box-shadow: inset 0 -2px var(--ls-accent);
+.titlebar-separator {
+  min-width: 1px;
+  min-height: 20px;
+  margin: 0 6px;
+  background-color: var(--ls-titlebar-line);
+}
+
+.titlebar-separator.before-controls {
+  min-height: 18px;
+}
+
+/* Oturum sekmeleri (tab_strip.rs): 184 px, harf avatarı, ad, nokta, kapat. */
+.tab-strip {
+  margin-top: 8px;
+}
+
+.session-tab {
+  padding: 0 8px 0 12px;
+  border-radius: 10px 10px 0 0;
+}
+
+.session-tab:hover {
+  background-color: var(--ls-titlebar-hover);
+}
+
+.session-tab.selected {
+  background-color: var(--ls-surface);
+}
+
+.tab-strip.inactive .session-tab.selected,
+.inactive .session-tab.selected {
+  background: none;
+}
+
+.tab-avatar {
+  min-width: 18px;
+  min-height: 18px;
+  border-radius: 5px;
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.tab-title {
+  font-weight: 500;
+}
+
+.tab-dot {
+  min-width: 7px;
+  min-height: 7px;
+  border-radius: 50%;
+}
+
+.tab-dot.live { background-color: #16a34a; }
+.tab-dot.local { background-color: #94a3b8; }
+.tab-dot.closed { background-color: #dc2626; }
+
+.tab-close {
+  min-width: 22px;
+  min-height: 22px;
+  padding: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--ls-muted);
+  -gtk-icon-size: 12px;
+}
+
+.tab-close:hover {
+  background-color: var(--ls-titlebar-hover);
+}
+
+/* "+", "</>", "≡": 30 px yükseklik, düz. */
+.titlebar-button {
+  min-width: 30px;
+  min-height: 30px;
+  padding: 0;
+  border-radius: 8px;
+  background: none;
+  box-shadow: none;
+  color: var(--ls-fg);
+}
+
+menubutton.titlebar-button > button {
+  min-width: 32px;
+  min-height: 30px;
+  padding: 0;
+  border-radius: 8px;
+  background: none;
+  box-shadow: none;
+  color: var(--ls-fg);
+}
+
+.titlebar-button:hover,
+menubutton.titlebar-button > button:hover,
+menubutton.titlebar-button > button:checked {
+  background-color: var(--ls-titlebar-hover);
+}
+
+/* Pencere düğmeleri: 26 px gri daire, 10 px simge (libadwaita daireyi
+   simgeye çizer). Boş denetim kutusu yer kaplamaz. */
+.app-titlebar windowcontrols {
+  margin: 0;
+}
+
+.app-titlebar windowcontrols.empty {
+  min-width: 0;
+}
+
+.app-titlebar windowcontrols > button {
+  min-width: 26px;
+  min-height: 26px;
+  padding: 0;
+  margin: 0 2px;
+  background: none;
+  box-shadow: none;
+}
+
+.app-titlebar windowcontrols > button > image {
+  padding: 8px;
+  border-radius: 50%;
+  background-color: var(--ls-titlebar-hover);
+  color: var(--ls-fg);
+  -gtk-icon-size: 10px;
+}
+
+.app-titlebar windowcontrols > button:hover > image {
+  background-color: var(--ls-titlebar-line);
+}
+
+.app-titlebar windowcontrols button.minimize image {
+  -gtk-icon-source: -gtk-icontheme("sshalperen-win-minimize-symbolic");
+}
+
+.app-titlebar windowcontrols button.maximize image {
+  -gtk-icon-source: -gtk-icontheme("sshalperen-win-maximize-symbolic");
+}
+
+.app-titlebar windowcontrols button.close image {
+  -gtk-icon-source: -gtk-icontheme("sshalperen-win-close-symbolic");
 }
 
 /* --- Kenar çubuğu (görünümler) --- */
@@ -582,7 +752,9 @@ actionbar.selection-bar button.destructive-action {
 @media (prefers-color-scheme: dark) {
   :root {
     --ls-bg: #111419;
-    --ls-titlebar: #0d1014;
+    --ls-titlebar: #0e1115;
+    --ls-titlebar-line: #262c35;
+    --ls-titlebar-hover: #262c35;
     --ls-surface: #171b21;
     --ls-surface-2: #1b2027;
     --ls-hover: #20252e;
@@ -654,9 +826,21 @@ actionbar.selection-bar button.destructive-action {
   background-color: alpha(@warning_bg_color, 0.22);
 }
 
+.broadcast-button,
 .broadcast-button:checked {
-  color: @warning_color;
-  background-color: alpha(@warning_bg_color, 0.18);
+  min-height: 30px;
+  padding: 0 10px;
+  border-radius: 8px;
+  background-color: #c2410c;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+  box-shadow: none;
+  -gtk-icon-size: 15px;
+}
+
+.broadcast-button:hover {
+  background-color: #ea580c;
 }
 
 /* Bölme sürüklenirken sekme çubuğu: bırakınca ayrı sekme olur. */
@@ -888,3 +1072,21 @@ dialog.alert .response-area button.suggested-action {
   color: white;
   background-color: var(--ls-accent);
 }
+
+/* Harf avatarı renkleri (host_card.rs: os_badge). */
+.os-badge-u { background-color: #c2410c; }
+.os-badge-d { background-color: #b91c1c; }
+.os-badge-a { background-color: #1d4ed8; }
+.os-badge-r { background-color: #15803d; }
+.os-badge-l { background-color: #0f766e; }
+.os-badge-w { background-color: #0369a1; }
+.os-badge-c { background-color: #7e22ce; }
+.os-badge-h { background-color: #be123c; }
+.os-badge-f { background-color: #1e40af; }
+.os-badge-s { background-color: #4d7c0f; }
+.os-badge-arch { background-color: #0284c7; }
+.os-badge-alpine { background-color: #0e7490; }
+.os-badge-bsd { background-color: #991b1b; }
+.os-badge-mac { background-color: #374151; }
+.os-badge-unknown { background-color: #64748b; }
+.os-badge-local { background-color: #475569; }

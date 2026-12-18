@@ -16,9 +16,35 @@
     <file compressed="true" preprocess="xml-stripblanks">ui/sftp-page.ui</file>
     <file compressed="true" preprocess="xml-stripblanks">ui/snippets-page.ui</file>
     <file compressed="true" preprocess="xml-stripblanks">ui/snippets-popover.ui</file>
+    <file compressed="true" preprocess="xml-stripblanks">ui/tab-strip.ui</file>
     <file compressed="true">style.css</file>
     <!-- Anahtar simgesi: projeye ait. -->
     <file preprocess="xml-stripblanks">icons/scalable/actions/sshalperen-key-symbolic.svg</file>
+    <!-- Tasarım tuvalinin simgeleri (kaynak: icons/src, scripts/icons.sh). -->
+    <file preprocess="xml-stripblanks">icons/scalable/actions/sshalperen-all-hosts-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/actions/sshalperen-broadcast-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/actions/sshalperen-close-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/actions/sshalperen-code-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/actions/sshalperen-download-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/actions/sshalperen-favorites-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/actions/sshalperen-folder-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/actions/sshalperen-hosts-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/actions/sshalperen-keychain-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/actions/sshalperen-lock-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/actions/sshalperen-menu-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/actions/sshalperen-plus-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/actions/sshalperen-recent-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/actions/sshalperen-search-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/actions/sshalperen-select-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/actions/sshalperen-settings-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/actions/sshalperen-sftp-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/actions/sshalperen-sidebar-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/actions/sshalperen-snippets-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/actions/sshalperen-trash-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/actions/sshalperen-unlock-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/actions/sshalperen-win-close-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/actions/sshalperen-win-maximize-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/actions/sshalperen-win-minimize-symbolic.svg</file>
     <!-- İşletim sistemi simgeleri: Font Awesome Free 6.7.2 (CC BY 4.0), bkz. THIRD_PARTY_NOTICES.md.
          libadwaita "<önek>/icons" dizinini simge temasına ekler. -->
     <file preprocess="xml-stripblanks">icons/scalable/actions/sshalperen-os-ubuntu-symbolic.svg</file>
