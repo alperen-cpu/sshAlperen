@@ -17,6 +17,8 @@
   --ls-hover: #eceef2;
   --ls-side-hover: #e9ecf0;
   --ls-chip-fg: #374151;
+  --ls-row-line: #eef0f3;
+  --ls-row-selected: #f0faf6;
   --ls-locked-bg: #fffbeb;
   --ls-locked-line: #fde68a;
   --ls-locked-fg: #92400e;
@@ -843,18 +845,127 @@ menubutton.card-icon > button:checked {
   box-shadow: 0 0 0 2px #fee2e2;
 }
 
-/* Liste görünümü: kart tek satır (host_card.rs: set_list_layout). */
+/* Liste görünümü: kenarlıklı tablo (host_card.rs: set_list_layout,
+   host_grid.rs: ListHeader / LastHosts). */
+.card-row.list-row {
+  padding: 0 24px;
+}
+
+.list-header {
+  min-height: 34px;
+  padding: 0 8px;
+  border-radius: 14px 14px 0 0;
+  background-color: var(--ls-surface-2);
+  box-shadow: inset 0 1px var(--ls-line), inset 1px 0 var(--ls-line),
+    inset -1px 0 var(--ls-line), inset 0 -1px var(--ls-line);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ls-muted);
+}
+
 .host-tile.list {
   min-width: 0;
-  min-height: 0;
-  padding: 6px 6px 6px 10px;
-  border-radius: 12px;
+  min-height: 50px;
+  padding: 0 8px;
+  border-radius: 0;
+  background-color: var(--ls-surface);
+  box-shadow: inset 1px 0 var(--ls-line), inset -1px 0 var(--ls-line),
+    inset 0 -1px var(--ls-row-line);
+}
+
+.host-tile.list.last {
+  border-radius: 0 0 14px 14px;
+  box-shadow: inset 1px 0 var(--ls-line), inset -1px 0 var(--ls-line),
+    inset 0 -1px var(--ls-line);
+}
+
+.host-tile.list:hover,
+flowbox.host-grid > flowboxchild:hover .host-tile.list {
+  background-color: var(--ls-surface-2);
+}
+
+.host-tile.list.selected {
+  background-color: var(--ls-row-selected);
 }
 
 .host-tile.list .host-avatar {
-  min-width: 32px;
-  min-height: 32px;
+  min-width: 30px;
+  min-height: 30px;
   border-radius: 9px;
+  font-size: 12px;
+}
+
+.host-tile.list .card-address {
+  font-size: 12px;
+}
+
+.host-tile.list .last-used {
+  font-size: 12px;
+  color: var(--ls-muted);
+}
+
+.host-tile.list .card-icon,
+.host-tile.list menubutton.card-icon > button {
+  min-width: 30px;
+  min-height: 30px;
+}
+
+.host-tile.list .status-dot:not(.up):not(.down) {
+  background-color: #cbd5e1;
+}
+
+.host-tile.list .status-dot.up,
+.host-tile.list .status-dot.down {
+  box-shadow: none;
+}
+
+/* Seçim kipinde onay kutusu (kartta ve listede). */
+checkbutton.selection-mode {
+  margin-left: 6px;
+  padding: 0;
+}
+
+checkbutton.selection-mode > check {
+  min-width: 15px;
+  min-height: 15px;
+  margin: 0;
+  padding: 0;
+  border-radius: 5px;
+  border: 1.5px solid #c3c8cf;
+  background-color: var(--ls-surface);
+  box-shadow: none;
+  color: white;
+  -gtk-icon-size: 12px;
+}
+
+checkbutton.selection-mode > check:checked {
+  border-color: var(--ls-accent);
+  background-color: var(--ls-accent);
+}
+
+/* Grup görünümünün başlığı: geri düğmesi, kırıntı, sağda sayı. */
+.back-button {
+  min-width: 34px;
+  min-height: 34px;
+  padding: 0;
+  border-radius: 999px;
+  background: none;
+  box-shadow: inset 0 0 0 1px #d9dde3;
+  color: var(--ls-fg);
+  font-weight: 400;
+}
+
+.back-button:hover {
+  background-color: var(--ls-hover);
+}
+
+.crumb {
+  font-size: 12px;
+  color: var(--ls-muted);
+}
+
+.side-count {
+  margin-right: 6px;
 }
 
 /* Sürükle-bırak: sürüklenen kart soluk, bırakılabilecek yer vurgulu. */
@@ -934,26 +1045,61 @@ actionbar.selection-bar {
 }
 
 actionbar.selection-bar > revealer > box {
-  padding: 8px 10px 8px 16px;
+  min-height: 54px;
+  padding: 0 10px 0 16px;
   border-radius: 14px;
-  background-color: var(--ls-ink);
+  background-color: #111827;
   color: white;
-  box-shadow: 0 12px 32px alpha(black, 0.25);
+  box-shadow: 0 12px 32px rgba(16, 24, 40, 0.25);
   border: none;
 }
 
-actionbar.selection-bar button {
-  background-color: alpha(white, 0.1);
+actionbar.selection-bar > revealer > box > box {
+  border-spacing: 8px;
+}
+
+.selection-count {
+  font-weight: 600;
+  margin-right: 0;
+}
+
+actionbar.selection-bar button,
+actionbar.selection-bar menubutton > button {
+  min-height: 32px;
+  padding: 0 12px;
+  border-radius: 8px;
+  background-color: white;
+  box-shadow: inset 0 0 0 1px #d9dde3;
+  color: #111827;
+  font-weight: 500;
+}
+
+actionbar.selection-bar button:hover,
+actionbar.selection-bar menubutton > button:hover {
+  background-color: #f3f4f6;
+}
+
+actionbar.selection-bar button.bar-ghost {
+  background-color: transparent;
+  box-shadow: inset 0 0 0 1px #374151;
   color: white;
 }
 
-actionbar.selection-bar button:hover {
-  background-color: alpha(white, 0.18);
+actionbar.selection-bar button.bar-ghost:hover {
+  background-color: alpha(white, 0.08);
 }
 
 actionbar.selection-bar button.destructive-action {
-  background-color: alpha(#f87171, 0.22);
-  color: #fecaca;
+  background-color: #fef2f2;
+  box-shadow: inset 0 0 0 1px #fecaca;
+  color: #b42318;
+}
+
+actionbar.selection-bar button.bar-done {
+  margin-left: 6px;
+  background-color: var(--ls-accent);
+  box-shadow: inset 0 0 0 1px var(--ls-accent);
+  color: var(--ls-accent-fg);
 }
 
 /* --- SFTP (ADR 0011) --- */
@@ -1059,6 +1205,8 @@ actionbar.selection-bar button.destructive-action {
     --ls-hover: #20252e;
     --ls-side-hover: #1d2229;
     --ls-chip-fg: #cbd2da;
+    --ls-row-line: #20252e;
+    --ls-row-selected: #12261f;
     --ls-locked-bg: #2a2112;
     --ls-locked-line: #5c4515;
     --ls-locked-fg: #fcd34d;

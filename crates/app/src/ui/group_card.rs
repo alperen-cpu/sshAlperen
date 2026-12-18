@@ -122,7 +122,8 @@ impl GroupCard {
     }
 }
 
-/// Grup menüsü: yeniden adlandır, sil. Grup görünümünün başlığında da kullanılır.
+/// Grup menüsü: yeniden adlandır, bu gruba yeni host, sil. Grup görünümünün
+/// başlığında da kullanılır.
 pub fn group_menu(name: &str) -> gio::Menu {
     let target = name.to_variant();
     let menu = gio::Menu::new();
@@ -131,6 +132,11 @@ pub fn group_menu(name: &str) -> gio::Menu {
         actions::RENAME_GROUP,
         &target,
     ));
-    menu.append_item(&action_item("Sil…", actions::DELETE_GROUP, &target));
+    menu.append_item(&action_item(
+        "Bu gruba yeni host",
+        actions::NEW_HOST_IN_GROUP,
+        &target,
+    ));
+    menu.append_item(&action_item("Grubu sil…", actions::DELETE_GROUP, &target));
     menu
 }

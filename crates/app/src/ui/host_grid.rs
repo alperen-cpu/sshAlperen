@@ -26,6 +26,7 @@ use gtk::glib::subclass::Signal;
 use gtk::prelude::*;
 use gtk::{gdk, glib};
 
+use super::columns_layout::ColumnsLayout;
 use super::group_card::GroupCard;
 use super::host_card::HostCard;
 
@@ -45,6 +46,10 @@ pub enum Row {
     Title(&'static str),
     Groups(Vec<GroupSummary>),
     Hosts(Vec<HostItem>),
+    /// Liste görünümünün son satırı: tablonun alt köşeleri yuvarlak.
+    LastHosts(Vec<HostItem>),
+    /// Liste görünümünde tablonun sütun başlıkları.
+    ListHeader,
 }
 
 impl Row {
@@ -53,7 +58,8 @@ impl Row {
         match self {
             Row::Title(_) => 0,
             Row::Groups(_) => 1,
-            Row::Hosts(_) => 2,
+            Row::Hosts(_) | Row::LastHosts(_) => 2,
+            Row::ListHeader => 3,
         }
     }
 }
@@ -388,13 +394,24 @@ fn split_rows(content: &GridContent, columns: usize, list_mode: bool) -> Vec<Row
         if headings {
             rows.push(Row::Title("HOSTLAR"));
         }
-        let per_row = if list_mode { 1 } else { columns };
-        rows.extend(
-            content
-                .hosts
-                .chunks(per_row)
-                .map(|c| Row::Hosts(c.to_vec())),
-        );
+        if list_mode {
+            rows.push(Row::ListHeader);
+            let last = content.hosts.len() - 1;
+            rows.extend(content.hosts.iter().enumerate().map(|(i, h)| {
+                if i == last {
+                    Row::LastHosts(vec![h.clone()])
+                } else {
+                    Row::Hosts(vec![h.clone()])
+                }
+            }));
+        } else {
+            rows.extend(
+                content
+                    .hosts
+                    .chunks(columns)
+                    .map(|c| Row::Hosts(c.to_vec())),
+            );
+        }
     }
     rows
 }
@@ -415,7 +432,7 @@ mod view_imp {
         /// Satır widget'ları ve şu an gösterdikleri satırın sırası.
         pub pool: RefCell<Vec<(super::CardRow, Option<usize>)>>,
         /// Türe göre satır yüksekliği (genişlik değişince ya da `invalidate` ile silinir).
-        pub heights: RefCell<[Option<i32>; 3]>,
+        pub heights: RefCell<[Option<i32>; 4]>,
         /// Yüksekliklerin ölçüldüğü genişlik.
         pub width: Cell<i32>,
         /// Tür başına ölçüm satırı (görünmez; yalnızca ölçülür).
@@ -555,7 +572,7 @@ impl RowsView {
     /// Satırlar değişti: ekrandakiler yeniden bağlanır, yükseklikler yeniden ölçülür.
     fn invalidate(&self) {
         let imp = self.imp();
-        imp.heights.replace([None; 3]);
+        imp.heights.replace([None; 4]);
         for (_, index) in imp.pool.borrow_mut().iter_mut() {
             *index = None;
         }
@@ -633,7 +650,7 @@ impl RowsView {
             return;
         };
         if imp.width.replace(width) != width {
-            imp.heights.replace([None; 3]);
+            imp.heights.replace([None; 4]);
             if grid.set_width(width) {
                 for (_, index) in imp.pool.borrow_mut().iter_mut() {
                     *index = None;
@@ -641,7 +658,7 @@ impl RowsView {
             }
         }
         let rows = grid.imp().rows.borrow().clone();
-        let heights: Vec<i32> = (0..3)
+        let heights: Vec<i32> = (0..4)
             .map(|kind| self.row_height(&grid, &rows, kind, width))
             .collect();
         let total: i32 = rows.iter().map(|r| heights[r.kind()]).sum();
@@ -751,6 +768,8 @@ mod row_imp {
     pub struct CardRow {
         pub grid: glib::WeakRef<super::HostGrid>,
         pub title: OnceCell<gtk::Label>,
+        /// Liste görünümünde tablonun başlık satırı.
+        pub list_header: OnceCell<gtk::Box>,
         pub groups: RefCell<Vec<GroupCard>>,
         /// Izgara ve liste düzenindeki host kartları (görünüm değişince
         /// kartlar yeniden kurulmaz; diğer düzenin kartları gizlenir).
@@ -811,14 +830,32 @@ impl CardRow {
         let (groups, hosts, title): (&[GroupSummary], &[HostItem], Option<&str>) = match row {
             Row::Title(t) => (&[], &[], Some(t)),
             Row::Groups(g) => (g, &[], None),
-            Row::Hosts(h) => (&[], h, None),
+            Row::Hosts(h) | Row::LastHosts(h) => (&[], h, None),
+            Row::ListHeader => (&[], &[], None),
         };
         let cells = match row {
-            Row::Title(_) => 0,
+            Row::Title(_) | Row::ListHeader => 0,
             Row::Groups(_) => columns,
-            Row::Hosts(_) if list_mode => 1,
-            Row::Hosts(_) => columns,
+            Row::Hosts(_) | Row::LastHosts(_) if list_mode => 1,
+            Row::Hosts(_) | Row::LastHosts(_) => columns,
         };
+        let header = matches!(row, Row::ListHeader);
+        if header {
+            let head = self.list_header();
+            // Onay kutusu sütunu yalnızca seçim kipinde.
+            if let Some(check) = head.first_child() {
+                check.set_visible(gimp.selection_mode.get());
+            }
+        }
+        if let Some(head) = imp.list_header.get() {
+            head.set_visible(header);
+        }
+        if list_mode {
+            self.add_css_class("list-row");
+        } else {
+            self.remove_css_class("list-row");
+        }
+        let last_row = matches!(row, Row::LastHosts(_));
 
         self.set_homogeneous(title.is_none());
         if title.is_some() {
@@ -864,6 +901,11 @@ impl CardRow {
                     let token = item.key.token();
                     card.set_selection(mode, selected.contains(&token));
                     card.set_reach(reach_of(reach.as_deref(), &token));
+                    if last_row {
+                        card.add_css_class("last");
+                    } else {
+                        card.remove_css_class("last");
+                    }
                     card.set_visible(true);
                 }
                 None => card.set_visible(false),
@@ -891,6 +933,25 @@ impl CardRow {
             .filter(|c| c.is_visible())
             .cloned()
             .collect()
+    }
+
+    /// Tablo başlığı: host satırlarıyla aynı sütun yerleşimi.
+    fn list_header(&self) -> gtk::Box {
+        self.imp()
+            .list_header
+            .get_or_init(|| {
+                let head = gtk::Box::builder()
+                    .hexpand(true)
+                    .css_classes(["list-header"])
+                    .build();
+                for text in ["", "", "AD", "ADRES", "ETİKETLER", "SON BAĞLANTI", ""] {
+                    head.append(&gtk::Label::builder().label(text).xalign(0.0).build());
+                }
+                head.set_layout_manager(Some(ColumnsLayout::default()));
+                self.append(&head);
+                head
+            })
+            .clone()
     }
 
     fn title_label(&self) -> gtk::Label {

@@ -7,7 +7,8 @@
 //! görmez. `SSHALPEREN_SCREENSHOT_ACTIONS=local-tab,edit-host=s:1`: görüntüden
 //! önce bu pencere eylemlerini sırayla çalıştırır (`=` sonrası metin parametre;
 //! `home.` önekli olanlar ana ekranın eylemleridir; `sftp-tab` SFTP sekmesine geçer; `update-banner=available` örnek
-//! güncelleme şeridini gösterir; `nav=6` kenar çubuğunda o satırı seçer).
+//! güncelleme şeridini gösterir; `nav=6` kenar çubuğunda o satırı seçer;
+//! `activate=group-tile:0` o CSS sınıfındaki n. bileşeni etkinleştirir).
 //!
 //! `SSHALPEREN_SMOKE=1` (duman testi): normal akışta açılmayan bileşenlerin
 //! şablonlarını bir kez yükler ki şablon/kod uyuşmazlığı yakalansın.
@@ -134,6 +135,23 @@ fn run_actions(window: &gtk::Window, actions: &str) {
             None => (action, None),
         };
         // `sftp-tab`: eylem değil; SFTP sekmesine geçer (görüntü için).
+        // `activate=sınıf[:n]`: o sınıftaki n. bileşen etkinleştirilir
+        // (kartlarda `activated` sinyali, düğmelerde tıklama).
+        if action == "activate" {
+            let spec = param.as_ref().and_then(|p| p.str()).unwrap_or("");
+            let (class, index) = spec.split_once(':').unwrap_or((spec, "0"));
+            let index = index.parse::<usize>().unwrap_or(0);
+            let mut found = Vec::new();
+            find_all(window.upcast_ref(), class, &mut found);
+            if let Some(widget) = found.get(index) {
+                if widget.has_css_class("group-tile") || widget.has_css_class("host-tile") {
+                    widget.emit_by_name::<()>("activated", &[]);
+                } else {
+                    widget.activate();
+                }
+            }
+            continue;
+        }
         // `nav=N`: kenar çubuğunun N. satırı seçilir (görüntü için).
         if action == "nav" {
             let index = param
@@ -201,4 +219,16 @@ fn find_widget(root: &gtk::Widget, class: &str) -> Option<gtk::Widget> {
         child = c.next_sibling();
     }
     None
+}
+
+/// Bu CSS sınıfını taşıyan tüm görünür alt bileşenler, sırayla.
+fn find_all(root: &gtk::Widget, class: &str, out: &mut Vec<gtk::Widget>) {
+    if root.has_css_class(class) && root.is_mapped() {
+        out.push(root.clone());
+    }
+    let mut child = root.first_child();
+    while let Some(c) = child {
+        find_all(&c, class, out);
+        child = c.next_sibling();
+    }
 }

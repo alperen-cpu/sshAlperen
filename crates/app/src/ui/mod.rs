@@ -2,6 +2,7 @@
 //! düzeni `resources/ui/<ad>.ui` şablonunda.
 
 mod batched;
+mod columns_layout;
 mod dialogs;
 mod file_pane;
 mod group_card;

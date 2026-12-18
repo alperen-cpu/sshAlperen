@@ -20,6 +20,8 @@ use gtk::glib::subclass::Signal;
 use gtk::prelude::*;
 use gtk::{gdk, gio, glib};
 
+use super::columns_layout::ColumnsLayout;
+
 /// Kartın ve kenar çubuğunun eylemleri; `HomePage` bu adlarla kurar.
 /// Hedefi `s` olanlar host kimliğini (`HostKey::token`) ya da grup/etiket adını alır.
 pub mod actions {
@@ -41,6 +43,8 @@ pub mod actions {
     /// Parametresiz: kasanın kilidini açar.
     pub const UNLOCK_VAULT: &str = "home.unlock-vault";
     pub const RENAME_GROUP: &str = "home.rename-group";
+    /// Hedef: grup adı; yeni host o grupta başlar.
+    pub const NEW_HOST_IN_GROUP: &str = "home.new-host-in-group";
     pub const DELETE_GROUP: &str = "home.delete-group";
     /// Seçim kipi (parametresiz; seçili hostlara uygulanır).
     pub const SELECT_ALL: &str = "home.select-all";
@@ -186,35 +190,58 @@ impl Default for HostCard {
 }
 
 impl HostCard {
-    /// Liste görünümü: kart tek satır olur. Simge | ad, adres | etiketler |
-    /// yıldız, menü. Izgara görünüm değişince kartları yeniden kurduğu için
-    /// yalnızca ızgaradan listeye geçiş gerekir.
+    /// Liste görünümü: kart tablonun bir satırı olur (tuvaldeki sütunlar,
+    /// `columns_layout::HOST_COLUMNS`): onay | avatar | ad | adres |
+    /// etiketler | son bağlantı | düğmeler. Izgara görünüm değişince kartları
+    /// yeniden kurduğu için yalnızca ızgaradan listeye geçiş gerekir.
     pub fn set_list_layout(&self) {
         let imp = self.imp();
         let row = &imp.layout_box;
         row.set_orientation(gtk::Orientation::Horizontal);
-        row.set_spacing(14);
-        // Simge başa, düğmeler sona.
         imp.header_box.remove(&*imp.avatar_label);
+        imp.header_box.remove(&*imp.select_check);
+        imp.text_box.remove(&*imp.subtitle_label);
+        // Başlıktaki boşluk ızgarada düğmeleri sağa iter; satırda gerekmez.
+        if let Some(spacer) = imp.header_box.first_child() {
+            spacer.set_visible(false);
+        }
         row.prepend(&*imp.avatar_label);
+        row.prepend(&*imp.select_check);
+        row.insert_child_after(&*imp.subtitle_label, Some(&*imp.text_box));
+        row.reorder_child_after(&*imp.tags_box, Some(&*imp.subtitle_label));
         row.reorder_child_after(&*imp.last_label, Some(&*imp.tags_box));
         row.reorder_child_after(&*imp.header_box, Some(&*imp.last_label));
+        row.set_layout_manager(Some(ColumnsLayout::default()));
         imp.last_label.set_visible(true);
+        imp.last_label.remove_css_class("dim-label");
+        imp.last_label.remove_css_class("caption");
+        imp.last_label.set_xalign(0.0);
+        imp.last_label.set_width_chars(-1);
         for child in [
-            imp.avatar_label.upcast_ref::<gtk::Widget>(),
+            imp.select_check.upcast_ref::<gtk::Widget>(),
+            imp.avatar_label.upcast_ref(),
             imp.text_box.upcast_ref(),
+            imp.subtitle_label.upcast_ref(),
             imp.tags_box.upcast_ref(),
             imp.last_label.upcast_ref(),
             imp.header_box.upcast_ref(),
         ] {
             child.set_valign(gtk::Align::Center);
         }
+        imp.select_check.set_halign(gtk::Align::Start);
+        imp.avatar_label.set_halign(gtk::Align::Start);
+        imp.header_box.set_halign(gtk::Align::End);
+        imp.header_box.set_spacing(2);
         imp.favorite_button.set_valign(gtk::Align::Center);
         imp.menu_button.set_valign(gtk::Align::Center);
-        imp.text_box.set_hexpand(true);
-        // Başlıktaki boşluk ızgarada düğmeleri sağa iter; satırda genişlemesin.
-        imp.header_box.set_hexpand(false);
+        imp.vault_icon.set_valign(gtk::Align::Center);
         self.add_css_class("list");
+        // Durum henüz bilinmiyorsa da listede gri nokta görünür.
+        if imp.reach.get() == Reachability::Unknown {
+            imp.status_dot.set_visible(true);
+            imp.status_dot
+                .set_tooltip_text(Some("Erişilebilirlik bilinmiyor"));
+        }
     }
 
     /// Kartı bir hosta bağlar. `groups`: menüde listelenecek mevcut gruplar.
@@ -281,7 +308,7 @@ impl HostCard {
                 .meta
                 .last_used()
                 .map(|then| domain::browse::last_used_text(then, unix_now()))
-                .unwrap_or_default();
+                .unwrap_or_else(|| "—".to_string());
             imp.last_label.set_label(&text);
         }
         chips.spacer.set_visible(!has_chips && !list_mode);
@@ -347,7 +374,10 @@ impl HostCard {
         let dot = &self.imp().status_dot;
         dot.remove_css_class("up");
         dot.remove_css_class("down");
+        // Listede bilinmeyen durum da gri noktayla gösterilir (tuvaldeki gibi).
+        let list = self.has_css_class("list");
         let tooltip = match reach {
+            Reachability::Unknown if list => Some("Erişilebilirlik bilinmiyor"),
             Reachability::Unknown => None,
             Reachability::Up => {
                 dot.add_css_class("up");

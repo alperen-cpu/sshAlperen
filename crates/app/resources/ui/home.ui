@@ -242,12 +242,12 @@
                             <child>
                               <!-- Grubun içindeyken: Tüm hostlar'a dön. -->
                               <object class="GtkButton" id="back_button">
-                                <property name="icon-name">go-previous-symbolic</property>
+                                <property name="label">←</property>
                                 <property name="tooltip-text">Tüm hostlar</property>
                                 <property name="valign">center</property>
                                 <property name="visible">false</property>
                                 <style>
-                                  <class name="circular"/>
+                                  <class name="back-button"/>
                                 </style>
                               </object>
                             </child>
@@ -257,6 +257,17 @@
                                 <property name="spacing">2</property>
                                 <property name="hexpand">true</property>
                                 <property name="valign">end</property>
+                                <child>
+                                  <!-- Grubun içindeyken üstte kırıntı. -->
+                                  <object class="GtkLabel" id="crumb_label">
+                                    <property name="label">Tüm hostlar /</property>
+                                    <property name="xalign">0</property>
+                                    <property name="visible">false</property>
+                                    <style>
+                                      <class name="crumb"/>
+                                    </style>
+                                  </object>
+                                </child>
                                 <child>
                                   <!-- Etiket görünümünde başlığın önünde etiketin rengi. -->
                                   <object class="GtkBox">
@@ -279,6 +290,21 @@
                                         </style>
                                       </object>
                                     </child>
+                                        <child>
+                                          <object class="GtkMenuButton" id="group_menu_button">
+                                            <property name="child">
+                                              <object class="GtkLabel">
+                                                <property name="label">⋯</property>
+                                              </object>
+                                            </property>
+                                            <property name="tooltip-text">Grup işlemleri</property>
+                                            <property name="valign">center</property>
+                                            <property name="visible">false</property>
+                                            <style>
+                                              <class name="icon-button"/>
+                                            </style>
+                                          </object>
+                                        </child>
                                   </object>
                                 </child>
                                 <child>
@@ -292,17 +318,13 @@
                               </object>
                             </child>
                             <child>
-                              <object class="GtkMenuButton" id="group_menu_button">
-                                <property name="child">
-                                  <object class="GtkLabel">
-                                    <property name="label">⋯</property>
-                                  </object>
-                                </property>
-                                <property name="tooltip-text">Grup işlemleri</property>
-                                <property name="valign">end</property>
+                              <!-- Grubun içindeyken sayı sağda (tuvaldeki gibi). -->
+                              <object class="GtkLabel" id="side_count_label">
                                 <property name="visible">false</property>
+                                <property name="valign">center</property>
                                 <style>
-                                  <class name="icon-button"/>
+                                  <class name="page-subtitle"/>
+                                  <class name="side-count"/>
                                 </style>
                               </object>
                             </child>
@@ -314,6 +336,7 @@
                                 <property name="valign">end</property>
                                 <style>
                                   <class name="icon-button"/>
+                                  <class name="select-toggle"/>
                                 </style>
                               </object>
                             </child>
@@ -336,6 +359,9 @@
                                   <object class="GtkToggleButton" id="list_view_button">
                                     <property name="label">☰</property>
                                     <property name="tooltip-text">Liste görünümü</property>
+                                    <style>
+                                      <class name="view-list"/>
+                                    </style>
                                     <property name="group">grid_view_button</property>
                                   </object>
                                 </child>
@@ -388,24 +414,36 @@
                                 </style>
                                 <child type="start">
                                   <object class="GtkLabel" id="selection_label">
-                                    <property name="margin-start">6</property>
+                                    <property name="valign">center</property>
+                                    <style>
+                                      <class name="selection-count"/>
+                                    </style>
                                   </object>
                                 </child>
                                 <child type="start">
                                   <object class="GtkButton">
+                                    <property name="valign">center</property>
                                     <property name="label">Tümü</property>
                                     <property name="tooltip-text">Ekrandaki tüm hostları seç ya da seçimi kaldır</property>
                                     <property name="action-name">home.select-all</property>
+                                    <style>
+                                      <class name="bar-ghost"/>
+                                    </style>
                                   </object>
                                 </child>
                                 <child type="end">
                                   <object class="GtkButton">
+                                    <property name="valign">center</property>
                                     <property name="label">Bitti</property>
                                     <property name="action-name">home.selection-done</property>
+                                    <style>
+                                      <class name="bar-done"/>
+                                    </style>
                                   </object>
                                 </child>
                                 <child type="end">
                                   <object class="GtkButton">
+                                    <property name="valign">center</property>
                                     <property name="label">Sil…</property>
                                     <property name="tooltip-text">Uygulamada kayıtlı seçili hostları sil</property>
                                     <property name="action-name">home.bulk-delete</property>
@@ -416,12 +454,14 @@
                                 </child>
                                 <child type="end">
                                   <object class="GtkButton">
+                                    <property name="valign">center</property>
                                     <property name="label">Etiket ekle…</property>
                                     <property name="action-name">home.bulk-tag</property>
                                   </object>
                                 </child>
                                 <child type="end">
                                   <object class="GtkButton">
+                                    <property name="valign">center</property>
                                     <property name="label">Favori</property>
                                     <property name="tooltip-text">Seçilileri favorilere ekle (hepsi favoriyse çıkar)</property>
                                     <property name="action-name">home.bulk-favorite</property>
@@ -429,12 +469,13 @@
                                 </child>
                                 <child type="end">
                                   <object class="GtkMenuButton" id="bulk_group_button">
+                                    <property name="valign">center</property>
                                     <property name="child">
                                       <object class="GtkLabel">
-                                        <property name="label">Gruba taşı</property>
+                                        <property name="valign">center</property>
+                                        <property name="label">Gruba taşı ▾</property>
                                       </object>
                                     </property>
-                                    <property name="always-show-arrow">true</property>
                                   </object>
                                 </child>
                               </object>

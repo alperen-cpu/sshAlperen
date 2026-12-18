@@ -87,6 +87,12 @@ mod imp {
         #[template_child]
         pub page_header: TemplateChild<gtk::Box>,
         #[template_child]
+        pub crumb_label: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub side_count_label: TemplateChild<gtk::Label>,
+        /// Başlıktaki sayı metni (seçim sayısı eklenmeden).
+        pub summary: RefCell<String>,
+        #[template_child]
         pub title_swatch: TemplateChild<gtk::Box>,
         #[template_child]
         pub locked_strip: TemplateChild<gtk::Box>,
@@ -268,6 +274,11 @@ fn install_actions(klass: &mut <imp::HomePage as ObjectSubclass>::Class) {
         page.show_snippets();
         if let Some(snippets) = page.imp().snippets.get() {
             snippets.edit(0);
+        }
+    });
+    klass.install_action(actions::NEW_HOST_IN_GROUP, s, |page, _, p| {
+        if let Some(group) = group_param(p) {
+            page.open_editor(EditTarget::New(Some(group)));
         }
     });
     klass.install_action(actions::RENAME_GROUP, s, |page, _, p| {
@@ -870,7 +881,15 @@ impl HomePage {
             _ => None,
         };
         imp.back_button.set_visible(in_group.is_some());
+        imp.crumb_label.set_visible(in_group.is_some());
         imp.group_menu_button.set_visible(in_group.is_some());
+        imp.count_label.set_visible(in_group.is_none());
+        imp.side_count_label.set_visible(in_group.is_some());
+        imp.search_entry
+            .set_placeholder_text(Some(&match &in_group {
+                Some(g) => format!("{g} içinde ara"),
+                None => "Host ara ya da user@host yaz".to_string(),
+            }));
         if let Some(g) = &in_group {
             imp.group_menu_button
                 .set_menu_model(Some(&group_menu(g.as_str())));
@@ -899,7 +918,8 @@ impl HomePage {
                 HostFilter::Favorites.count(&items)
             ));
         }
-        imp.count_label.set_label(&summary);
+        imp.summary.replace(summary);
+        self.update_count();
 
         let view = self.host_view();
         imp.shown_view.set(view);
@@ -1044,8 +1064,21 @@ impl HomePage {
         self.sync_selection_bar();
     }
 
+    /// Başlıktaki sayı; seçim kipinde seçili host sayısı da eklenir.
+    fn update_count(&self) {
+        let imp = self.imp();
+        let mut text = imp.summary.borrow().clone();
+        let n = imp.grid.selected().len();
+        if imp.selection_button.is_active() && n > 0 {
+            text.push_str(&format!(" · {n} seçili"));
+        }
+        imp.count_label.set_label(&text);
+        imp.side_count_label.set_label(&text);
+    }
+
     /// Seçim çubuğundaki sayı ve düğmelerin etkinliği.
     fn sync_selection_bar(&self) {
+        self.update_count();
         let selected = self.imp().grid.selected();
         let n = selected.len();
         self.imp().selection_label.set_label(&match n {
@@ -1069,14 +1102,25 @@ impl HomePage {
     fn bulk_group_menu(&self) -> gtk::gio::Menu {
         let menu = gtk::gio::Menu::new();
         let existing = gtk::gio::Menu::new();
-        for group in self.library().get().groups() {
+        // Grubun içindeyken o grup listelenmez (zaten orada).
+        let current = match &*self.imp().filter.borrow() {
+            HostFilter::Group(g) => Some(g.clone()),
+            _ => None,
+        };
+        for group in self
+            .library()
+            .get()
+            .groups()
+            .into_iter()
+            .filter(|g| Some(g) != current.as_ref())
+        {
             existing.append_item(&action_item(
                 &escape_mnemonic(group.as_str()),
                 actions::BULK_GROUP,
                 &group.as_str().to_variant(),
             ));
         }
-        menu.append_section(None, &existing);
+        menu.append_section(Some("TAŞI"), &existing);
         let manage = gtk::gio::Menu::new();
         manage.append(Some("Yeni grup…"), Some(actions::BULK_NEW_GROUP));
         manage.append_item(&action_item(
