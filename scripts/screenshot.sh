@@ -3,7 +3,8 @@
 # Kullanım: scripts/screenshot.sh [çıktı.png] [light|dark] [eylem,eylem…]
 # Örnek: scripts/screenshot.sh /tmp/a.png dark local-tab
 # İsteğe bağlı: SSHALPEREN_SCREENSHOT_SIZE=1280x800 (pencere boyutu),
-# SSHALPEREN_SCREENSHOT_WAIT=6000 (çekmeden önce bekleme, ms).
+# SSHALPEREN_SCREENSHOT_WAIT=6000 (çekmeden önce bekleme, ms),
+# SSHALPEREN_SCREENSHOT_TIMEOUT=30 (uygulamanın en uzun çalışma süresi, sn).
 # Görüntüyü uygulamanın kendisi kaydeder (SSHALPEREN_SCREENSHOT, yalnızca
 # geliştirme sürümü); masaüstü oturumu gerekir.
 set -euo pipefail
@@ -32,5 +33,5 @@ HOME="$WORK" XDG_CONFIG_HOME="$WORK/.config" ADW_DEBUG_COLOR_SCHEME="$ADW" \
   SSHALPEREN_SCREENSHOT="$OUT" SSHALPEREN_SCREENSHOT_ACTIONS="$ACTIONS" SSHALPEREN_LOG=info \
   SSHALPEREN_SCREENSHOT_SIZE="${SSHALPEREN_SCREENSHOT_SIZE:-}" \
   SSHALPEREN_SCREENSHOT_WAIT="${SSHALPEREN_SCREENSHOT_WAIT:-}" \
-  timeout 30 "$ROOT/target/debug/sshalperen"
+  timeout "${SSHALPEREN_SCREENSHOT_TIMEOUT:-30}" "$ROOT/target/debug/sshalperen"
 echo "→ $OUT"

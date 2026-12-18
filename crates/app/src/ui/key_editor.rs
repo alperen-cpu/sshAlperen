@@ -17,7 +17,6 @@ use gtk::glib;
 use gtk::glib::subclass::Signal;
 
 use super::dialogs;
-use super::host_card::tag_color_class;
 use crate::model::VaultService;
 use crate::model::ssh_keys::KeyTools;
 
@@ -65,45 +64,59 @@ mod imp {
     #[template(resource = "/io/github/alperen_cpu/SshAlperen/ui/key-editor.ui")]
     pub struct KeyEditor {
         #[template_child]
-        pub title_widget: TemplateChild<adw::WindowTitle>,
+        pub title_label: TemplateChild<gtk::Label>,
         #[template_child]
         pub cancel_button: TemplateChild<gtk::Button>,
         #[template_child]
         pub save_button: TemplateChild<gtk::Button>,
         #[template_child]
-        pub main_group: TemplateChild<adw::PreferencesGroup>,
-        #[template_child]
         pub label_row: TemplateChild<adw::EntryRow>,
         #[template_child]
-        pub paste_group: TemplateChild<adw::PreferencesGroup>,
+        pub new_passphrase_row: TemplateChild<adw::PasswordEntryRow>,
+        #[template_child]
+        pub paste_box: TemplateChild<gtk::ScrolledWindow>,
         #[template_child]
         pub private_text: TemplateChild<gtk::TextView>,
         #[template_child]
-        pub details_group: TemplateChild<adw::PreferencesGroup>,
+        pub details_section: TemplateChild<gtk::Label>,
         #[template_child]
-        pub fingerprint_row: TemplateChild<adw::ActionRow>,
+        pub details_box: TemplateChild<gtk::ListBox>,
         #[template_child]
-        pub public_row: TemplateChild<adw::ActionRow>,
+        pub fingerprint_value: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub public_row: TemplateChild<gtk::ListBoxRow>,
+        #[template_child]
+        pub public_value: TemplateChild<gtk::Label>,
         #[template_child]
         pub copy_public_button: TemplateChild<gtk::Button>,
         #[template_child]
-        pub usage_row: TemplateChild<adw::ActionRow>,
+        pub usage_row: TemplateChild<gtk::ListBoxRow>,
         #[template_child]
-        pub usage_chips: TemplateChild<gtk::Box>,
+        pub usage_chips: TemplateChild<gtk::FlowBox>,
         #[template_child]
-        pub passphrase_group: TemplateChild<adw::PreferencesGroup>,
+        pub usage_empty: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub passphrase_section: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub passphrase_box: TemplateChild<gtk::ListBox>,
         #[template_child]
         pub passphrase_row: TemplateChild<adw::PasswordEntryRow>,
         #[template_child]
-        pub clear_passphrase_row: TemplateChild<adw::ButtonRow>,
+        pub clear_passphrase_row: TemplateChild<gtk::ListBoxRow>,
         #[template_child]
-        pub error_group: TemplateChild<adw::PreferencesGroup>,
+        pub note_label: TemplateChild<gtk::Label>,
         #[template_child]
-        pub error_row: TemplateChild<adw::ActionRow>,
+        pub success_label: TemplateChild<gtk::Label>,
         #[template_child]
-        pub danger_group: TemplateChild<adw::PreferencesGroup>,
+        pub error_box: TemplateChild<gtk::Box>,
         #[template_child]
-        pub delete_row: TemplateChild<adw::ButtonRow>,
+        pub error_label: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub caption_label: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub footer_label: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub delete_button: TemplateChild<gtk::Button>,
 
         pub vault: OnceCell<VaultService>,
         pub tools: OnceCell<KeyTools>,
@@ -114,6 +127,8 @@ mod imp {
         pub needs_passphrase: Cell<bool>,
         /// `ssh-keygen` çalışıyor: kaydet düğmesi kapalı.
         pub busy: Cell<bool>,
+        /// Yeni anahtar oluşturuldu: ad değişene kadar yeniden oluşturulmaz.
+        pub done: Cell<bool>,
     }
 
     #[glib::object_subclass]
@@ -148,6 +163,7 @@ mod imp {
             // Yapıştırılan anahtar ve parola panelde kalmasın.
             self.private_text.buffer().set_text("");
             self.passphrase_row.set_text("");
+            self.new_passphrase_row.set_text("");
         }
     }
 
@@ -183,6 +199,7 @@ impl KeyEditor {
         let imp = self.imp();
         imp.private_text.buffer().set_text("");
         imp.passphrase_row.set_text("");
+        imp.new_passphrase_row.set_text("");
         self.emit_by_name::<()>("closed", &[]);
     }
 
@@ -200,10 +217,24 @@ impl KeyEditor {
 
     pub fn focus_first(&self) {
         let imp = self.imp();
+        // Düzenlemede odak verilmez: ad seçili açılıp yanlışlıkla silinmesin.
         match self.target() {
             KeyEditTarget::Paste => imp.private_text.grab_focus(),
+            KeyEditTarget::Edit(_) => false,
             _ => imp.label_row.grab_focus(),
         };
+    }
+
+    /// Ekran görüntüsü için: alanları doldurup kaydeder (`devtools`).
+    pub fn run_sample(&self, label: &str, private: Option<&str>) {
+        let imp = self.imp();
+        imp.label_row.set_text(label);
+        match private {
+            Some(text) => imp.private_text.buffer().set_text(text),
+            // Yeni anahtar parolalı oluşturulur (askpass yolu da denenmiş olur).
+            None => imp.new_passphrase_row.set_text("ornek-parola"),
+        }
+        self.save();
     }
 
     fn toast(&self, msg: &str) {
@@ -233,29 +264,32 @@ impl KeyEditor {
 
     fn fill(&self) {
         let imp = self.imp();
-        let title = &imp.title_widget;
         match self.target().clone() {
             KeyEditTarget::Generate => {
-                title.set_title("Yeni SSH anahtarı");
-                title.set_subtitle("Ed25519");
+                imp.title_label.set_label("Yeni SSH anahtarı");
                 imp.save_button.set_label("Oluştur");
-                imp.main_group.set_description(Some(
-                    "Ed25519 anahtar oluşturulur ve kasaya kaydedilir. Genel anahtar \
-                     panoya kopyalanır; sunucunun ~/.ssh/authorized_keys dosyasına ekle.",
+                imp.new_passphrase_row.set_visible(true);
+                imp.new_passphrase_row.set_tooltip_text(Some(
+                    "Boş bırakılabilir: kasa zaten şifreli. Verilirse anahtar bu parolayla \
+                     şifrelenir; parola kasaya kaydedilir ve bağlanırken otomatik verilir.",
                 ));
-            }
-            KeyEditTarget::Paste => {
-                title.set_title("Anahtarı yapıştır");
-                imp.save_button.set_label("Kasaya ekle");
-                imp.paste_group.set_visible(true);
-                self.show_passphrase_field(
-                    "Anahtar parolalıysa buraya yaz; kasaya kaydedilir ve bağlanırken \
-                     otomatik verilir. Parolasız anahtarda boş bırak.",
+                self.set_caption(
+                    "Tür: Ed25519. Özel anahtar yalnızca kasaya yazılır, diske düz dosya \
+                     olarak çıkmaz.",
                 );
             }
+            KeyEditTarget::Paste => {
+                imp.title_label.set_label("Anahtarı yapıştır");
+                imp.save_button.set_label("Kasaya ekle");
+                imp.paste_box.set_visible(true);
+                imp.passphrase_box.set_visible(true);
+                imp.passphrase_row.set_tooltip_text(Some(
+                    "Parolalı anahtarlar için. Kasaya kaydedilir ve bağlanırken otomatik \
+                     verilir; parolasız anahtarda boş bırak.",
+                ));
+            }
             KeyEditTarget::File { name, .. } => {
-                title.set_title("Anahtarı içe aktar");
-                title.set_subtitle(&name);
+                imp.title_label.set_label("Anahtarı içe aktar");
                 imp.save_button.set_label("Kasaya ekle");
                 imp.label_row.set_text(&name);
                 self.inspect_file();
@@ -264,8 +298,7 @@ impl KeyEditor {
                 let Some(key) = self.editing() else {
                     return;
                 };
-                title.set_title("Anahtarı düzenle");
-                title.set_subtitle(key.label().as_str());
+                imp.title_label.set_label("Anahtarı düzenle");
                 imp.label_row.set_text(key.label().as_str());
                 let users = self
                     .vault()
@@ -274,45 +307,54 @@ impl KeyEditor {
                     .unwrap_or_default();
                 self.show_details(&key.algorithm, &key.fingerprint, &key.public_key);
                 self.show_users(&users);
-                let saved = key.passphrase.is_some();
-                self.show_passphrase_field(if saved {
-                    "Parola kasada kayıtlı ve bağlanırken otomatik verilir. Değiştirmek \
-                     için yenisini yaz."
+                self.show_passphrase_section();
+                // Kayıtlı parola alanda gizli durur (host panelindeki parola gibi);
+                // göz düğmesiyle görülebilir.
+                if let Some(pass) = &key.passphrase {
+                    imp.passphrase_row.set_text(pass.expose());
+                    imp.clear_passphrase_row.set_visible(true);
                 } else {
-                    "Anahtar oluşturulurken (ssh-keygen) belirlenen parola. Kaydedersen \
-                     bağlanırken otomatik verilir; boşsa her bağlantıda terminalde sorulur. \
-                     Parolasız anahtarda boş bırak."
-                });
-                if saved {
-                    imp.passphrase_row.set_title("Yeni anahtar parolası");
+                    self.set_note(
+                        "Anahtar oluşturulurken (ssh-keygen) belirlenen parola. Kaydedersen \
+                         bağlanırken otomatik verilir; boşsa her bağlantıda terminalde sorulur. \
+                         Parolasız anahtarda boş bırak.",
+                    );
                 }
-                imp.clear_passphrase_row.set_visible(saved);
-                imp.danger_group.set_visible(true);
+                imp.footer_label.set_visible(!key.public_key.is_empty());
+                imp.delete_button.set_visible(true);
             }
         }
-        if !matches!(self.target(), KeyEditTarget::Edit(_)) {
-            imp.usage_row.set_visible(false);
-        }
+        imp.usage_row
+            .set_visible(matches!(self.target(), KeyEditTarget::Edit(_)));
         self.validate();
     }
 
-    /// Kullanan hostlar: renkli çipler (renk addan türetilir, etiketlerle aynı).
+    fn set_note(&self, text: &str) {
+        let label = &self.imp().note_label;
+        label.set_label(text);
+        label.set_visible(!text.is_empty());
+    }
+
+    fn set_caption(&self, text: &str) {
+        let label = &self.imp().caption_label;
+        label.set_label(text);
+        label.set_visible(!text.is_empty());
+    }
+
+    /// "ANAHTAR PAROLASI" başlığı ve kutusu.
+    fn show_passphrase_section(&self) {
+        let imp = self.imp();
+        imp.passphrase_section.set_visible(true);
+        imp.passphrase_box.set_visible(true);
+    }
+
+    /// Kullanan hostlar: gri çipler (tuvaldeki gibi), sığmayan alt satıra geçer.
     fn show_users(&self, users: &[HostKey]) {
         let imp = self.imp();
-        imp.usage_row.set_visible(true);
-        while let Some(child) = imp.usage_chips.first_child() {
-            imp.usage_chips.remove(&child);
-        }
-        imp.usage_row.set_subtitle(if users.is_empty() {
-            "Hiçbir host kullanmıyor"
-        } else {
-            ""
-        });
+        imp.usage_chips.remove_all();
         imp.usage_chips.set_visible(!users.is_empty());
-        // Satır sonunda yer dar: ilk üç host, kalanı "+N" çipinde.
-        const SHOWN: usize = 3;
+        imp.usage_empty.set_visible(users.is_empty());
         let names = imp.host_names.get();
-        let mut all = Vec::new();
         for host in users {
             let name = names
                 .and_then(|f| f.name(host))
@@ -320,23 +362,12 @@ impl KeyEditor {
                     HostKey::Config(alias) => alias.to_string(),
                     HostKey::Saved(id) => format!("Kayıtlı host {id}"),
                 });
-            all.push(name);
-        }
-        for name in all.iter().take(SHOWN) {
             let chip = gtk::Label::builder()
-                .label(name)
+                .label(&name)
                 .ellipsize(gtk::pango::EllipsizeMode::End)
-                .max_width_chars(16)
-                .tooltip_text(name)
-                .css_classes(["tag-chip", tag_color_class(name)])
-                .build();
-            imp.usage_chips.append(&chip);
-        }
-        if all.len() > SHOWN {
-            let chip = gtk::Label::builder()
-                .label(format!("+{}", all.len() - SHOWN))
-                .tooltip_text(all[SHOWN..].join(", "))
-                .css_classes(["tag-chip"])
+                .max_width_chars(24)
+                .tooltip_text(&name)
+                .css_classes(["tag-chip", "card-chip"])
                 .build();
             imp.usage_chips.append(&chip);
         }
@@ -344,20 +375,19 @@ impl KeyEditor {
 
     fn show_details(&self, algorithm: &str, fingerprint: &str, public: &str) {
         let imp = self.imp();
-        imp.details_group.set_visible(true);
-        imp.fingerprint_row.set_subtitle(&if algorithm.is_empty() {
+        imp.details_section.set_visible(true);
+        imp.details_box.set_visible(true);
+        imp.fingerprint_value.set_label(&if algorithm.is_empty() {
             fingerprint.to_string()
         } else {
-            format!("{algorithm} · {fingerprint}")
+            format!(
+                "{} · {fingerprint}",
+                super::key_card::algorithm_name(algorithm).to_uppercase()
+            )
         });
         imp.public_row.set_visible(!public.is_empty());
-        imp.public_row.set_subtitle(public);
-    }
-
-    fn show_passphrase_field(&self, description: &str) {
-        let imp = self.imp();
-        imp.passphrase_group.set_visible(true);
-        imp.passphrase_group.set_description(Some(description));
+        imp.public_value.set_label(public);
+        imp.public_value.set_tooltip_text(Some(public));
     }
 
     /// Dosyadan gelen anahtarı hemen okur: parmak izi gösterilir, parolalıysa
@@ -397,7 +427,8 @@ impl KeyEditor {
                                 .imp()
                                 .needs_passphrase
                                 .set(info.fingerprint.is_none());
-                            editor.show_passphrase_field(if info.fingerprint.is_none() {
+                            editor.show_passphrase_section();
+                            editor.set_note(if info.fingerprint.is_none() {
                                 "Bu anahtar parolalı ve eski biçimde: okumak için parolası gerekli. \
                                  Kasaya kaydedilir, bağlanırken otomatik verilir."
                             } else {
@@ -434,55 +465,69 @@ impl KeyEditor {
         for row in [
             imp.label_row.upcast_ref::<gtk::Editable>(),
             imp.passphrase_row.upcast_ref(),
+            imp.new_passphrase_row.upcast_ref(),
         ] {
             row.connect_changed(glib::clone!(
                 #[weak(rename_to = editor)]
                 self,
-                move |_| {
-                    editor.clear_error();
-                    editor.validate();
-                }
+                move |_| editor.form_changed()
             ));
         }
-        imp.label_row.connect_entry_activated(glib::clone!(
-            #[weak(rename_to = editor)]
-            self,
-            move |_| editor.save()
-        ));
-        imp.passphrase_row.connect_entry_activated(glib::clone!(
-            #[weak(rename_to = editor)]
-            self,
-            move |_| editor.save()
-        ));
+        for row in [
+            imp.label_row.upcast_ref::<adw::EntryRow>(),
+            imp.passphrase_row.upcast_ref(),
+            imp.new_passphrase_row.upcast_ref(),
+        ] {
+            row.connect_entry_activated(glib::clone!(
+                #[weak(rename_to = editor)]
+                self,
+                move |_| editor.save()
+            ));
+        }
         imp.private_text.buffer().connect_changed(glib::clone!(
             #[weak(rename_to = editor)]
             self,
-            move |_| {
-                editor.clear_error();
-                editor.validate();
-            }
+            move |_| editor.form_changed()
         ));
         imp.copy_public_button.connect_clicked(glib::clone!(
             #[weak(rename_to = editor)]
             self,
             move |_| {
-                let public = editor.imp().public_row.subtitle().unwrap_or_default();
+                let public = editor.imp().public_value.label();
                 if !public.is_empty() {
                     editor.clipboard().set_text(&public);
                     editor.toast("Genel anahtar panoya kopyalandı");
                 }
             }
         ));
-        imp.clear_passphrase_row.connect_activated(glib::clone!(
+        imp.passphrase_box.connect_row_activated(glib::clone!(
             #[weak(rename_to = editor)]
             self,
-            move |_| editor.clear_passphrase()
+            move |_, row| {
+                if row
+                    == editor
+                        .imp()
+                        .clear_passphrase_row
+                        .upcast_ref::<gtk::ListBoxRow>()
+                {
+                    editor.clear_passphrase();
+                }
+            }
         ));
-        imp.delete_row.connect_activated(glib::clone!(
+        imp.delete_button.connect_clicked(glib::clone!(
             #[weak(rename_to = editor)]
             self,
             move |_| editor.ask_delete()
         ));
+    }
+
+    fn form_changed(&self) {
+        let imp = self.imp();
+        if imp.done.replace(false) {
+            imp.success_label.set_visible(false);
+        }
+        self.clear_error();
+        self.validate();
     }
 
     fn validate(&self) {
@@ -504,7 +549,7 @@ impl KeyEditor {
             _ => true,
         };
         imp.save_button
-            .set_sensitive(label_ok && content_ok && !imp.busy.get());
+            .set_sensitive(label_ok && content_ok && !imp.busy.get() && !imp.done.get());
     }
 
     fn set_busy(&self, busy: bool) {
@@ -514,13 +559,13 @@ impl KeyEditor {
 
     fn show_error(&self, msg: &str) {
         let imp = self.imp();
-        imp.error_row.set_subtitle(msg);
-        imp.error_group.set_visible(true);
+        imp.error_label.set_label(msg);
+        imp.error_box.set_visible(true);
         self.error_bell();
     }
 
     fn clear_error(&self) {
-        self.imp().error_group.set_visible(false);
+        self.imp().error_box.set_visible(false);
     }
 
     fn passphrase(&self) -> Option<Secret> {
@@ -541,6 +586,8 @@ impl KeyEditor {
         self.clear_error();
         self.set_busy(true);
         let passphrase = self.passphrase();
+        let new_passphrase =
+            Some(Secret::new(imp.new_passphrase_row.text().as_str())).filter(|p| !p.is_empty());
         let pasted = match self.target() {
             KeyEditTarget::Paste => {
                 let buffer = imp.private_text.buffer();
@@ -559,11 +606,18 @@ impl KeyEditor {
             #[weak(rename_to = editor)]
             self,
             async move {
+                let generating = matches!(editor.target(), KeyEditTarget::Generate);
                 let result = match editor.target().clone() {
-                    KeyEditTarget::Generate => match editor.tools().generate(&label).await {
-                        Ok(private) => editor.add(label, private, None, None).await,
-                        Err(e) => Err(e),
-                    },
+                    KeyEditTarget::Generate => {
+                        match editor
+                            .tools()
+                            .generate(&label, new_passphrase.as_ref())
+                            .await
+                        {
+                            Ok(private) => editor.add(label, private, new_passphrase, None).await,
+                            Err(e) => Err(e),
+                        }
+                    }
                     KeyEditTarget::Paste => {
                         let private = pasted.expect("yapıştırma kipinde metin okunur");
                         editor.add(label, private, passphrase, None).await
@@ -571,11 +625,28 @@ impl KeyEditor {
                     KeyEditTarget::File {
                         private, public, ..
                     } => editor.add(label, private, passphrase, public).await,
-                    KeyEditTarget::Edit(id) => editor.save_edit(&id, label, passphrase).await,
+                    KeyEditTarget::Edit(id) => editor
+                        .save_edit(&id, label, passphrase)
+                        .await
+                        .map(|saved| saved.then_some("Anahtar kaydedildi")),
                 };
                 editor.set_busy(false);
                 match result {
-                    Ok(()) => editor.close(),
+                    // Yeni anahtarda panel açık kalır, sonuç panelde yazar
+                    // (tuvalde C); ad değişince yenisi oluşturulabilir.
+                    Ok(Some(msg)) if generating => {
+                        let imp = editor.imp();
+                        imp.success_label.set_label(&format!("✓ {msg}"));
+                        imp.success_label.set_visible(true);
+                        imp.done.set(true);
+                        editor.validate();
+                    }
+                    Ok(msg) => {
+                        if let Some(msg) = msg {
+                            editor.toast(msg);
+                        }
+                        editor.close();
+                    }
                     Err(e) => editor.show_error(&e),
                 }
             }
@@ -583,13 +654,14 @@ impl KeyEditor {
     }
 
     /// Anahtarı doğrular ve kasaya ekler; genel anahtar panoya kopyalanır.
+    /// Dönen metin kullanıcıya gösterilecek sonuçtur.
     async fn add(
         &self,
         label: HostLabel,
         private: Secret,
         passphrase: Option<Secret>,
         fallback_public: Option<String>,
-    ) -> Result<(), String> {
+    ) -> Result<Option<&'static str>, String> {
         let info = self
             .tools()
             .inspect(&private, passphrase.as_ref(), fallback_public.as_deref())
@@ -612,23 +684,30 @@ impl KeyEditor {
         );
         self.vault().update(move |v| v.add_key(key))?;
         if public.is_empty() {
-            self.toast("Anahtar kasaya eklendi");
+            Ok(Some("Anahtar kasaya eklendi"))
         } else {
             self.clipboard().set_text(&public);
-            self.toast("Anahtar kasaya eklendi; genel anahtar panoya kopyalandı");
+            Ok(Some(
+                "Anahtar kasaya eklendi; genel anahtar panoya kopyalandı",
+            ))
         }
-        Ok(())
     }
 
-    /// Ad ve (girildiyse) parola. Parola `ssh-keygen` ile doğrulanır;
-    /// parolasız anahtarda kaydedilmez.
+    /// Ad ve (değiştiyse) parola. Yeni parola `ssh-keygen` ile doğrulanır;
+    /// parolasız anahtarda kaydedilmez. Boş alan kayıtlı parolayı silmez
+    /// ("Kayıtlı parolayı kaldır" bunun için). Bir şey değiştiyse `true`.
     async fn save_edit(
         &self,
         id: &KeyId,
         label: HostLabel,
         passphrase: Option<Secret>,
-    ) -> Result<(), String> {
+    ) -> Result<bool, String> {
         let key = self.editing().ok_or("Anahtar kasada bulunamadı")?;
+        let passphrase = passphrase.filter(|p| {
+            key.passphrase
+                .as_ref()
+                .is_none_or(|saved| saved.expose() != p.expose())
+        });
         let mut public = None;
         if let Some(pass) = &passphrase {
             let hint = (!key.public_key.is_empty()).then(|| key.public_key.clone());
@@ -642,21 +721,21 @@ impl KeyEditor {
             public = info.public_key;
         }
         let renamed = key.label() != label;
-        if renamed || passphrase.is_some() {
-            self.vault().update(|v| {
-                if renamed {
-                    v.rename_key(id, &label);
-                }
-                if let Some(pass) = passphrase {
-                    v.set_key_passphrase(id, Some(pass));
-                    if let Some(public) = public {
-                        v.set_key_public(id, public);
-                    }
-                }
-            })?;
-            self.toast("Anahtar kaydedildi");
+        if !renamed && passphrase.is_none() {
+            return Ok(false);
         }
-        Ok(())
+        self.vault().update(|v| {
+            if renamed {
+                v.rename_key(id, &label);
+            }
+            if let Some(pass) = passphrase {
+                v.set_key_passphrase(id, Some(pass));
+                if let Some(public) = public {
+                    v.set_key_public(id, public);
+                }
+            }
+        })?;
+        Ok(true)
     }
 
     fn clear_passphrase(&self) {
@@ -667,11 +746,11 @@ impl KeyEditor {
             Ok(()) => {
                 let imp = self.imp();
                 imp.clear_passphrase_row.set_visible(false);
-                imp.passphrase_row.set_title("Anahtar parolası");
-                imp.passphrase_group.set_description(Some(
+                imp.passphrase_row.set_text("");
+                self.set_note(
                     "Parola kaldırıldı; bağlanırken terminalde sorulur. Yeniden kaydetmek \
                      için buraya yaz.",
-                ));
+                );
                 self.toast("Anahtar parolası kasadan kaldırıldı");
             }
             Err(e) => self.show_error(&e),

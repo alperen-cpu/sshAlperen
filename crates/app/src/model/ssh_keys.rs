@@ -61,12 +61,29 @@ fn temp_path(prefix: &str) -> Result<(RuntimePath, TempFile), String> {
 }
 
 impl KeyTools {
-    /// Yeni Ed25519 anahtar üretir; özel anahtarı döner.
-    pub async fn generate(&self, label: &HostLabel) -> Result<Secret, String> {
+    /// Yeni Ed25519 anahtar üretir; özel anahtarı döner. `passphrase`
+    /// verilirse anahtar onunla şifrelenir (askpass köprüsüyle; parola komut
+    /// satırına yazılmaz).
+    pub async fn generate(
+        &self,
+        label: &HostLabel,
+        passphrase: Option<&Secret>,
+    ) -> Result<Secret, String> {
         let (path, temp) = temp_path("gen")?;
         run(&keygen::generate(&self.programs, &path, label), &[])
             .await
             .map_err(|e| format!("Anahtar üretilemedi: {e}"))?;
+        if let Some(pass) = passphrase.filter(|p| !p.is_empty()) {
+            let server = self
+                .askpass
+                .as_ref()
+                .ok_or("Anahtar parolası verilemiyor (askpass köprüsü yok)")?;
+            let plan = AskpassPlan::default().with_keygen_new_passphrase(pass.clone());
+            let (env, token) = server.register(plan);
+            let result = run(&keygen::set_passphrase(&self.programs, &path), &env).await;
+            server.unregister(&token);
+            result.map_err(|e| format!("Anahtar parolası konamadı: {e}"))?;
+        }
         let text = store::secure_fs::read_private(&temp.0)
             .map_err(|e| e.to_string())?
             .ok_or("Anahtar dosyası oluşmadı")?;
@@ -337,7 +354,9 @@ mod tests {
             ctx.block_on(async {
                 let t = tools();
                 let label = HostLabel::new("deneme anahtarı").unwrap();
-                let private = t.generate(&label).await.unwrap();
+                // Askpass köprüsü yoksa parola komut satırına düşmez: hata.
+                assert!(t.generate(&label, Some(&Secret::new("pp"))).await.is_err());
+                let private = t.generate(&label, None).await.unwrap();
                 assert!(private.expose().contains("BEGIN OPENSSH PRIVATE KEY"));
                 let info = t.inspect(&private, None, None).await.unwrap();
                 let fp = info.fingerprint.clone().unwrap();

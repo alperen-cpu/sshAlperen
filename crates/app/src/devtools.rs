@@ -11,7 +11,9 @@
 //! `activate=group-tile:0` o CSS sınıfındaki n. bileşeni etkinleştirir (menü
 //! düğmesinde menüyü açar; açık menüler görüntüye çizilir);
 //! `type=metin` arama kutusuna yazar; `toast=restore` örnek bildirim gösterir;
-//! `vault-demo` geçici ev dizininde boş bir kasa açar; `late:home.new-group`
+//! `vault-demo` geçici ev dizininde boş bir kasa açar; `delay=ms` kalan
+//! eylemleri o kadar bekletir; `key-editor=generate` anahtar panelini
+//! örnek doldurup kaydeder; `late:home.new-group`
 //! gibi önekli ana ekran eylemi pencere çizildikten sonra çalışır).
 //!
 //! `SSHALPEREN_SMOKE=1` (duman testi): normal akışta açılmayan bileşenlerin
@@ -137,7 +139,22 @@ pub fn load_hidden_templates() {
 }
 
 fn run_actions(window: &gtk::Window, actions: &str) {
-    for action in actions.split(',').map(str::trim).filter(|a| !a.is_empty()) {
+    let mut rest = actions.split(',').map(str::trim).filter(|a| !a.is_empty());
+    while let Some(action) = rest.next() {
+        // `delay=ms`: kalan eylemler bu kadar sonra çalışır (ör. kasa açılsın).
+        if let Some(ms) = action.strip_prefix("delay=") {
+            let ms = ms.parse().unwrap_or(1000);
+            let remaining = rest.collect::<Vec<_>>().join(",");
+            glib::timeout_add_local_once(
+                Duration::from_millis(ms),
+                glib::clone!(
+                    #[weak]
+                    window,
+                    move || run_actions(&window, &remaining)
+                ),
+            );
+            return;
+        }
         // `ad=değer`: metin parametreli eylem (ör. `edit-host=s:1`).
         let (action, param) = match action.split_once('=') {
             Some((a, p)) => (a, Some(p.to_variant())),
@@ -153,8 +170,16 @@ fn run_actions(window: &gtk::Window, actions: &str) {
             let mut found = Vec::new();
             find_all(window.upcast_ref(), class, &mut found);
             if let Some(widget) = found.get(index) {
-                if widget.has_css_class("group-tile") || widget.has_css_class("host-tile") {
+                let has_activated =
+                    glib::subclass::SignalId::lookup("activated", widget.type_()).is_some();
+                if has_activated {
                     widget.emit_by_name::<()>("activated", &[]);
+                } else if let Some(child) = widget
+                    .parent()
+                    .and_then(|p| p.downcast::<gtk::FlowBoxChild>().ok())
+                {
+                    // Izgaradaki kart (ör. anahtar kartı): ızgaranın etkinleştirmesi.
+                    child.emit_activate();
                 } else if let Some(button) = widget.downcast_ref::<gtk::MenuButton>() {
                     button.popup();
                 } else {
@@ -207,6 +232,14 @@ fn run_actions(window: &gtk::Window, actions: &str) {
         if action == "vault-demo" {
             if let Some(win) = window.downcast_ref::<crate::ui::Window>() {
                 win.open_sample_vault();
+            }
+            continue;
+        }
+        // `key-editor=generate|paste`: anahtar paneli örneği (görüntü için).
+        if action == "key-editor" {
+            if let Some(win) = window.downcast_ref::<crate::ui::Window>() {
+                win.home_page()
+                    .show_sample_key_editor(param.as_ref().and_then(|p| p.str()).unwrap_or(""));
             }
             continue;
         }

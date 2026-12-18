@@ -8,7 +8,7 @@
 //! - İçe aktarılan dosyaya dokunulmaz (silinmez, değiştirilmez).
 //! - Kullanıcı mesajları `toast` sinyaliyle gider.
 
-use std::cell::OnceCell;
+use std::cell::{OnceCell, RefCell};
 use std::sync::OnceLock;
 
 use adw::prelude::*;
@@ -56,6 +56,8 @@ mod imp {
         pub vault: OnceCell<VaultService>,
         pub tools: OnceCell<KeyTools>,
         pub host_names: OnceCell<HostNames>,
+        /// Panelde düzenlenen anahtar: kartı yeşil çerçeveyle belli olur.
+        pub editing: RefCell<Option<KeyId>>,
     }
 
     #[glib::object_subclass]
@@ -261,11 +263,34 @@ impl KeychainPage {
             card.bind(key, data.key_usage(&key.id));
             imp.keys_flow.append(&card);
         }
+        self.mark_editing();
         imp.keys_flow.set_visible(!keys.is_empty());
         imp.empty_status.set_visible(keys.is_empty());
         imp.count_label
             .set_label(&format!("{} anahtar · şifreli kasada", keys.len()));
         imp.stack.set_visible_child_name("keys");
+    }
+
+    /// Düzenlenen anahtarın kartını işaretler (tuvalde seçili kart).
+    fn mark_editing(&self) {
+        let imp = self.imp();
+        let editing = imp.editing.borrow().clone();
+        let mut child = imp.keys_flow.first_child();
+        while let Some(widget) = child {
+            if let Some(card) = widget
+                .downcast_ref::<gtk::FlowBoxChild>()
+                .and_then(|c| c.child())
+                .and_downcast::<KeyCard>()
+            {
+                let on = editing.is_some() && card.key_id() == editing;
+                if on {
+                    card.add_css_class("editing");
+                } else {
+                    card.remove_css_class("editing");
+                }
+            }
+            child = widget.next_sibling();
+        }
     }
 
     fn unlock(&self) {
@@ -274,18 +299,48 @@ impl KeychainPage {
 
     // --- Ekleme ve düzenleme: sağdan açılan panel ---
 
-    fn open_editor(&self, target: KeyEditTarget) {
+    /// Ekran görüntüsü için panel (`devtools`, `key-editor=`): yeni anahtar
+    /// oluşturulmuş ya da yapıştırılan anahtar okunamamış hâli (tuvalde C, D).
+    pub fn show_sample_editor(&self, kind: &str) {
+        if !crate::devtools::screenshot_requested() {
+            return;
+        }
+        match kind {
+            "generate" => self
+                .open_editor(KeyEditTarget::Generate)
+                .run_sample("laptop-2026", None),
+            "paste" => self.open_editor(KeyEditTarget::Paste).run_sample(
+                "eski-sunucu-anahtari",
+                Some(
+                    "-----BEGIN RSA PRIVATE KEY-----\nProc-Type: 4,ENCRYPTED\n\
+                     DEK-Info: AES-128-CBC,8F1C\n\nAAAA\n-----END RSA PRIVATE KEY-----\n",
+                ),
+            ),
+            _ => {}
+        }
+    }
+
+    fn open_editor(&self, target: KeyEditTarget) -> KeyEditor {
         let names = self
             .imp()
             .host_names
             .get()
             .cloned()
             .unwrap_or_else(|| HostNames::new(|_| None));
+        self.imp().editing.replace(match &target {
+            KeyEditTarget::Edit(id) => Some(id.clone()),
+            _ => None,
+        });
+        self.mark_editing();
         let editor = KeyEditor::new(self.vault(), self.tools().clone(), target, names);
         editor.connect_closed(glib::clone!(
             #[weak(rename_to = page)]
             self,
-            move |_| page.imp().editor_split.set_show_sidebar(false)
+            move |_| {
+                page.imp().editor_split.set_show_sidebar(false);
+                page.imp().editing.take();
+                page.mark_editing();
+            }
         ));
         editor.connect_toast(glib::clone!(
             #[weak(rename_to = page)]
@@ -296,6 +351,7 @@ impl KeychainPage {
         split.set_sidebar(Some(&editor));
         split.set_show_sidebar(true);
         editor.focus_first();
+        editor
     }
 
     fn import_file(&self) {
@@ -323,11 +379,13 @@ impl KeychainPage {
                         .unwrap_or_default();
                     glib::spawn_future_local(async move {
                         match crate::model::ssh_keys::read_key_file(&file).await {
-                            Ok((private, public)) => page.open_editor(KeyEditTarget::File {
-                                name,
-                                private,
-                                public,
-                            }),
+                            Ok((private, public)) => {
+                                page.open_editor(KeyEditTarget::File {
+                                    name,
+                                    private,
+                                    public,
+                                });
+                            }
                             Err(e) => page.toast(&e),
                         }
                     });

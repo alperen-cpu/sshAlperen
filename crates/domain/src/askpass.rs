@@ -62,6 +62,8 @@ impl Answer {
 pub struct AskpassPlan {
     password: Option<Answer>,
     passphrase: Option<Answer>,
+    /// `ssh-keygen -p`nin yeni parola soruları (iki kez sorar).
+    new_passphrase: Vec<Answer>,
     learn: Option<Learn>,
 }
 
@@ -89,7 +91,7 @@ fn passphrase_prompt(key_path: &str) -> String {
 
 impl AskpassPlan {
     pub fn is_empty(&self) -> bool {
-        self.password.is_none() && self.passphrase.is_none()
+        self.password.is_none() && self.passphrase.is_none() && self.new_passphrase.is_empty()
     }
 
     /// `user@host` için parola. `ssh` (OpenSSH 10) soruyu `"%s@%s's password: "`
@@ -126,6 +128,25 @@ impl AskpassPlan {
             secret,
             used: false,
         });
+        self
+    }
+
+    /// `ssh-keygen -p` ile anahtara konacak yeni parola. Soru yolu içermez;
+    /// yalnızca o tek `ssh-keygen` sürecine verilen belirteçle kullanılır.
+    /// İki soruya (yeni parola, tekrarı) birer kez verilir.
+    pub fn with_keygen_new_passphrase(mut self, secret: Secret) -> Self {
+        self.new_passphrase = [
+            "enter new passphrase (empty for no passphrase):",
+            "enter same passphrase again:",
+        ]
+        .into_iter()
+        .map(|exact| Answer {
+            exact: exact.into(),
+            prefix: None,
+            secret: secret.clone(),
+            used: false,
+        })
+        .collect();
         self
     }
 
@@ -187,6 +208,13 @@ impl AskpassPlan {
     pub fn answer(&mut self, prompt: &str) -> Option<Secret> {
         let lower = prompt.trim().to_lowercase();
         if lower.contains("passphrase") {
+            if let Some(secret) = self
+                .new_passphrase
+                .iter_mut()
+                .find_map(|answer| answer.take(&lower))
+            {
+                return Some(secret);
+            }
             return self.passphrase.as_mut()?.take(&lower);
         }
         if lower.contains("password") {
@@ -377,6 +405,21 @@ mod tests {
             p.answer("Enter passphrase for \"/run/x/imp-1\": ")
                 .is_some()
         );
+    }
+
+    #[test]
+    fn keygen_new_passphrase_prompts() {
+        // OpenSSH 10 ssh-keygen -p soruları (gerçek çıktıdan); her biri bir kez.
+        let mut p = AskpassPlan::default().with_keygen_new_passphrase(Secret::new("yeni"));
+        assert!(!p.is_empty());
+        let first = "Enter new passphrase (empty for no passphrase): ";
+        let again = "Enter same passphrase again: ";
+        assert_eq!(p.answer(first).unwrap().expose(), "yeni");
+        assert_eq!(p.answer(again).unwrap().expose(), "yeni");
+        assert!(p.answer(first).is_none());
+        assert!(p.answer(again).is_none());
+        assert!(p.answer("Enter passphrase for \"/run/x/k\": ").is_none());
+        assert!(p.answer("root@h's password: ").is_none());
     }
 
     #[test]

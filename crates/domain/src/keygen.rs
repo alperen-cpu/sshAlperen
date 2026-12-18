@@ -28,6 +28,19 @@ pub fn generate(programs: &Programs, path: &RuntimePath, comment: &HostLabel) ->
     ])
 }
 
+/// Parolasız anahtara parola koyar. Yeni parola komut satırında değil,
+/// askpass köprüsüyle verilir (`AskpassPlan::with_keygen_new_passphrase`);
+/// eski parola boş olduğu için sorulmaz.
+pub fn set_passphrase(programs: &Programs, path: &RuntimePath) -> CommandLine {
+    CommandLine::new(vec![
+        programs.ssh_keygen.clone(),
+        "-q".into(),
+        "-p".into(),
+        "-f".into(),
+        path.as_str().into(),
+    ])
+}
+
 /// Parmak izi; şifreli anahtarda da parola istemez.
 pub fn fingerprint(programs: &Programs, path: &RuntimePath) -> CommandLine {
     CommandLine::new(vec![
@@ -168,6 +181,16 @@ mod tests {
         assert_eq!(
             public_key(&programs(), &path, false).argv()[2..4],
             ["-P", ""]
+        );
+        assert_eq!(
+            set_passphrase(&programs(), &path).argv(),
+            [
+                "/usr/bin/ssh-keygen",
+                "-q",
+                "-p",
+                "-f",
+                "/run/user/1/sshalperen/9/k"
+            ]
         );
     }
 

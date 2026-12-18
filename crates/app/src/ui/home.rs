@@ -858,6 +858,14 @@ impl HomePage {
         self.show_side(SidePage::Keychain);
     }
 
+    /// Ekran görüntüsü için anahtar paneli (`devtools`, `key-editor=`).
+    pub fn show_sample_key_editor(&self, kind: &str) {
+        self.show_keychain();
+        if let Some(keychain) = self.imp().keychain.get() {
+            keychain.show_sample_editor(kind);
+        }
+    }
+
     /// Komut parçacıkları ekranı: arama ve "Yeni host" gizlenir.
     pub fn show_snippets(&self) {
         self.show_side(SidePage::Snippets);

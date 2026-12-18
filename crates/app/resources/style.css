@@ -886,7 +886,8 @@ flowbox.host-grid > flowboxchild:hover .host-tile {
 
 /* Odaktaki ya da menüsü açık kart: yeşil çerçeve ve hafif hale. */
 .host-tile:focus-visible,
-.host-tile.menu-open {
+.host-tile.menu-open,
+.host-tile.editing {
   box-shadow: inset 0 0 0 1px var(--ls-accent), 0 0 0 3px alpha(var(--ls-accent), 0.15);
 }
 
@@ -1761,6 +1762,7 @@ button.outline-button:hover {
 
 button.danger-outline {
   min-height: 38px;
+  padding: 0 16px;
   margin-top: 4px;
   border-radius: 12px;
   background-color: var(--ls-surface);
@@ -2003,8 +2005,92 @@ button.danger-outline:hover {
 }
 
 /* Anahtar panelinde kullanan hostlar (key_editor.rs). */
+/* Anahtar paneli (key_editor.rs): host paneliyle aynı iskelet; tuvalde
+   alanlar 8px 14px boşluklu. */
+.key-editor-panel list.editor-box > row.readonly-field {
+  padding: 8px 14px;
+}
+
+.key-editor-panel row.entry {
+  padding: 8px 8px;
+}
+
+.key-value {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 12px;
+  color: var(--ls-fg);
+}
+
+.key-value.key-public {
+  color: var(--ls-chip-fg);
+}
+
 .usage-chips {
-  margin: 6px 0;
+  margin-top: 2px;
+}
+
+.usage-chips > flowboxchild {
+  min-height: 0;
+  padding: 0;
+}
+
+.key-usage-empty {
+  font-size: 12.5px;
+  color: var(--ls-muted);
+}
+
+list.editor-box > row.action-line {
+  min-height: 40px;
+  padding: 0 14px;
+  color: var(--ls-fg);
+}
+
+list.editor-box > row.action-line:hover {
+  background-color: var(--ls-hover);
+}
+
+.key-paste {
+  border-radius: 12px;
+  background-color: var(--ls-surface);
+  border: 1px solid var(--ls-line);
+}
+
+.key-paste > textview,
+.key-paste > textview > text {
+  background: none;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 11px;
+  color: var(--ls-chip-fg);
+}
+
+.editor-note {
+  padding: 0 2px;
+  font-size: 12px;
+  color: var(--ls-muted);
+}
+
+/* Paneldeki sonuç kutuları: oluşturuldu (yeşil), Olmadı (kırmızı). */
+.editor-banner {
+  padding: 9px 12px;
+  border-radius: 12px;
+  font-size: 12.5px;
+}
+
+.editor-banner.success {
+  padding: 10px 12px;
+  background-color: var(--ls-banner-bg);
+  color: var(--ls-banner-fg);
+}
+
+.editor-banner.error {
+  background-color: var(--ls-banner-error-bg);
+  box-shadow: inset 0 0 0 1px var(--ls-banner-error-line);
+  color: var(--ls-banner-error-fg);
+}
+
+.editor-banner.error .heading {
+  font-size: 12.5px;
+  font-weight: 700;
 }
 
 /* Uyarı pencereleri (AdwAlertDialog): beyaz zemin, dolu renkli düğmeler. */

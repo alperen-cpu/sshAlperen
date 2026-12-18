@@ -74,6 +74,8 @@
               <object class="GtkLabel" id="fingerprint_label">
                 <property name="xalign">0</property>
                 <property name="ellipsize">middle</property>
+                <!-- Doğal genişlik sınırlı: panel açıkken kartlar iki sütun kalsın. -->
+                <property name="max-width-chars">31</property>
                 <style>
                   <class name="key-fingerprint"/>
                 </style>

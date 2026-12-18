@@ -1,62 +1,98 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Anahtar ekleme/düzenleme paneli (anahtarlıkta sağdan açılır). Yeni
      anahtar, yapıştırma, dosyadan içe aktarma ve var olan anahtarı düzenleme
-     aynı paneldir; kipe göre gruplar gizlenir. Davranış: src/ui/key_editor.rs -->
+     aynı paneldir; kipe göre bölümler gizlenir. Düzen host paneliyle aynı:
+     beyaz başlık, gri zemin, büyük harfli bölüm başlıkları, kenarlıklı kutular.
+     Davranış: src/ui/key_editor.rs -->
 <interface>
   <requires lib="gtk" version="4.0"/>
   <requires lib="Adw" version="1.0"/>
   <template class="SshAlperenKeyEditor" parent="AdwBin">
     <style>
       <class name="host-editor-panel"/>
+      <class name="key-editor-panel"/>
     </style>
     <property name="child">
-      <object class="AdwToolbarView">
-        <child type="top">
-          <object class="AdwHeaderBar">
-            <property name="show-start-title-buttons">false</property>
-            <property name="show-end-title-buttons">false</property>
-            <property name="title-widget">
-              <object class="AdwWindowTitle" id="title_widget"/>
-            </property>
-            <child type="start">
+      <object class="GtkBox">
+        <property name="orientation">vertical</property>
+        <child>
+          <object class="GtkBox">
+            <property name="spacing">10</property>
+            <style>
+              <class name="editor-header"/>
+            </style>
+            <child>
               <object class="GtkButton" id="cancel_button">
-                <property name="icon-name">window-close-symbolic</property>
+                <property name="label">✕</property>
                 <property name="tooltip-text">Kapat (Esc)</property>
+                <property name="valign">center</property>
+                <style>
+                  <class name="editor-close"/>
+                </style>
               </object>
             </child>
-            <child type="end">
+            <child>
+              <object class="GtkLabel" id="title_label">
+                <property name="xalign">0</property>
+                <property name="hexpand">true</property>
+                <property name="ellipsize">end</property>
+                <style>
+                  <class name="editor-title"/>
+                </style>
+              </object>
+            </child>
+            <child>
               <object class="GtkButton" id="save_button">
                 <property name="label">Kaydet</property>
+                <property name="valign">center</property>
                 <style>
-                  <class name="suggested-action"/>
+                  <class name="editor-save"/>
                 </style>
               </object>
             </child>
           </object>
         </child>
-        <property name="content">
-          <object class="AdwPreferencesPage">
-            <child>
-              <object class="AdwPreferencesGroup" id="main_group">
+        <child>
+          <object class="GtkScrolledWindow">
+            <property name="vexpand">true</property>
+            <property name="hscrollbar-policy">never</property>
+            <property name="child">
+              <object class="GtkBox">
+                <property name="orientation">vertical</property>
+                <property name="spacing">8</property>
+                <style>
+                  <class name="editor-body"/>
+                </style>
                 <child>
-                  <object class="AdwEntryRow" id="label_row">
-                    <property name="title">Ad</property>
+                  <object class="GtkListBox" id="main_box">
+                    <property name="selection-mode">none</property>
+                    <style>
+                      <class name="editor-box"/>
+                    </style>
+                    <child>
+                      <object class="AdwEntryRow" id="label_row">
+                        <property name="title">Ad</property>
+                      </object>
+                    </child>
+                    <child>
+                      <!-- Yalnızca yeni anahtarda (tuvalde C). -->
+                      <object class="AdwPasswordEntryRow" id="new_passphrase_row">
+                        <property name="visible">false</property>
+                        <property name="title">Yeni anahtar parolası (isteğe bağlı)</property>
+                      </object>
+                    </child>
                   </object>
                 </child>
-              </object>
-            </child>
-            <child>
-              <!-- Yalnızca "Metin olarak yapıştır" kipinde. -->
-              <object class="AdwPreferencesGroup" id="paste_group">
-                <property name="visible">false</property>
-                <property name="title">Özel anahtar</property>
-                <property name="description">Anahtarın tamamını yapıştır (-----BEGIN … PRIVATE KEY----- ile başlar). Yalnızca kasaya yazılır.</property>
                 <child>
-                  <object class="GtkScrolledWindow">
-                    <property name="min-content-height">180</property>
+                  <!-- Yalnızca "Metin olarak yapıştır" kipinde (tuvalde D). -->
+                  <object class="GtkScrolledWindow" id="paste_box">
+                    <property name="visible">false</property>
+                    <property name="min-content-height">66</property>
+                    <property name="max-content-height">220</property>
+                    <property name="propagate-natural-height">true</property>
                     <property name="hscrollbar-policy">never</property>
                     <style>
-                      <class name="card"/>
+                      <class name="key-paste"/>
                     </style>
                     <property name="child">
                       <object class="GtkTextView" id="private_text">
@@ -64,128 +100,305 @@
                         <property name="wrap-mode">char</property>
                         <property name="top-margin">8</property>
                         <property name="bottom-margin">8</property>
-                        <property name="left-margin">8</property>
-                        <property name="right-margin">8</property>
+                        <property name="left-margin">10</property>
+                        <property name="right-margin">10</property>
+                        <accessibility>
+                          <property name="label">Özel anahtar</property>
+                        </accessibility>
                       </object>
                     </property>
                   </object>
                 </child>
-              </object>
-            </child>
-            <child>
-              <!-- Anahtarın bilgileri: içe aktarılan dosyada ve düzenlemede. -->
-              <object class="AdwPreferencesGroup" id="details_group">
-                <property name="visible">false</property>
-                <property name="title">Anahtar</property>
                 <child>
-                  <object class="AdwActionRow" id="fingerprint_row">
-                    <property name="title">Parmak izi</property>
-                    <property name="use-markup">false</property>
-                    <property name="subtitle-selectable">true</property>
+                  <!-- Anahtarın bilgileri: içe aktarılan dosyada ve düzenlemede. -->
+                  <object class="GtkLabel" id="details_section">
+                    <property name="visible">false</property>
+                    <property name="label">ANAHTAR</property>
+                    <property name="xalign">0</property>
                     <style>
-                      <class name="property"/>
+                      <class name="editor-section"/>
                     </style>
                   </object>
                 </child>
                 <child>
-                  <object class="AdwActionRow" id="public_row">
-                    <property name="title">Genel anahtar</property>
-                    <property name="use-markup">false</property>
-                    <property name="subtitle-lines">2</property>
+                  <object class="GtkListBox" id="details_box">
+                    <property name="visible">false</property>
+                    <property name="selection-mode">none</property>
                     <style>
-                      <class name="property"/>
+                      <class name="editor-box"/>
                     </style>
-                    <child type="suffix">
-                      <object class="GtkButton" id="copy_public_button">
+                    <child>
+                      <object class="GtkListBoxRow">
+                        <property name="activatable">false</property>
+                        <property name="selectable">false</property>
+                        <property name="focusable">false</property>
+                        <style>
+                          <class name="readonly-field"/>
+                        </style>
                         <property name="child">
-                          <object class="AdwButtonContent">
-                            <property name="icon-name">edit-copy-symbolic</property>
-                            <property name="label">Kopyala</property>
+                          <object class="GtkBox">
+                            <property name="orientation">vertical</property>
+                            <property name="spacing">2</property>
+                            <child>
+                              <object class="GtkLabel">
+                                <property name="label">Parmak izi</property>
+                                <property name="xalign">0</property>
+                                <style>
+                                  <class name="field-label"/>
+                                </style>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="GtkLabel" id="fingerprint_value">
+                                <property name="xalign">0</property>
+                                <property name="wrap">true</property>
+                                <property name="wrap-mode">char</property>
+                                <property name="selectable">true</property>
+                                <style>
+                                  <class name="key-value"/>
+                                </style>
+                              </object>
+                            </child>
                           </object>
                         </property>
-                        <property name="tooltip-text">Genel anahtarı kopyala (sunucunun ~/.ssh/authorized_keys dosyasına eklenir)</property>
-                        <property name="valign">center</property>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkListBoxRow" id="public_row">
+                        <property name="activatable">false</property>
+                        <property name="selectable">false</property>
+                        <property name="focusable">false</property>
                         <style>
-                          <class name="flat"/>
+                          <class name="readonly-field"/>
                         </style>
+                        <property name="child">
+                          <object class="GtkBox">
+                            <property name="spacing">10</property>
+                            <child>
+                              <object class="GtkBox">
+                                <property name="orientation">vertical</property>
+                                <property name="spacing">2</property>
+                                <property name="hexpand">true</property>
+                                <child>
+                                  <object class="GtkLabel">
+                                    <property name="label">Genel anahtar</property>
+                                    <property name="xalign">0</property>
+                                    <style>
+                                      <class name="field-label"/>
+                                    </style>
+                                  </object>
+                                </child>
+                                <child>
+                                  <!-- İki satırda kesilir; tamamı Kopyala ile alınır. -->
+                                  <object class="GtkLabel" id="public_value">
+                                    <property name="xalign">0</property>
+                                    <property name="wrap">true</property>
+                                    <property name="wrap-mode">char</property>
+                                    <property name="lines">2</property>
+                                    <property name="ellipsize">middle</property>
+                                    <property name="width-chars">10</property>
+                                    <property name="max-width-chars">10</property>
+                                    <property name="selectable">true</property>
+                                    <style>
+                                      <class name="key-value"/>
+                                      <class name="key-public"/>
+                                    </style>
+                                  </object>
+                                </child>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="GtkButton" id="copy_public_button">
+                                <property name="label">Kopyala</property>
+                                <property name="valign">center</property>
+                                <property name="tooltip-text">Genel anahtarı kopyala (sunucunun ~/.ssh/authorized_keys dosyasına eklenir)</property>
+                                <style>
+                                  <class name="outline-button"/>
+                                </style>
+                              </object>
+                            </child>
+                          </object>
+                        </property>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkListBoxRow" id="usage_row">
+                        <property name="activatable">false</property>
+                        <property name="selectable">false</property>
+                        <property name="focusable">false</property>
+                        <style>
+                          <class name="readonly-field"/>
+                        </style>
+                        <property name="child">
+                          <object class="GtkBox">
+                            <property name="orientation">vertical</property>
+                            <property name="spacing">4</property>
+                            <child>
+                              <object class="GtkLabel">
+                                <property name="label">Kullanan hostlar</property>
+                                <property name="xalign">0</property>
+                                <style>
+                                  <class name="field-label"/>
+                                </style>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="GtkFlowBox" id="usage_chips">
+                                <property name="selection-mode">none</property>
+                                <property name="column-spacing">4</property>
+                                <property name="row-spacing">4</property>
+                                <property name="max-children-per-line">20</property>
+                                <property name="homogeneous">false</property>
+                                <style>
+                                  <class name="usage-chips"/>
+                                </style>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="GtkLabel" id="usage_empty">
+                                <property name="label">Hiçbir host kullanmıyor</property>
+                                <property name="xalign">0</property>
+                                <style>
+                                  <class name="key-usage-empty"/>
+                                </style>
+                              </object>
+                            </child>
+                          </object>
+                        </property>
                       </object>
                     </child>
                   </object>
                 </child>
                 <child>
-                  <object class="AdwActionRow" id="usage_row">
-                    <property name="title">Kullanan hostlar</property>
-                    <style>
-                      <class name="property"/>
-                    </style>
-                    <child type="suffix">
-                      <object class="GtkBox" id="usage_chips">
-                        <property name="visible">false</property>
-                        <property name="valign">center</property>
-                        <property name="spacing">4</property>
-                        <style>
-                          <class name="usage-chips"/>
-                        </style>
-                      </object>
-                    </child>
-                  </object>
-                </child>
-              </object>
-            </child>
-            <child>
-              <object class="AdwPreferencesGroup" id="passphrase_group">
-                <property name="visible">false</property>
-                <property name="title">Anahtar parolası</property>
-                <child>
-                  <object class="AdwPasswordEntryRow" id="passphrase_row">
-                    <property name="title">Anahtar parolası</property>
-                  </object>
-                </child>
-                <child>
-                  <object class="AdwButtonRow" id="clear_passphrase_row">
+                  <object class="GtkLabel" id="passphrase_section">
                     <property name="visible">false</property>
-                    <property name="title">Kayıtlı parolayı kaldır</property>
-                    <property name="start-icon-name">edit-clear-symbolic</property>
+                    <property name="label">ANAHTAR PAROLASI</property>
+                    <property name="xalign">0</property>
+                    <style>
+                      <class name="editor-section"/>
+                    </style>
                   </object>
                 </child>
-              </object>
-            </child>
-            <child>
-              <!-- Doğrulama ve ssh-keygen hataları burada gösterilir. -->
-              <object class="AdwPreferencesGroup" id="error_group">
-                <property name="visible">false</property>
                 <child>
-                  <object class="AdwActionRow" id="error_row">
-                    <property name="title">Olmadı</property>
-                    <property name="use-markup">false</property>
+                  <object class="GtkListBox" id="passphrase_box">
+                    <property name="visible">false</property>
+                    <property name="selection-mode">none</property>
                     <style>
+                      <class name="editor-box"/>
+                    </style>
+                    <child>
+                      <object class="AdwPasswordEntryRow" id="passphrase_row">
+                        <property name="title">Anahtar parolası</property>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkListBoxRow" id="clear_passphrase_row">
+                        <property name="visible">false</property>
+                        <property name="selectable">false</property>
+                        <style>
+                          <class name="action-line"/>
+                        </style>
+                        <property name="child">
+                          <object class="GtkLabel">
+                            <property name="label">⌫  Kayıtlı parolayı kaldır</property>
+                            <property name="xalign">0</property>
+                          </object>
+                        </property>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+                <child>
+                  <!-- Kipin açıklaması (ör. dosyadaki anahtar parolalı). -->
+                  <object class="GtkLabel" id="note_label">
+                    <property name="visible">false</property>
+                    <property name="xalign">0</property>
+                    <property name="wrap">true</property>
+                    <style>
+                      <class name="editor-note"/>
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <!-- Yeni anahtar oluşturulunca (tuvalde C). -->
+                  <object class="GtkLabel" id="success_label">
+                    <property name="visible">false</property>
+                    <property name="xalign">0</property>
+                    <property name="wrap">true</property>
+                    <style>
+                      <class name="editor-banner"/>
+                      <class name="success"/>
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <!-- Doğrulama ve ssh-keygen hataları (tuvalde D). -->
+                  <object class="GtkBox" id="error_box">
+                    <property name="visible">false</property>
+                    <property name="spacing">10</property>
+                    <property name="accessible-role">alert</property>
+                    <style>
+                      <class name="editor-banner"/>
                       <class name="error"/>
                     </style>
-                    <child type="prefix">
-                      <object class="GtkImage">
-                        <property name="icon-name">dialog-error-symbolic</property>
+                    <child>
+                      <object class="GtkLabel">
+                        <property name="label">Olmadı</property>
+                        <property name="valign">start</property>
+                        <style>
+                          <class name="heading"/>
+                        </style>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkLabel" id="error_label">
+                        <property name="xalign">0</property>
+                        <property name="hexpand">true</property>
+                        <property name="wrap">true</property>
                       </object>
                     </child>
                   </object>
                 </child>
-              </object>
-            </child>
-            <child>
-              <object class="AdwPreferencesGroup" id="danger_group">
-                <property name="visible">false</property>
                 <child>
-                  <object class="AdwButtonRow" id="delete_row">
-                    <property name="title">Anahtarı sil</property>
-                    <property name="start-icon-name">user-trash-symbolic</property>
+                  <!-- Kipin alt notu (ör. "Tür: Ed25519…"). -->
+                  <object class="GtkLabel" id="caption_label">
+                    <property name="visible">false</property>
+                    <property name="xalign">0</property>
+                    <property name="wrap">true</property>
                     <style>
-                      <class name="destructive-action"/>
+                      <class name="editor-note"/>
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkBox">
+                    <property name="vexpand">true</property>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkLabel" id="footer_label">
+                    <property name="visible">false</property>
+                    <property name="label">Genel anahtarı sunucunun ~/.ssh/authorized_keys dosyasına ekle.</property>
+                    <property name="xalign">0</property>
+                    <property name="wrap">true</property>
+                    <style>
+                      <class name="editor-note"/>
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="delete_button">
+                    <property name="visible">false</property>
+                    <property name="label">Anahtarı sil…</property>
+                    <style>
+                      <class name="danger-outline"/>
                     </style>
                   </object>
                 </child>
               </object>
-            </child>
+            </property>
           </object>
-        </property>
+        </child>
       </object>
     </property>
   </template>
