@@ -12,6 +12,8 @@
   --ls-titlebar: #e8eaee;
   --ls-titlebar-line: #d9dde3;
   --ls-control-line: #d9dde3;
+  --ls-key-bg: #ede9fe;
+  --ls-key-fg: #5b21b6;
   --ls-titlebar-hover: #dde1e7;
   --ls-surface: #ffffff;
   --ls-surface-2: #f7f8fa;
@@ -724,6 +726,16 @@ button.suggested-action {
   color: var(--ls-selected-fg);
 }
 
+.empty-icon.amber {
+  background-color: var(--ls-locked-bg);
+  color: var(--ls-locked-button);
+}
+
+.empty-icon.violet {
+  background-color: var(--ls-key-bg);
+  color: var(--ls-key-fg);
+}
+
 .empty-icon.star {
   color: #b7791f;
 }
@@ -1347,6 +1359,8 @@ actionbar.selection-bar button.bar-done {
     --ls-titlebar: #0e1115;
     --ls-titlebar-line: #262c35;
     --ls-control-line: #2c333d;
+    --ls-key-bg: #2a2340;
+    --ls-key-fg: #c4b5fd;
     --ls-titlebar-hover: #262c35;
     --ls-surface: #171b21;
     --ls-surface-2: #1b2027;
@@ -2216,4 +2230,54 @@ button.dialog-button.primary:hover {
 
 button.dialog-button.primary:disabled {
   opacity: 0.5;
+}
+
+/* --- Anahtarlık (keychain_page.rs, key_card.rs; tuvalde Keychain) --- */
+
+.keychain-content {
+  padding: 22px 24px;
+}
+
+menubutton.header-more > button {
+  min-width: 34px;
+  min-height: 34px;
+}
+
+.host-tile.key-card {
+  /* Tuvalde kart 124 px'e sabit, çipler alt kenara taşar: alt boşluk 2 px. */
+  padding: 12px 8px 2px 14px;
+}
+
+.key-tile {
+  min-width: 36px;
+  min-height: 36px;
+  border-radius: 10px;
+  background-color: var(--ls-key-bg);
+  color: var(--ls-key-fg);
+  font-size: 17px;
+}
+
+.key-card .card-icon {
+  min-width: 28px;
+  min-height: 28px;
+}
+
+.key-title {
+  font-weight: 600;
+  color: var(--ls-fg);
+}
+
+.key-fingerprint {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 12px;
+  color: var(--ls-muted);
+}
+
+.tag-chip.key-chip {
+  min-height: 20px;
+  padding: 0 7px;
+  border-radius: 6px;
+  background-color: var(--ls-bg);
+  font-size: 11.5px;
+  color: var(--ls-chip-fg);
 }

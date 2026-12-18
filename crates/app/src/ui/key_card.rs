@@ -95,19 +95,16 @@ impl KeyCard {
         let target = key.id.as_str().to_variant();
         self.imp().key_id.replace(Some(key.id.clone()));
         imp.title_label.set_label(key.label().as_str());
-        imp.fingerprint_label.set_label(&key.fingerprint);
-        imp.fingerprint_label
-            .set_tooltip_text(Some(&key.fingerprint));
+        // Tuvaldeki gibi: "ED25519 · SHA256:…" ve gri çipler ("Ed25519", "parolalı", "3 host").
+        let algorithm = algorithm_name(&key.algorithm);
+        let subtitle = format!("{} · {}", algorithm.to_uppercase(), key.fingerprint);
+        imp.fingerprint_label.set_label(&subtitle);
+        imp.fingerprint_label.set_tooltip_text(Some(&subtitle));
         imp.copy_button.set_action_target_value(Some(&target));
 
         while let Some(child) = imp.chips_box.first_child() {
             imp.chips_box.remove(&child);
         }
-        let algorithm = key
-            .algorithm
-            .strip_prefix("ssh-")
-            .unwrap_or(&key.algorithm)
-            .to_uppercase();
         let mut chips = vec![algorithm];
         if key.passphrase.is_some() {
             chips.push("parolalı".into());
@@ -116,30 +113,46 @@ impl KeyCard {
             0 => "kullanılmıyor".to_string(),
             n => format!("{n} host"),
         });
-        for (i, text) in chips.iter().enumerate() {
+        for text in &chips {
             let chip = gtk::Label::builder()
                 .label(text)
-                .css_classes(if i == 0 {
-                    vec!["tag-chip", "group-chip"]
-                } else {
-                    vec!["tag-chip"]
-                })
+                .css_classes(["tag-chip", "key-chip"])
                 .build();
             imp.chips_box.append(&chip);
         }
 
+        use super::menus::{self, label};
         let menu = gio::Menu::new();
         let main = gio::Menu::new();
         main.append_item(&action_item(
-            "Genel anahtarı kopyala",
+            &label("⧉", "Genel anahtarı kopyala"),
             actions::COPY_PUBLIC,
             &target,
         ));
-        main.append_item(&action_item("Düzenle (ad, parola)", actions::EDIT, &target));
+        main.append_item(&action_item(
+            &label("✎", "Düzenle…"),
+            actions::EDIT,
+            &target,
+        ));
         menu.append_section(None, &main);
         let danger = gio::Menu::new();
-        danger.append_item(&action_item("Sil…", actions::DELETE, &target));
+        danger.append_item(&action_item(&label("✕", "Sil…"), actions::DELETE, &target));
         menu.append_section(None, &danger);
+        menus::tag(&menu, &[menus::DANGER_LAST]);
         imp.menu_button.set_menu_model(Some(&menu));
+        menus::style_button(&imp.menu_button);
+    }
+}
+
+/// Algoritmanın okunur adı: `ssh-ed25519` → "Ed25519", `ssh-rsa` → "RSA".
+pub fn algorithm_name(algorithm: &str) -> String {
+    match algorithm {
+        "ssh-ed25519" => "Ed25519".into(),
+        "sk-ssh-ed25519@openssh.com" => "Ed25519-SK".into(),
+        "ssh-rsa" => "RSA".into(),
+        "ssh-dss" => "DSA".into(),
+        a if a.starts_with("ecdsa-") => "ECDSA".into(),
+        a if a.starts_with("sk-ecdsa-") => "ECDSA-SK".into(),
+        a => a.strip_prefix("ssh-").unwrap_or(a).to_uppercase(),
     }
 }

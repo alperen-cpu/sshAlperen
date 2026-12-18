@@ -124,7 +124,7 @@
                   <class name="home-content"/>
                 </style>
                 <child>
-                  <object class="GtkBox">
+                  <object class="GtkBox" id="topbar">
                     <property name="spacing">10</property>
                     <style>
                       <class name="home-topbar"/>

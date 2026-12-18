@@ -7,6 +7,7 @@
   <template class="SshAlperenKeyCard" parent="AdwBin">
     <style>
       <class name="host-tile"/>
+      <class name="key-card"/>
     </style>
     <property name="child">
       <object class="GtkBox">
@@ -15,14 +16,12 @@
         <child>
           <object class="GtkBox">
             <child>
-              <object class="GtkImage">
-                <property name="icon-name">sshalperen-key-symbolic</property>
-                <property name="pixel-size">19</property>
+              <object class="GtkLabel">
+                <property name="label">⚿</property>
                 <property name="halign">start</property>
                 <property name="valign">start</property>
                 <style>
-                  <class name="host-avatar"/>
-                  <class name="key-avatar"/>
+                  <class name="key-tile"/>
                 </style>
               </object>
             </child>
@@ -34,23 +33,25 @@
             <child>
               <object class="GtkButton" id="copy_button">
                 <property name="valign">start</property>
-                <property name="icon-name">edit-copy-symbolic</property>
+                <property name="label">⧉</property>
                 <property name="tooltip-text">Genel anahtarı kopyala</property>
                 <property name="action-name">keychain.copy-public</property>
                 <style>
-                  <class name="flat"/>
-                  <class name="circular"/>
+                  <class name="card-icon"/>
                 </style>
               </object>
             </child>
             <child>
               <object class="GtkMenuButton" id="menu_button">
                 <property name="valign">start</property>
-                <property name="icon-name">view-more-symbolic</property>
+                <property name="child">
+                  <object class="GtkLabel">
+                    <property name="label">⋯</property>
+                  </object>
+                </property>
                 <property name="tooltip-text">Diğer işlemler</property>
                 <style>
-                  <class name="flat"/>
-                  <class name="circular"/>
+                  <class name="card-icon"/>
                 </style>
               </object>
             </child>
@@ -59,13 +60,13 @@
         <child>
           <object class="GtkBox">
             <property name="orientation">vertical</property>
-            <property name="spacing">2</property>
+            <property name="spacing">3</property>
             <child>
               <object class="GtkLabel" id="title_label">
                 <property name="xalign">0</property>
                 <property name="ellipsize">end</property>
                 <style>
-                  <class name="heading"/>
+                  <class name="key-title"/>
                 </style>
               </object>
             </child>
@@ -73,11 +74,8 @@
               <object class="GtkLabel" id="fingerprint_label">
                 <property name="xalign">0</property>
                 <property name="ellipsize">middle</property>
-                <property name="selectable">true</property>
                 <style>
-                  <class name="dim-label"/>
-                  <class name="caption"/>
-                  <class name="monospace"/>
+                  <class name="key-fingerprint"/>
                 </style>
               </object>
             </child>

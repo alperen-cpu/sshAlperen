@@ -71,6 +71,10 @@ mod imp {
         #[template_child]
         pub search_holder: TemplateChild<gtk::Box>,
         #[template_child]
+        pub topbar: TemplateChild<gtk::Box>,
+        #[template_child]
+        pub split_view: TemplateChild<adw::OverlaySplitView>,
+        #[template_child]
         pub search_box: TemplateChild<gtk::Box>,
         #[template_child]
         pub new_host_button: TemplateChild<gtk::Box>,
@@ -878,6 +882,7 @@ impl HomePage {
         let side = imp.side_page.get();
         imp.search_holder.set_visible(side == SidePage::None);
         imp.new_host_button.set_visible(side == SidePage::None);
+        self.sync_topbar();
         match side {
             SidePage::Keychain => {
                 imp.content_stack.set_visible_child_name("keychain");
@@ -1107,7 +1112,22 @@ impl HomePage {
         ));
     }
 
+    /// Anahtarlık ve parçacıklarda üst çubuk yok (tuvaldeki gibi); kenar
+    /// çubuğu gizliyse yine görünür ki geri açılabilsin.
+    fn sync_topbar(&self) {
+        let imp = self.imp();
+        imp.topbar
+            .set_visible(imp.side_page.get() == SidePage::None || !imp.split_view.shows_sidebar());
+    }
+
     fn setup_selection(&self) {
+        self.imp()
+            .split_view
+            .connect_show_sidebar_notify(glib::clone!(
+                #[weak(rename_to = page)]
+                self,
+                move |_| page.sync_topbar()
+            ));
         super::menus::style_button(&self.imp().new_more_button);
         let imp = self.imp();
         imp.selection_button.connect_toggled(glib::clone!(

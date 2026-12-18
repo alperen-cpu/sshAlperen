@@ -348,6 +348,62 @@ impl Window {
         glib::spawn_future_local(async move {
             if let Err(e) = vault.unlock(domain::Secret::new("ornek-kasa")).await {
                 tracing::warn!("örnek kasa açılamadı: {e}");
+                return;
+            }
+            // Tuvaldeki örnek anahtarlar; anahtar içeriği sahte (yalnızca görüntü).
+            let samples = [
+                (
+                    "0a01",
+                    "deploy-ed25519",
+                    "ssh-ed25519",
+                    "SHA256:k3JxQe0bV1m8T2wq9pL9fQ",
+                    true,
+                ),
+                (
+                    "0a02",
+                    "kisisel",
+                    "ssh-ed25519",
+                    "SHA256:Zq8mW1cR4tY7uI0oaa21",
+                    false,
+                ),
+                (
+                    "0a03",
+                    "eski-rsa",
+                    "ssh-rsa",
+                    "SHA256:Pp0vXn5bM2kL8je7Kd",
+                    false,
+                ),
+                (
+                    "0a04",
+                    "ci-runner",
+                    "ssh-ed25519",
+                    "SHA256:Hh2nG6fD3sA9Q0sT",
+                    false,
+                ),
+            ];
+            let result = vault.update(|data| {
+                for (id, label, algorithm, fingerprint, passphrase) in samples {
+                    let (Ok(id), Ok(label)) =
+                        (domain::vault::KeyId::new(id), domain::HostLabel::new(label))
+                    else {
+                        continue;
+                    };
+                    data.add_key(domain::vault::VaultKey::new(
+                        id,
+                        label.clone(),
+                        algorithm.to_string(),
+                        fingerprint.to_string(),
+                        format!("{algorithm} AAAAC3NzaC1lZDI1NTE5AAAAIH7qörnek {label}@sshAlperen"),
+                        domain::Secret::new("örnek"),
+                        passphrase.then(|| domain::Secret::new("örnek")),
+                    ));
+                }
+                if let Ok(id) = domain::vault::KeyId::new("0a01") {
+                    data.set_credential(&HostKey::Saved(1), None, Some(id), None);
+                }
+            });
+            if let Err(e) = result {
+                tracing::warn!("örnek anahtarlar eklenemedi: {e}");
             }
         });
     }

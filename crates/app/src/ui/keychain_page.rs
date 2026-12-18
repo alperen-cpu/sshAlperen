@@ -35,7 +35,11 @@ mod imp {
         #[template_child]
         pub stack: TemplateChild<gtk::Stack>,
         #[template_child]
-        pub locked_page: TemplateChild<adw::StatusPage>,
+        pub locked_icon: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub locked_title: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub locked_description: TemplateChild<gtk::Label>,
         #[template_child]
         pub unlock_button: TemplateChild<gtk::Button>,
         #[template_child]
@@ -43,7 +47,11 @@ mod imp {
         #[template_child]
         pub keys_flow: TemplateChild<gtk::FlowBox>,
         #[template_child]
-        pub empty_status: TemplateChild<adw::StatusPage>,
+        pub empty_status: TemplateChild<gtk::Box>,
+        #[template_child]
+        pub vault_menu_button: TemplateChild<gtk::MenuButton>,
+        #[template_child]
+        pub add_menu_button: TemplateChild<gtk::MenuButton>,
 
         pub vault: OnceCell<VaultService>,
         pub tools: OnceCell<KeyTools>,
@@ -176,6 +184,8 @@ impl KeychainPage {
                 }
             }
         ));
+        super::menus::style_button(&page.imp().vault_menu_button);
+        super::menus::style_button(&page.imp().add_menu_button);
         page.refresh();
         page
     }
@@ -210,21 +220,33 @@ impl KeychainPage {
         let imp = self.imp();
         let vault = self.vault();
         let Some(data) = vault.data() else {
-            let (description, button) = if !vault.is_available() {
-                ("Kasa kullanılamıyor: ev dizini bulunamadı.", None)
+            // Tuvaldeki A: kilitliyse sarı, kasa yoksa yeşil kutucuk.
+            let (tint, title, description, button) = if !vault.is_available() {
+                (
+                    "amber",
+                    "Kasa kullanılamıyor",
+                    "Ev dizini bulunamadı.",
+                    None,
+                )
             } else if vault.exists() {
                 (
+                    "amber",
+                    "Anahtarlık kilitli",
                     "Anahtarlar ve kayıtlı parolalar şifreli kasada. Görmek için kilidi aç.",
                     Some("Kilidi aç"),
                 )
             } else {
                 (
-                    "SSH anahtarlarını ve host parolalarını ana parolayla şifrelenmiş bir \
-                     kasada sakla. Kasa yalnızca bu bilgisayarda durur.",
+                    "green",
+                    "Kasa yok",
+                    "Parola ve anahtarları saklamak için bir ana parola belirle. \
+                     Argon2id ile korunur.",
                     Some("Kasa oluştur"),
                 )
             };
-            imp.locked_page.set_description(Some(description));
+            imp.locked_icon.set_css_classes(&["empty-icon", tint]);
+            imp.locked_title.set_label(title);
+            imp.locked_description.set_label(description);
             imp.unlock_button.set_visible(button.is_some());
             imp.unlock_button.set_label(button.unwrap_or_default());
             imp.stack.set_visible_child_name("locked");
@@ -242,7 +264,7 @@ impl KeychainPage {
         imp.keys_flow.set_visible(!keys.is_empty());
         imp.empty_status.set_visible(keys.is_empty());
         imp.count_label
-            .set_label(&format!("{} anahtar", keys.len()));
+            .set_label(&format!("{} anahtar · şifreli kasada", keys.len()));
         imp.stack.set_visible_child_name("keys");
     }
 
