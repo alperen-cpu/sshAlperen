@@ -27,7 +27,6 @@ use super::host_card::os_icon_name;
 use super::preferences::PreferencesDialog;
 use super::session_group::{Edge, SessionGroup};
 use super::sftp_page::SftpPage;
-use super::snippets_dialog::SnippetsDialog;
 use super::snippets_popover::SnippetsPopover;
 use super::terminal_page::TerminalPage;
 use super::vault_ui;
@@ -823,7 +822,14 @@ impl Window {
             programs: ctx.programs.clone(),
             askpass: ctx.askpass.clone(),
         };
-        let home = HomePage::new(&ctx.hosts, &ctx.library, &ctx.vault, &ctx.settings, tools);
+        let home = HomePage::new(
+            &ctx.hosts,
+            &ctx.library,
+            &ctx.vault,
+            &ctx.settings,
+            &ctx.snippets,
+            tools,
+        );
         home.follow_reach(&ctx.reach);
         home.connect_session_requested(glib::clone!(
             #[weak(rename_to = win)]
@@ -1763,7 +1769,8 @@ impl Window {
             gio::ActionEntry::builder(win::MANAGE_SNIPPETS)
                 .activate(|w: &Self, _, _| {
                     w.imp().snippets_button.popdown();
-                    SnippetsDialog::new(&w.ctx().snippets).present(Some(w));
+                    w.show_home();
+                    w.home().show_snippets();
                 })
                 .build(),
             gio::ActionEntry::builder(win::BROADCAST)

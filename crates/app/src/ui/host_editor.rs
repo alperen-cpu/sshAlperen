@@ -21,12 +21,13 @@ use std::sync::OnceLock;
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use domain::{
-    Connection, DraftField, GroupName, HostDraft, HostEntry, HostKey, HostMeta, KeyId, SavedId,
-    Secret, TagName, format_tags, parse_tags,
+    Connection, Destination, DraftField, GroupName, HostDraft, HostEntry, HostKey, HostMeta, KeyId,
+    SavedId, Secret, SessionSpec, TagName, format_tags, parse_tags,
 };
 use gtk::glib::subclass::Signal;
 use gtk::{gio, glib};
 
+use super::host_card::tag_color_class;
 use super::{dialogs, vault_ui};
 use crate::model::{LibraryService, VaultService};
 
@@ -97,7 +98,17 @@ mod imp {
         #[template_child]
         pub port_row: TemplateChild<adw::EntryRow>,
         #[template_child]
+        pub preview_row: TemplateChild<adw::ActionRow>,
+        #[template_child]
         pub auth_group: TemplateChild<adw::PreferencesGroup>,
+        #[template_child]
+        pub method_row: TemplateChild<adw::ActionRow>,
+        #[template_child]
+        pub method_password: TemplateChild<gtk::ToggleButton>,
+        #[template_child]
+        pub method_vault: TemplateChild<gtk::ToggleButton>,
+        #[template_child]
+        pub method_file: TemplateChild<gtk::ToggleButton>,
         #[template_child]
         pub vault_locked_row: TemplateChild<adw::ActionRow>,
         #[template_child]
@@ -125,6 +136,10 @@ mod imp {
         #[template_child]
         pub tags_row: TemplateChild<adw::EntryRow>,
         #[template_child]
+        pub tags_preview_row: TemplateChild<adw::PreferencesRow>,
+        #[template_child]
+        pub tags_preview: TemplateChild<gtk::FlowBox>,
+        #[template_child]
         pub favorite_row: TemplateChild<adw::SwitchRow>,
         #[template_child]
         pub danger_group: TemplateChild<adw::PreferencesGroup>,
@@ -134,8 +149,7 @@ mod imp {
         pub library: OnceCell<LibraryService>,
         pub vault: OnceCell<VaultService>,
         pub target: OnceCell<EditTarget>,
-        /// Anahtar seçeneklerindeki kasa anahtarları (ilk seçenek "Yok", son
-        /// seçenek "Anahtar dosyası").
+        /// "Anahtarlık" yönteminde anahtar seçeneklerindeki kasa anahtarları.
         pub vault_keys: RefCell<Vec<KeyId>>,
         /// Kimlik alanları kasadan dolduruldu mu (kilit açıkken bir kez).
         pub secrets_filled: Cell<bool>,
@@ -209,6 +223,10 @@ impl HostEditor {
         self.imp().vault.get().expect("new() servisi ayarlar")
     }
 
+    fn set_subtitle(&self, subtitle: &str) {
+        self.imp().title_widget.set_subtitle(subtitle);
+    }
+
     fn set_title(&self, title: &str) {
         self.imp().title_widget.set_title(title);
     }
@@ -257,11 +275,10 @@ impl HostEditor {
             "Kasa oluştur"
         });
         imp.password_row.set_visible(data.is_some());
-        imp.key_row.set_visible(data.is_some());
+        imp.method_row.set_visible(data.is_some());
         let Some(data) = data else {
             imp.secrets_filled.set(false);
-            imp.identity_row.set_visible(true);
-            imp.key_passphrase_row.set_visible(false);
+            self.update_method_rows();
             return;
         };
         if imp.secrets_filled.replace(true) {
@@ -293,9 +310,11 @@ impl HostEditor {
             .iter()
             .map(|k| (k.id.clone(), format!("{} · {}", k.label(), k.algorithm)))
             .collect();
-        let mut labels = vec!["Yok".to_string()];
-        labels.extend(keys.iter().map(|(_, l)| l.clone()));
-        labels.push("Anahtar dosyası (yol)".to_string());
+        let mut labels: Vec<String> = keys.iter().map(|(_, l)| l.clone()).collect();
+        if labels.is_empty() {
+            labels.push("Anahtarlıkta anahtar yok".to_string());
+        }
+        imp.key_row.set_sensitive(!keys.is_empty());
         let labels: Vec<&str> = labels.iter().map(String::as_str).collect();
         imp.key_row.set_model(Some(&gtk::StringList::new(&labels)));
         imp.vault_keys
@@ -306,7 +325,7 @@ impl HostEditor {
     fn refresh_passphrase_row(&self) {
         let imp = self.imp();
         let row = &imp.key_passphrase_row;
-        let Some(data) = self.vault().data().filter(|_| imp.key_row.is_visible()) else {
+        let Some(data) = self.vault().data().filter(|_| imp.method_row.is_visible()) else {
             row.set_visible(false);
             return;
         };
@@ -331,31 +350,45 @@ impl HostEditor {
         row.set_visible(true);
     }
 
+    /// Seçili yöntem ve anahtar. Kasa kilitliyken yöntem seçilemez: yalnızca
+    /// anahtar dosyası alanı vardır.
     fn key_choice(&self) -> KeyChoice {
         let imp = self.imp();
-        if !imp.key_row.is_visible() {
+        if !imp.method_row.is_visible() || imp.method_file.is_active() {
             return KeyChoice::File;
         }
-        let keys = imp.vault_keys.borrow();
-        match usize::try_from(imp.key_row.selected()).unwrap_or(0) {
-            0 => KeyChoice::None,
-            i if i == keys.len() + 1 => KeyChoice::File,
-            i => keys
-                .get(i - 1)
-                .cloned()
-                .map_or(KeyChoice::None, KeyChoice::Vault),
+        if !imp.method_vault.is_active() {
+            return KeyChoice::None;
         }
+        let keys = imp.vault_keys.borrow();
+        usize::try_from(imp.key_row.selected())
+            .ok()
+            .and_then(|i| keys.get(i).cloned())
+            .map_or(KeyChoice::None, KeyChoice::Vault)
     }
 
     fn set_key_choice(&self, choice: &KeyChoice) {
         let imp = self.imp();
-        let keys = imp.vault_keys.borrow().clone();
-        let index = match choice {
-            KeyChoice::None => 0,
-            KeyChoice::File => keys.len() + 1,
-            KeyChoice::Vault(id) => keys.iter().position(|k| k == id).map_or(0, |i| i + 1),
-        };
-        imp.key_row.set_selected(u32::try_from(index).unwrap_or(0));
+        match choice {
+            KeyChoice::None => imp.method_password.set_active(true),
+            KeyChoice::File => imp.method_file.set_active(true),
+            KeyChoice::Vault(id) => {
+                let keys = imp.vault_keys.borrow().clone();
+                let index = keys.iter().position(|k| k == id).unwrap_or(0);
+                imp.key_row.set_selected(u32::try_from(index).unwrap_or(0));
+                imp.method_vault.set_active(true);
+            }
+        }
+        self.update_method_rows();
+    }
+
+    /// Yönteme göre satırlar: anahtar listesi yalnızca "Anahtarlık"ta, yol
+    /// alanı "Dosya"da (kasa kilitliyken her zaman).
+    fn update_method_rows(&self) {
+        let imp = self.imp();
+        let unlocked = imp.method_row.is_visible();
+        imp.key_row
+            .set_visible(unlocked && imp.method_vault.is_active());
         imp.identity_row
             .set_visible(matches!(self.key_choice(), KeyChoice::File));
     }
@@ -377,6 +410,7 @@ impl HostEditor {
             other => other.key().map(|k| lib.meta(&k)).unwrap_or_default(),
         };
 
+        let os = meta.os().map(|os| format!("{os} · ")).unwrap_or_default();
         match target {
             EditTarget::New(_) => {
                 self.set_title("Yeni host");
@@ -392,9 +426,11 @@ impl HostEditor {
                     imp.jump_row.set_text(&draft.jump);
                 }
                 imp.danger_group.set_visible(true);
+                self.set_subtitle(&format!("{os}uygulamada kayıtlı"));
             }
             EditTarget::Config(entry) => {
                 self.set_title("Hostu düzenle");
+                self.set_subtitle(&format!("{os}~/.ssh/config"));
                 imp.connection_group.set_description(Some(
                     "Bu host ~/.ssh/config dosyasından okunuyor. Bağlantı bilgileri orada \
                      değiştirilir ya da aşağıdan uygulamaya aktarılır; burada grup, etiket \
@@ -521,12 +557,24 @@ impl HostEditor {
             #[weak(rename_to = editor)]
             self,
             move |_| {
-                let file = matches!(editor.key_choice(), KeyChoice::File);
-                editor.imp().identity_row.set_visible(file);
                 editor.refresh_passphrase_row();
                 editor.revalidate();
             }
         ));
+        for button in [&imp.method_password, &imp.method_vault, &imp.method_file] {
+            button.connect_toggled(glib::clone!(
+                #[weak(rename_to = editor)]
+                self,
+                move |b| {
+                    // Grup içinde her geçişte iki düğme değişir; yalnızca açılanda çalış.
+                    if b.is_active() {
+                        editor.update_method_rows();
+                        editor.refresh_passphrase_row();
+                        editor.revalidate();
+                    }
+                }
+            ));
+        }
         imp.vault_unlock_button.connect_clicked(glib::clone!(
             #[weak(rename_to = editor)]
             self,
@@ -642,7 +690,7 @@ impl HostEditor {
             }
         };
 
-        let secrets = (imp.key_row.is_visible() && connection.is_some()).then(|| {
+        let secrets = (imp.method_row.is_visible() && connection.is_some()).then(|| {
             let password = Secret::new(imp.password_row.text().as_str());
             let choice = self.key_choice();
             let key = match &choice {
@@ -664,9 +712,67 @@ impl HostEditor {
     }
 
     fn revalidate(&self) -> bool {
-        let valid = self.read_form().is_some();
+        let form = self.read_form();
+        let valid = form.is_some();
         self.imp().save_button.set_sensitive(valid);
+        self.refresh_preview(form.as_ref());
+        self.refresh_tag_chips();
         valid
+    }
+
+    /// Komut önizlemesi: form geçerliyken bağlanırken çalışacak komut.
+    fn refresh_preview(&self, form: Option<&Valid>) {
+        let row = &self.imp().preview_row;
+        let text = match (self.target(), form) {
+            (EditTarget::Config(entry), _) => {
+                SessionSpec::ssh(Destination::Alias(entry.alias.clone())).preview()
+            }
+            (
+                _,
+                Some(Valid {
+                    connection: Some(conn),
+                    ..
+                }),
+            ) => conn.session().preview(),
+            _ => "Adres geçerli olunca görünür".to_string(),
+        };
+        row.set_subtitle(&text);
+    }
+
+    /// Etiket alanındaki etiketlerin renkli çipleri; ✕ etiketi alandan çıkarır.
+    fn refresh_tag_chips(&self) {
+        let imp = self.imp();
+        let tags = parse_tags(&imp.tags_row.text()).unwrap_or_default();
+        imp.tags_preview.remove_all();
+        imp.tags_preview_row.set_visible(!tags.is_empty());
+        for tag in &tags {
+            let chip = gtk::Box::builder()
+                .spacing(2)
+                .css_classes(["tag-chip", "tag-chip-edit", tag_color_class(tag.as_str())])
+                .build();
+            chip.append(&gtk::Label::new(Some(tag.as_str())));
+            let remove = gtk::Button::builder()
+                .icon_name("window-close-symbolic")
+                .tooltip_text(format!("“{tag}” etiketini çıkar"))
+                .css_classes(["flat", "circular", "tag-remove"])
+                .build();
+            let name = tag.clone();
+            remove.connect_clicked(glib::clone!(
+                #[weak(rename_to = editor)]
+                self,
+                move |_| {
+                    let row = &editor.imp().tags_row;
+                    let rest: Vec<TagName> = parse_tags(&row.text())
+                        .unwrap_or_default()
+                        .into_iter()
+                        .filter(|t| t != &name)
+                        .collect();
+                    row.set_text(&format_tags(&rest));
+                }
+            ));
+            chip.append(&remove);
+            imp.tags_preview.append(&chip);
+        }
     }
 
     fn save(&self) {

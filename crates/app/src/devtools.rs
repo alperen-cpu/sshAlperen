@@ -64,22 +64,43 @@ pub fn schedule_screenshot(window: &impl IsA<gtk::Window>) {
         glib::clone!(
             #[weak]
             window,
-            move || run_actions(&window, &actions)
+            move || {
+                // Arka planda açılan pencerede kare saati ilerlemeyebilir:
+                // eylemin açtığı kayan panel yarı yolda kalmasın.
+                if !actions.is_empty()
+                    && let Some(settings) = gtk::Settings::default()
+                {
+                    settings.set_gtk_enable_animations(false);
+                }
+                run_actions(&window, &actions);
+            }
         ),
     );
     // Yerleşim, açılış animasyonları ve ilk çizim bitsin.
-    glib::timeout_add_local_once(Duration::from_millis(2000), move || {
-        match render(&window) {
-            Some(texture) => match texture.save_to_png(&path) {
-                Ok(()) => tracing::info!("ekran görüntüsü kaydedildi: {}", path.display()),
-                Err(e) => tracing::warn!("ekran görüntüsü kaydedilemedi: {e}"),
-            },
-            None => tracing::warn!("ekran görüntüsü alınamadı"),
-        }
-        if let Some(app) = window.application() {
-            app.quit();
-        }
-    });
+    // Çizim bazen henüz hazır olmaz (boş düğüm): kısa aralıklarla birkaç kez denenir.
+    let tries = std::cell::Cell::new(0_u32);
+    glib::timeout_add_local_full(
+        Duration::from_millis(2000),
+        glib::Priority::DEFAULT,
+        move || {
+            tries.set(tries.get() + 1);
+            let texture = render(&window);
+            if texture.is_none() && tries.get() < 10 {
+                return glib::ControlFlow::Continue;
+            }
+            match texture {
+                Some(texture) => match texture.save_to_png(&path) {
+                    Ok(()) => tracing::info!("ekran görüntüsü kaydedildi: {}", path.display()),
+                    Err(e) => tracing::warn!("ekran görüntüsü kaydedilemedi: {e}"),
+                },
+                None => tracing::warn!("ekran görüntüsü alınamadı"),
+            }
+            if let Some(app) = window.application() {
+                app.quit();
+            }
+            glib::ControlFlow::Break
+        },
+    );
 }
 
 /// Duman testinde, kasa kilitliyken açılamayan bileşenlerin şablonlarını yükler.

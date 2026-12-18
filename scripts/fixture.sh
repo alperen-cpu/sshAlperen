@@ -39,4 +39,23 @@ tags = ["nas"]
 os = "raspbian"
 TOML
 chmod 600 "$1/.config/sshalperen/hosts.toml"
+cat > "$1/.config/sshalperen/snippets.toml" <<'TOML'
+schema_version = 1
+[[snippets]]
+id = 1
+name = "Disk durumu"
+command = "df -h"
+run = true
+[[snippets]]
+id = 2
+name = "Servis günlüğü"
+command = "journalctl -u nginx -n 100 --no-pager"
+run = false
+[[snippets]]
+id = 3
+name = "Güncelle"
+command = "sudo apt update\nsudo apt upgrade -y"
+run = false
+TOML
+chmod 600 "$1/.config/sshalperen/snippets.toml"
 }

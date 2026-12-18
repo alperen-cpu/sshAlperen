@@ -95,7 +95,7 @@ src/
     file_pane.rs         SFTP'deki tek panel: yer seçimi, yol çubuğu, dosya listesi
     terminal_page.rs     tek oturum: VTE + oturum durumu
     snippets_popover.rs  başlıktaki parçacık menüsü: ara, tıkla, terminale yaz (ADR 0015)
-    snippets_dialog.rs   parçacık yönetimi: ekle, düzenle, sil
+    snippets_page.rs     parçacık sayfası (kenar çubuğu): ekle, düzenle, sil
     preferences.rs       tercihler penceresi
     palette.rs           terminal renkleri
 resources/

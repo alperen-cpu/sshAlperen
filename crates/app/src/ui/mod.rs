@@ -16,7 +16,7 @@ mod palette;
 mod preferences;
 mod session_group;
 mod sftp_page;
-mod snippets_dialog;
+mod snippets_page;
 mod snippets_popover;
 mod terminal_page;
 mod vault_ui;
@@ -28,6 +28,6 @@ pub use window::Window;
 /// şablonlarını yükler; şablon kodla uyuşmazsa burada patlar.
 pub(crate) fn load_hidden_templates() {
     let _ = gtk::glib::Object::new::<key_editor::KeyEditor>();
-    let _ = gtk::glib::Object::new::<snippets_dialog::SnippetsDialog>();
+    let _ = gtk::glib::Object::new::<snippets_page::SnippetsPage>();
     tracing::info!("gizli şablonlar yüklendi");
 }

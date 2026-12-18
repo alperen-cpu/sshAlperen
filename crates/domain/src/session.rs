@@ -271,6 +271,19 @@ impl SessionSpec {
         }
     }
 
+    /// Komutun kullanıcıya gösterilecek hali (host panelindeki önizleme).
+    /// [`SessionSpec::command`] ile aynı argv'dir; program yolu yerine
+    /// yalnızca `ssh` yazılır. Değerler doğrulanmış tiplerden geldiği için
+    /// boşluk içermez; çalıştırılmaz, yalnızca gösterilir.
+    pub fn preview(&self) -> String {
+        let programs = Programs {
+            ssh: "ssh".to_string(),
+            ssh_keygen: String::new(),
+            shell: "$SHELL".to_string(),
+        };
+        self.command(&programs, None).argv().join(" ")
+    }
+
     /// İşletim sistemi algılama komutu (ADR 0006): aynı hedefe, etkileşimsiz
     /// (`BatchMode`: parola sorulmaz, bilinmeyen host anahtarı kabul edilmez),
     /// terminalsiz ve sabit [`OS_PROBE`] komutuyla. `control` verilirse

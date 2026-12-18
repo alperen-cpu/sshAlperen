@@ -269,6 +269,23 @@ pub struct Connection {
     pub jump: Option<JumpHosts>,
 }
 
+impl Connection {
+    /// Bu bağlantıyla açılacak oturum (kaydedilmeden önce, önizleme için).
+    pub fn session(&self) -> SessionSpec {
+        SessionSpec::Ssh {
+            destination: Destination::Address {
+                user: self.user.clone(),
+                host: self.hostname.clone(),
+                port: self.port,
+            },
+            title: Some(self.label.to_string()),
+            host: None,
+            identity: self.identity.clone(),
+            jump: self.jump.clone(),
+        }
+    }
+}
+
 /// Düzenleme formundaki ham metinler.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct HostDraft {
@@ -1309,5 +1326,29 @@ mod tests {
         lib.add_tag(&key("web"), &tag("http"));
         lib.add_tag(&key("web"), &tag("PROD"));
         assert_eq!(lib.meta(&key("web")).tags(), [tag("http"), tag("prod")]);
+    }
+
+    #[test]
+    fn connection_preview_matches_command() {
+        let draft = HostDraft {
+            label: "web".into(),
+            hostname: "10.0.1.11".into(),
+            user: "deploy".into(),
+            port: "2222".into(),
+            identity: "~/.ssh/id_ed25519".into(),
+            jump: "bastion".into(),
+        };
+        let conn = draft.validate().expect("geçerli taslak");
+        assert_eq!(
+            conn.session().preview(),
+            "ssh -i ~/.ssh/id_ed25519 -o IdentitiesOnly=yes -J bastion -l deploy -p 2222 -- 10.0.1.11"
+        );
+        let plain = HostDraft {
+            label: "a".into(),
+            hostname: "example.com".into(),
+            ..HostDraft::default()
+        };
+        let conn = plain.validate().expect("geçerli taslak");
+        assert_eq!(conn.session().preview(), "ssh -- example.com");
     }
 }

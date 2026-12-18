@@ -33,9 +33,11 @@ use super::host_card::{action_item, actions, escape_mnemonic, tag_color_class};
 use super::host_editor::{EditTarget, HostEditor};
 use super::host_grid::{GridContent, HostGrid};
 use super::keychain_page::KeychainPage;
+use super::snippets_page::SnippetsPage;
 use crate::model::ssh_keys::KeyTools;
 use crate::model::{
-    HostObject, HostsService, LibraryService, SessionRequest, SettingsService, VaultService,
+    HostObject, HostsService, LibraryService, SessionRequest, SettingsService, SnippetService,
+    VaultService,
 };
 
 /// Kenar çubuğundaki bir satırın açtığı ekran.
@@ -43,6 +45,16 @@ use crate::model::{
 pub enum Nav {
     Hosts(HostFilter),
     Keychain,
+    Snippets,
+}
+
+/// Host ızgarası yerine açık olan yan ekran.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum SidePage {
+    #[default]
+    None,
+    Keychain,
+    Snippets,
 }
 
 mod imp {
@@ -101,8 +113,9 @@ mod imp {
         /// Kartlardaki erişilebilirlik noktası (ADR 0014).
         pub reach: OnceCell<crate::model::ReachService>,
         pub keychain: OnceCell<KeychainPage>,
-        /// Anahtarlık ekranı açık mı?
-        pub showing_keychain: Cell<bool>,
+        pub snippets: OnceCell<SnippetsPage>,
+        /// Anahtarlık ya da parçacık ekranı açık mı?
+        pub side_page: Cell<SidePage>,
         /// Tüm hostlar (config + kayıtlı), ada göre sıralı.
         pub items: RefCell<Vec<HostItem>>,
         /// Ekranda görünen hostlar, sırasıyla (hızlı bağlanma için).
@@ -283,6 +296,7 @@ impl HomePage {
         library: &LibraryService,
         vault: &VaultService,
         settings: &SettingsService,
+        snippets: &SnippetService,
         tools: KeyTools,
     ) -> Self {
         let page: Self = glib::Object::new();
@@ -300,6 +314,15 @@ impl HomePage {
         ));
         imp.content_stack.add_named(&keychain, Some("keychain"));
         let _ = imp.keychain.set(keychain);
+        let snippets_page = SnippetsPage::new(snippets);
+        imp.content_stack
+            .add_named(&snippets_page, Some("snippets"));
+        let _ = imp.snippets.set(snippets_page);
+        snippets.connect_changed(glib::clone!(
+            #[weak]
+            page,
+            move |_| page.rebuild_nav()
+        ));
         vault.connect_changed(glib::clone!(
             #[weak]
             page,
@@ -595,6 +618,14 @@ impl HomePage {
             None,
         );
         rows.push((row, Some(Nav::Keychain)));
+        let snippet_count = imp.snippets.get().map(SnippetsPage::count);
+        let row = nav_row(
+            Icon::Name("utilities-terminal-symbolic"),
+            "Parçacıklar",
+            snippet_count,
+            None,
+        );
+        rows.push((row, Some(Nav::Snippets)));
 
         let tags = library.tags();
         if !tags.is_empty() {
@@ -633,7 +664,8 @@ impl HomePage {
         }
         // Grubun içindeyken kenar çubuğunda "Tüm hostlar" seçili görünür.
         let shown = match &*imp.filter.borrow() {
-            _ if imp.showing_keychain.get() => Nav::Keychain,
+            _ if imp.side_page.get() == SidePage::Keychain => Nav::Keychain,
+            _ if imp.side_page.get() == SidePage::Snippets => Nav::Snippets,
             HostFilter::Group(_) => Nav::Hosts(HostFilter::All),
             other => Nav::Hosts(other.clone()),
         };
@@ -676,7 +708,11 @@ impl HomePage {
                         lib.set_tags(key, tags);
                     });
                 }
-                Some(Nav::Hosts(HostFilter::Group(_) | HostFilter::Recent) | Nav::Keychain)
+                Some(
+                    Nav::Hosts(HostFilter::Group(_) | HostFilter::Recent)
+                    | Nav::Keychain
+                    | Nav::Snippets,
+                )
                 | None => {}
             }
         }
@@ -723,13 +759,14 @@ impl HomePage {
         match nav {
             Some(Nav::Hosts(filter)) => self.show(filter),
             Some(Nav::Keychain) => self.show_keychain(),
+            Some(Nav::Snippets) => self.show_snippets(),
             None => {}
         }
     }
 
     /// Bir görünüme geçer (kenar çubuğu, grup kutucuğu, geri düğmesi).
     fn show(&self, filter: HostFilter) {
-        self.imp().showing_keychain.set(false);
+        self.imp().side_page.set(SidePage::None);
         self.imp().filter.replace(filter);
         self.rebuild_nav();
         self.rebuild_content();
@@ -738,7 +775,16 @@ impl HomePage {
 
     /// Anahtarlık ekranı: arama ve "Yeni host" gizlenir.
     pub fn show_keychain(&self) {
-        self.imp().showing_keychain.set(true);
+        self.show_side(SidePage::Keychain);
+    }
+
+    /// Komut parçacıkları ekranı: arama ve "Yeni host" gizlenir.
+    pub fn show_snippets(&self) {
+        self.show_side(SidePage::Snippets);
+    }
+
+    fn show_side(&self, side: SidePage) {
+        self.imp().side_page.set(side);
         self.rebuild_nav();
         self.rebuild_content();
     }
@@ -753,12 +799,19 @@ impl HomePage {
 
     fn build_content(&self) {
         let imp = self.imp();
-        let keychain = imp.showing_keychain.get();
-        imp.search_clamp.set_visible(!keychain);
-        imp.new_host_button.set_visible(!keychain);
-        if keychain {
-            imp.content_stack.set_visible_child_name("keychain");
-            return;
+        let side = imp.side_page.get();
+        imp.search_clamp.set_visible(side == SidePage::None);
+        imp.new_host_button.set_visible(side == SidePage::None);
+        match side {
+            SidePage::Keychain => {
+                imp.content_stack.set_visible_child_name("keychain");
+                return;
+            }
+            SidePage::Snippets => {
+                imp.content_stack.set_visible_child_name("snippets");
+                return;
+            }
+            SidePage::None => {}
         }
         let filter = imp.filter.borrow().clone();
         let query = imp.search_entry.text();
