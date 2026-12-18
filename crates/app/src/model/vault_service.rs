@@ -30,6 +30,9 @@ mod imp {
         pub unlocked: RefCell<Option<UnlockedVault>>,
         /// Hatırlanan parolayla kilit açılıyor (anahtarlık + Argon2 sürer).
         pub unlocking: Cell<bool>,
+        /// Ana parola GNOME Anahtarlığı'nda hatırlanıyor (kilit açıkken
+        /// kenar çubuğundaki kasa kartı bunu söyler).
+        pub remembered: Cell<bool>,
     }
 
     #[glib::object_subclass]
@@ -85,6 +88,11 @@ impl VaultService {
             .borrow()
             .as_ref()
             .map(|v| v.data.clone())
+    }
+
+    /// Kilit açık ve ana parola GNOME Anahtarlığı'nda hatırlanıyor.
+    pub fn is_remembered(&self) -> bool {
+        self.is_unlocked() && self.imp().remembered.get()
     }
 
     fn emit_changed(&self) {
@@ -195,9 +203,11 @@ impl VaultService {
         let Some(password) = super::keyring::load(&path).await else {
             return false;
         };
+        self.imp().remembered.set(true);
         match self.unlock(password).await {
             Ok(()) => true,
             Err(e) => {
+                self.imp().remembered.set(false);
                 tracing::info!("hatırlanan ana parola kasayı açmadı: {e}");
                 let _ = super::keyring::forget(&path).await;
                 false
@@ -208,13 +218,19 @@ impl VaultService {
     /// Ana parolayı GNOME Anahtarlığı'nda hatırlar.
     pub async fn remember(&self, password: &Secret) -> Result<(), String> {
         let path = self.path().ok_or("Kasa konumu yok")?;
-        super::keyring::save(&path, password).await
+        super::keyring::save(&path, password).await?;
+        self.imp().remembered.set(true);
+        self.emit_changed();
+        Ok(())
     }
 
     /// Hatırlanan ana parolayı anahtarlıktan siler.
     pub async fn forget_remembered(&self) -> Result<(), String> {
         let path = self.path().ok_or("Kasa konumu yok")?;
-        super::keyring::forget(&path).await
+        super::keyring::forget(&path).await?;
+        self.imp().remembered.set(false);
+        self.emit_changed();
+        Ok(())
     }
 }
 

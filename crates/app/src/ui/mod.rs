@@ -20,6 +20,7 @@ mod snippets_page;
 mod snippets_popover;
 mod tab_strip;
 mod terminal_page;
+mod update_banner;
 mod vault_ui;
 mod window;
 

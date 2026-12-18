@@ -30,6 +30,7 @@ use super::sftp_page::SftpPage;
 use super::snippets_popover::SnippetsPopover;
 use super::tab_strip::{TabInfo, TabStrip};
 use super::terminal_page::TerminalPage;
+use super::update_banner::UpdateBanner;
 use super::vault_ui;
 use crate::actions::{self, win};
 use crate::context::AppContext;
@@ -113,7 +114,7 @@ mod imp {
         #[template_child]
         pub broadcast_label: TemplateChild<gtk::Label>,
         #[template_child]
-        pub update_banner: TemplateChild<adw::Banner>,
+        pub update_banner: TemplateChild<UpdateBanner>,
         #[template_child]
         pub broadcast_button: TemplateChild<gtk::ToggleButton>,
         #[template_child]
@@ -271,13 +272,17 @@ impl Window {
     fn setup_updates(&self) {
         const FIRST: Duration = Duration::from_secs(8);
         const EVERY: Duration = Duration::from_secs(24 * 60 * 60);
-        self.imp()
-            .update_banner
-            .connect_button_clicked(glib::clone!(
-                #[weak(rename_to = win)]
-                self,
-                move |_| win.on_update_button()
-            ));
+        let banner = &self.imp().update_banner;
+        banner.connect_action(glib::clone!(
+            #[weak(rename_to = win)]
+            self,
+            move |_| win.on_update_button()
+        ));
+        banner.connect_page(glib::clone!(
+            #[weak(rename_to = win)]
+            self,
+            move |_| win.open_release_page()
+        ));
         let auto = glib::clone!(
             #[weak(rename_to = win)]
             self,
@@ -318,22 +323,41 @@ impl Window {
     }
 
     fn show_update(&self, release: domain::update::Release) {
-        let banner = &self.imp().update_banner;
         let can_install = release
             .files_for(updates::install_kind(), updates::arch())
             .is_some();
-        banner.set_title(&format!(
-            "sshAlperen {} çıktı (bu sürüm {})",
-            release.version,
-            updates::CURRENT
-        ));
-        banner.set_button_label(Some(if can_install {
-            "Güncelle"
-        } else {
-            "Sürüm sayfası"
-        }));
-        banner.set_revealed(true);
+        self.imp().update_banner.show_available(
+            &release.version.to_string(),
+            updates::CURRENT,
+            can_install,
+        );
         self.imp().update_release.replace(Some(release));
+    }
+
+    /// Ekran görüntüsü için örnek güncelleme şeridi (`devtools`):
+    /// `available`, `progress`, `done`, `error`.
+    pub fn show_sample_update(&self, state: &str) {
+        let banner = &self.imp().update_banner;
+        match state {
+            "progress" => banner.show_progress("sshAlperen 0.3.0 indiriliyor… %42", Some(0.42)),
+            "done" => banner.show_done("0.3.0 kuruldu; yeniden başlatınca açılır"),
+            "error" => banner.show_error("Güncellenemedi: imza doğrulanamadı"),
+            _ => banner.show_available("0.3.0", "0.2.1", true),
+        }
+    }
+
+    /// Sürümün sayfası tarayıcıda açılır.
+    fn open_release_page(&self) {
+        let Some(url) = self
+            .imp()
+            .update_release
+            .borrow()
+            .as_ref()
+            .map(domain::update::Release::page_url)
+        else {
+            return;
+        };
+        gtk::UriLauncher::new(&url).launch(Some(self), gio::Cancellable::NONE, |_| {});
     }
 
     fn on_update_button(&self) {
@@ -356,11 +380,7 @@ impl Window {
                 _ => "Bu mimari için paket yok",
             };
             self.toast(reason);
-            gtk::UriLauncher::new(&release.page_url()).launch(
-                Some(self),
-                gio::Cancellable::NONE,
-                |_| {},
-            );
+            self.open_release_page();
             return;
         }
         let notes = if release.notes.is_empty() {
@@ -399,8 +419,10 @@ impl Window {
         let imp = self.imp();
         imp.update_busy.set(true);
         let banner = imp.update_banner.clone();
-        banner.set_button_label(None);
-        banner.set_title(&format!("sshAlperen {} indiriliyor…", release.version));
+        banner.show_progress(
+            &format!("sshAlperen {} indiriliyor…", release.version),
+            Some(0.0),
+        );
         let programs = self.ctx().programs.clone();
         glib::spawn_future_local(glib::clone!(
             #[weak(rename_to = win)]
@@ -408,12 +430,16 @@ impl Window {
             async move {
                 let version = release.version;
                 let result = updates::install(&release, &programs, |f| {
-                    banner.set_title(&format!(
-                        "sshAlperen {version} indiriliyor… %{}",
-                        (f * 100.0).round() as u32
-                    ));
                     if f >= 1.0 {
-                        banner.set_title(&format!("sshAlperen {version} kuruluyor…"));
+                        banner.show_progress(&format!("sshAlperen {version} kuruluyor…"), None);
+                    } else {
+                        banner.show_progress(
+                            &format!(
+                                "sshAlperen {version} indiriliyor… %{}",
+                                (f * 100.0).round() as u32
+                            ),
+                            Some(f),
+                        );
                     }
                 })
                 .await;
@@ -422,15 +448,9 @@ impl Window {
                 match result {
                     Ok(()) => {
                         imp.update_done.set(true);
-                        banner.set_title(&format!(
-                            "sshAlperen {version} kuruldu; yeniden başlatınca açılır"
-                        ));
-                        banner.set_button_label(Some("Yeniden başlat"));
+                        banner.show_done(&format!("{version} kuruldu; yeniden başlatınca açılır"));
                     }
-                    Err(e) => {
-                        win.toast(&format!("Güncellenemedi: {e}"));
-                        win.show_update(release);
-                    }
+                    Err(e) => banner.show_error(&format!("Güncellenemedi: {e}")),
                 }
             }
         ));

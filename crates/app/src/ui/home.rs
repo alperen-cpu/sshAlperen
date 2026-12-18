@@ -558,41 +558,41 @@ impl HomePage {
     // --- Kenar çubuğu ---
 
     /// Kenar çubuğunun altındaki kasa kartı: kasa yok / kilitli / açık.
-    fn update_vault_card(&self, keys: Option<usize>) {
+    fn update_vault_card(&self) {
         let imp = self.imp();
         let vault = self.vault();
         let (icon, title, subtitle, state) = if !vault.is_available() {
             (
-                "dialog-warning-symbolic",
+                "sshalperen-lock-symbolic",
                 "Kasa yok",
-                String::from("Kullanılamıyor"),
+                "Kullanılamıyor",
                 "locked",
             )
         } else if !vault.exists() {
             (
-                "changes-prevent-symbolic",
+                "sshalperen-lock-symbolic",
                 "Kasa yok",
-                String::from("Oluşturmak için tıkla"),
+                "Oluşturmak için tıkla",
                 "locked",
             )
-        } else if let Some(keys) = keys {
-            (
-                "changes-allow-symbolic",
-                "Kasa açık",
-                format!("{keys} anahtar"),
-                "open",
-            )
+        } else if vault.is_unlocked() {
+            let subtitle = if vault.is_remembered() {
+                "GNOME Anahtarlığı ile"
+            } else {
+                "Parolayla açıldı"
+            };
+            ("sshalperen-unlock-symbolic", "Kasa açık", subtitle, "open")
         } else {
             (
-                "changes-prevent-symbolic",
+                "sshalperen-lock-symbolic",
                 "Kasa kilitli",
-                String::from("Açmak için tıkla"),
+                "Açmak için tıkla",
                 "locked",
             )
         };
         imp.vault_icon.set_icon_name(Some(icon));
         imp.vault_title.set_label(title);
-        imp.vault_subtitle.set_label(&subtitle);
+        imp.vault_subtitle.set_label(subtitle);
         for class in ["open", "locked"] {
             imp.vault_icon.remove_css_class(class);
         }
@@ -609,18 +609,18 @@ impl HomePage {
         let count = |f: &HostFilter| Some(f.count(&items));
 
         for (icon, filter) in [
-            ("network-server-symbolic", HostFilter::All),
-            ("starred-symbolic", HostFilter::Favorites),
-            ("document-open-recent-symbolic", HostFilter::Recent),
+            ("sshalperen-all-hosts-symbolic", HostFilter::All),
+            ("sshalperen-favorites-symbolic", HostFilter::Favorites),
+            ("sshalperen-recent-symbolic", HostFilter::Recent),
         ] {
             let row = nav_row(Icon::Name(icon), &filter.title(), count(&filter), None);
             rows.push((row, Some(Nav::Hosts(filter))));
         }
         // Kilitliyken anahtar sayısı bilinmez; sayı yerine boş bırakılır.
         let keys = self.vault().data().map(|d| d.keys().len());
-        self.update_vault_card(keys);
+        self.update_vault_card();
         let row = nav_row(
-            Icon::Name("sshalperen-key-symbolic"),
+            Icon::Name("sshalperen-keychain-symbolic"),
             "Anahtarlık",
             keys,
             None,
@@ -628,7 +628,7 @@ impl HomePage {
         rows.push((row, Some(Nav::Keychain)));
         let snippet_count = imp.snippets.get().map(SnippetsPage::count);
         let row = nav_row(
-            Icon::Name("utilities-terminal-symbolic"),
+            Icon::Name("sshalperen-code-symbolic"),
             "Parçacıklar",
             snippet_count,
             None,
@@ -1421,26 +1421,53 @@ fn nav_row(
             .ellipsize(gtk::pango::EllipsizeMode::End)
             .build(),
     );
-    row_box.append(
-        &gtk::Label::builder()
-            .label(count.map(|c| c.to_string()).unwrap_or_default())
-            .css_classes(["nav-count"])
-            .build(),
-    );
+    let count_label = gtk::Label::builder()
+        .label(count.map(|c| c.to_string()).unwrap_or_default())
+        .css_classes(["nav-count"])
+        .build();
     let row = gtk::ListBoxRow::builder()
         .child(&row_box)
         .tooltip_text(label)
         .build();
 
     if let Some(menu) = menu {
+        row.add_css_class("tag-row");
+        // Tuvaldeki gibi: ⋯ yalnızca üzerine gelinince görünür ve sayının
+        // önünde durur; görünmezken yer kaplamaz.
         let button = gtk::MenuButton::builder()
-            .icon_name("view-more-symbolic")
+            .label("⋯")
             .menu_model(&menu)
-            .tooltip_text("İşlemler")
+            .tooltip_text("Etiket işlemleri")
             .valign(gtk::Align::Center)
-            .css_classes(["flat", "circular", "nav-row-menu"])
+            .visible(false)
+            .css_classes(["flat", "nav-row-menu"])
             .build();
         row_box.append(&button);
+        let motion = gtk::EventControllerMotion::new();
+        motion.connect_enter(glib::clone!(
+            #[weak]
+            button,
+            move |_, _, _| button.set_visible(true)
+        ));
+        motion.connect_leave(glib::clone!(
+            #[weak]
+            button,
+            move |_| {
+                if !button.is_active() {
+                    button.set_visible(false);
+                }
+            }
+        ));
+        row.add_controller(motion.clone());
+        button.connect_active_notify(glib::clone!(
+            #[weak]
+            motion,
+            move |button| {
+                if !button.is_active() && !motion.contains_pointer() {
+                    button.set_visible(false);
+                }
+            }
+        ));
         let click = gtk::GestureClick::builder()
             .button(gtk::gdk::BUTTON_SECONDARY)
             .build();
@@ -1449,10 +1476,12 @@ fn nav_row(
             button,
             move |gesture, _, _, _| {
                 gesture.set_state(gtk::EventSequenceState::Claimed);
+                button.set_visible(true);
                 button.popup();
             }
         ));
         row.add_controller(click);
     }
+    row_box.append(&count_label);
     row
 }

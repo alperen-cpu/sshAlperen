@@ -115,8 +115,8 @@ Kullanıcı tuvalin birebir aynısını istedi: öğe, metin, renk, boyut, aral�
 scripts/screenshot.sh` ile; ikisi yan yana. Piksel düzeyinde aynılık (yazı
 yumuşatma, alt piksel) GTK ile HTML arasında mümkün değil; geri kalanı aynı olmalı.
 
-- [ ] Genel: Inter + JetBrains Mono (deb bağımlılığı `fonts-inter`, `fonts-jetbrains-mono`), başlık çubuğunda yeşil logo karosu, "Hostlar"/"SFTP" simge+yazı sekmeleri, oturum sekmesinde harf avatarı + durum noktası, sağda yalnızca "</>" ve "≡" (yayın açıkken "Yayın açık" düğmesi), başlık altında yeşil çizgi yok; güncelleme şeridi (indir/kuruldu/hata durumları)
-- [ ] Kenar çubuğu: 232 px, satır yüksekliği/simgeler, etiket satırında "···" menüsü, kasa kartı ("GNOME Anahtarlığı ile", "Açmak için tıkla")
+- [x] Genel: Inter + JetBrains Mono (deb bağımlılığı `fonts-inter`, `fonts-jetbrains-mono`), başlık çubuğunda yeşil logo karosu, "Hostlar"/"SFTP" simge+yazı sekmeleri, oturum sekmesinde harf avatarı + durum noktası, sağda yalnızca "</>" ve "≡" (yayın açıkken "Yayın açık" düğmesi), başlık altında yeşil çizgi yok; güncelleme şeridi (indir/kuruldu/hata durumları)
+- [x] Kenar çubuğu: 232 px, satır yüksekliği/simgeler, etiket satırında "···" menüsü, kasa kartı ("GNOME Anahtarlığı ile", "Açmak için tıkla")
 - [ ] Ana ekran: arama solda dar + kısayol rozeti, "Yeni host ▾" bölünmüş düğme ve menüsü (Yeni grup/anahtar/parçacık), segmentli görünüm düğmesi, 4 sütun grup ve host kartları, harf avatarı (işletim sisteminin baş harfi, sisteme göre renk), adın önünde erişilebilirlik noktası, kasa kilidi simgesi, "···" menü, kart ipuçları; etiket görünümü başlığı (renk karesi + "12 host etiketli"); kasa kilitli uyarı şeridi
 - [ ] Liste görünümü: tablo başlıkları (AD/ADRES/ETİKETLER/SON BAĞLANTI), onay kutuları, grup başlığında "Tüm hostlar /" kırıntısı, geri düğmesi, grup "···" menüsü (Bu gruba yeni host), "14 host · 3 seçili", seçim şeridi düğmeleri ve "Gruba taşı ▾" menüsü
 - [ ] Durumlar: arama eşleşmedi + "Doğrudan bağlan" + "Bu adresi host olarak kaydet" (YENİ), ilk açılış, boş grup/favori/son, config uyarı bildirimi, sürükle-bırak hedefi, "Geri aç" bildirimi

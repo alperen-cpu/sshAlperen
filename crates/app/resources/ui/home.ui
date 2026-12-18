@@ -8,8 +8,8 @@
   <template class="SshAlperenHomePage" parent="AdwBin">
     <property name="child">
       <object class="AdwOverlaySplitView" id="split_view">
-        <property name="min-sidebar-width">200</property>
-        <property name="max-sidebar-width">260</property>
+        <property name="min-sidebar-width">232</property>
+        <property name="max-sidebar-width">232</property>
 
         <property name="sidebar">
           <object class="GtkBox">
@@ -35,7 +35,7 @@
               <!-- Kasa durumu ve tercihler (home.rs: update_vault_card).
                    Kart Anahtarlık'ı açar; kilitliyse orada kilit açılır. -->
               <object class="GtkBox">
-                <property name="spacing">4</property>
+                <property name="spacing">10</property>
                 <style>
                   <class name="vault-card"/>
                 </style>
@@ -52,7 +52,7 @@
                         <property name="spacing">10</property>
                         <child>
                           <object class="GtkImage" id="vault_icon">
-                            <property name="icon-name">changes-allow-symbolic</property>
+                            <property name="icon-name">sshalperen-unlock-symbolic</property>
                             <property name="valign">center</property>
                             <style>
                               <class name="vault-icon"/>
@@ -68,17 +68,17 @@
                                 <property name="xalign">0</property>
                                 <property name="ellipsize">end</property>
                                 <style>
-                                  <class name="heading"/>
+                                  <class name="vault-title"/>
                                 </style>
                               </object>
                             </child>
                             <child>
                               <object class="GtkLabel" id="vault_subtitle">
                                 <property name="xalign">0</property>
-                                <property name="ellipsize">end</property>
+                                <property name="wrap">true</property>
+                                <property name="wrap-mode">word-char</property>
                                 <style>
-                                  <class name="caption"/>
-                                  <class name="dim-label"/>
+                                  <class name="vault-subtitle"/>
                                 </style>
                               </object>
                             </child>
@@ -90,13 +90,13 @@
                 </child>
                 <child>
                   <object class="GtkButton">
-                    <property name="icon-name">emblem-system-symbolic</property>
+                    <property name="icon-name">sshalperen-settings-symbolic</property>
                     <property name="tooltip-text">Tercihler (Ctrl+,)</property>
                     <property name="action-name">win.preferences</property>
                     <property name="valign">center</property>
                     <style>
                       <class name="flat"/>
-                      <class name="circular"/>
+                      <class name="vault-settings"/>
                     </style>
                   </object>
                 </child>

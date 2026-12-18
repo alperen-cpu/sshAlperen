@@ -15,6 +15,13 @@
   --ls-surface: #ffffff;
   --ls-surface-2: #f7f8fa;
   --ls-hover: #eceef2;
+  --ls-side-hover: #e9ecf0;
+  --ls-banner-bg: #ecfdf5;
+  --ls-banner-line: #a7f3d0;
+  --ls-banner-fg: #065f46;
+  --ls-banner-error-bg: #fef2f2;
+  --ls-banner-error-line: #fecaca;
+  --ls-banner-error-fg: #b42318;
   --ls-selected: #dcf1e9;
   --ls-selected-fg: #065f46;
   --ls-line: #e3e6ea;
@@ -258,11 +265,92 @@ menubutton.titlebar-button > button:checked {
   -gtk-icon-source: -gtk-icontheme("sshalperen-win-close-symbolic");
 }
 
+/* --- Güncelleme şeridi (update_banner.rs) --- */
+
+.update-banner {
+  min-height: 40px;
+  padding: 0 16px 0 20px;
+  background-color: var(--ls-banner-bg);
+  border-bottom: 1px solid var(--ls-banner-line);
+  color: var(--ls-banner-fg);
+  -gtk-icon-size: 16px;
+}
+
+.update-banner.error {
+  background-color: var(--ls-banner-error-bg);
+  border-bottom-color: var(--ls-banner-error-line);
+  color: var(--ls-banner-error-fg);
+}
+
+.update-link {
+  min-height: 0;
+  padding: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--ls-accent);
+  font-weight: 600;
+}
+
+.update-link > label {
+  text-decoration-line: underline;
+}
+
+.update-link:hover {
+  color: var(--ls-selected-fg);
+}
+
+.update-action {
+  min-height: 28px;
+  padding: 0 14px;
+  border-radius: 8px;
+  background-color: var(--ls-accent);
+  color: var(--ls-accent-fg);
+  font-weight: 600;
+}
+
+.update-action:hover {
+  background-color: mix(var(--ls-accent), white, 0.1);
+}
+
+.update-close {
+  min-width: 30px;
+  min-height: 30px;
+  padding: 0;
+  border-radius: 8px;
+  background: none;
+  color: inherit;
+  -gtk-icon-size: 14px;
+}
+
+.update-close:hover {
+  background-color: alpha(currentColor, 0.08);
+}
+
+progressbar.update-progress {
+  min-width: 90px;
+}
+
+progressbar.update-progress > trough {
+  min-width: 90px;
+  min-height: 6px;
+  border-radius: 3px;
+  background-color: var(--ls-banner-line);
+}
+
+progressbar.update-progress > trough > progress {
+  min-height: 6px;
+  border-radius: 3px;
+  background-color: var(--ls-accent);
+}
+
 /* --- Kenar çubuğu (görünümler) --- */
 
 .home-sidebar {
-  padding: 12px 0 10px;
+  padding: 14px 0;
+  background-color: var(--ls-bg);
   box-shadow: inset -1px 0 var(--ls-line);
+  font-size: 13px;
+  color: var(--ls-fg);
 }
 
 /* Hostlar sayfasının içerik alanı beyaz; kenar çubuğu gri kalır. */
@@ -272,22 +360,29 @@ menubutton.titlebar-button > button:checked {
 
 /* Kenar çubuğunun altında kasa durumu ve tercihler. */
 .vault-card {
-  margin: 8px 10px 0;
-  padding: 4px 4px 4px 0;
+  margin: 0 12px;
+  padding: 10px;
   border-radius: 12px;
   background-color: var(--ls-surface);
-  box-shadow: 0 0 0 1px var(--ls-line);
+  box-shadow: inset 0 0 0 1px var(--ls-line);
 }
 
 .vault-button {
-  padding: 4px 8px;
-  border-radius: 10px;
+  padding: 0;
+  min-height: 0;
+  border-radius: 9px;
+  background: none;
+}
+
+.vault-button:hover .vault-title {
+  text-decoration: underline;
 }
 
 .vault-icon {
   min-width: 30px;
   min-height: 30px;
   border-radius: 9px;
+  -gtk-icon-size: 15px;
 }
 
 .vault-icon.open {
@@ -300,19 +395,53 @@ menubutton.titlebar-button > button:checked {
   color: var(--ls-warn-fg);
 }
 
+.vault-title {
+  font-weight: 600;
+  font-size: 13px;
+  color: var(--ls-fg);
+}
+
+.vault-subtitle {
+  font-size: 11.5px;
+  font-weight: 400;
+  color: var(--ls-muted);
+}
+
+.vault-settings {
+  min-width: 30px;
+  min-height: 30px;
+  padding: 0;
+  border-radius: 8px;
+  color: var(--ls-muted);
+  -gtk-icon-size: 16px;
+}
+
+.vault-settings:hover {
+  background-color: var(--ls-hover);
+  color: var(--ls-fg);
+}
+
 .nav-list {
   background-color: transparent;
 }
 
 .nav-list > row {
+  min-height: 34px;
   border-radius: 9px;
-  margin: 1px 10px;
-  padding: 7px 8px 7px 10px;
+  margin: 0 12px 2px;
+  padding: 0 10px;
   color: var(--ls-fg);
+  font-weight: 500;
+  -gtk-icon-size: 16px;
+}
+
+.nav-list > row.tag-row {
+  min-height: 32px;
+  padding: 0 6px 0 10px;
 }
 
 .nav-list > row:hover {
-  background-color: var(--ls-hover);
+  background-color: var(--ls-side-hover);
 }
 
 .nav-list > row:selected {
@@ -321,15 +450,12 @@ menubutton.titlebar-button > button:checked {
   font-weight: 600;
 }
 
-.nav-list > row:selected .nav-count {
-  color: var(--ls-selected-fg);
-}
-
 .nav-list > row.nav-heading {
-  margin: 14px 10px 2px;
-  padding: 2px 12px;
+  min-height: 16px;
+  margin: 17px 16px 8px 22px;
+  padding: 0;
   font-size: 11px;
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: 0.06em;
   color: var(--ls-muted);
   background-color: transparent;
@@ -338,7 +464,8 @@ menubutton.titlebar-button > button:checked {
 
 .nav-count {
   color: var(--ls-muted);
-  font-size: 0.85em;
+  font-size: 12px;
+  font-weight: 400;
   font-feature-settings: "tnum";
 }
 
@@ -347,7 +474,6 @@ menubutton.titlebar-button > button:checked {
 .tag-dot {
   min-width: 8px;
   min-height: 8px;
-  margin: 0 4px;
   border-radius: 3px;
 }
 
@@ -369,16 +495,12 @@ menubutton.titlebar-button > button:checked {
 .tag-chip.tag-c6 { color: #4d7c0f; background-color: alpha(#65a30d, 0.12); }
 .tag-chip.tag-c7 { color: #334155; background-color: alpha(#475569, 0.1); }
 
-.nav-row-menu {
+.nav-row-menu > button {
   min-width: 22px;
   min-height: 22px;
   padding: 0;
-  margin: -6px 0;
-}
-
-/* Menü düğmesi yalnızca üzerine gelinen ya da seçili satırda görünür. */
-.nav-list > row:not(:hover):not(:selected) .nav-row-menu {
-  opacity: 0;
+  border-radius: 6px;
+  color: var(--ls-muted);
 }
 
 .nav-new-group {
@@ -758,6 +880,13 @@ actionbar.selection-bar button.destructive-action {
     --ls-surface: #171b21;
     --ls-surface-2: #1b2027;
     --ls-hover: #20252e;
+    --ls-side-hover: #1d2229;
+    --ls-banner-bg: #0f2a22;
+    --ls-banner-line: #1f4d3f;
+    --ls-banner-fg: #6ee7c0;
+    --ls-banner-error-bg: #2a1414;
+    --ls-banner-error-line: #5b2121;
+    --ls-banner-error-fg: #fca5a5;
     --ls-selected: rgba(79, 209, 165, 0.14);
     --ls-selected-fg: #6ee7c0;
     --ls-line: #262c35;

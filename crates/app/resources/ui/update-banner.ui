@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Başlık çubuğunun altındaki güncelleme şeridi (ADR 0012): yeni sürüm,
+     indirme, kuruldu, hata. Davranış: src/ui/update_banner.rs -->
+<interface>
+  <requires lib="gtk" version="4.0"/>
+  <template class="SshAlperenUpdateBanner" parent="AdwBin">
+    <property name="visible">false</property>
+    <property name="child">
+      <object class="GtkBox" id="strip">
+        <property name="spacing">12</property>
+        <accessibility>
+          <property name="label">Güncelleme durumu</property>
+        </accessibility>
+        <style>
+          <class name="update-banner"/>
+        </style>
+        <child>
+          <object class="GtkImage" id="icon">
+            <property name="icon-name">sshalperen-download-symbolic</property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel" id="title">
+            <property name="hexpand">true</property>
+            <property name="xalign">0</property>
+            <property name="ellipsize">end</property>
+            <property name="use-markup">true</property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkProgressBar" id="progress">
+            <property name="valign">center</property>
+            <property name="visible">false</property>
+            <style>
+              <class name="update-progress"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkButton" id="page_button">
+            <property name="label">Sürüm sayfası</property>
+            <property name="valign">center</property>
+            <style>
+              <class name="update-link"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkButton" id="action_button">
+            <property name="valign">center</property>
+            <style>
+              <class name="update-action"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkButton" id="close_button">
+            <property name="icon-name">sshalperen-close-symbolic</property>
+            <property name="tooltip-text">Şeridi kapat</property>
+            <property name="valign">center</property>
+            <style>
+              <class name="update-close"/>
+            </style>
+          </object>
+        </child>
+      </object>
+    </property>
+  </template>
+</interface>

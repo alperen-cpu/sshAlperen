@@ -16,6 +16,11 @@
         <property name="child">
           <object class="AdwToolbarView">
             <child type="top">
+              <!-- Tek üst çubuk: AdwToolbarView birden çok üst çubuğun
+                   arasına boşluk koyar; başlık ve şerit bu kutuda durur. -->
+              <object class="GtkBox">
+                <property name="orientation">vertical</property>
+                <child>
               <!-- Başlık satırı: soldan sekmeler, sonra düğmeler ve pencere
                    denetimleri (Termius gibi tek satır). AdwHeaderBar kullanılmaz:
                    başlığı ortalamaya çalıştığı için sekmelerin solunda boşluk kalır. -->
@@ -187,11 +192,11 @@
                   </object>
                 </property>
               </object>
-            </child>
-            <!-- Yeni sürüm bildirimi ve güncelleme durumu (ADR 0012). -->
-            <child type="top">
-              <object class="AdwBanner" id="update_banner">
-                <property name="revealed">false</property>
+                </child>
+                <!-- Yeni sürüm bildirimi ve güncelleme durumu (ADR 0012). -->
+                <child>
+                  <object class="SshAlperenUpdateBanner" id="update_banner"/>
+                </child>
               </object>
             </child>
             <property name="content">
