@@ -64,3 +64,10 @@ paketindedir ve sistem güncellemeleriyle yamalanır.
 - Kilit açıkken aynı kullanıcı olarak çalışan bir süreç belleği okuyabilir;
   bu, tehdit modelinin kapsamı dışındadır (SECURITY.md).
 - Senkronizasyon, dışa aktarma, otomatik kilitleme ileride ayrı kararlarla.
+
+## Ek (2026-12-18): parola değiştirirken şu anki parola
+Ana parola değiştirilirken şu anki parola da sorulur. Doğrulama için kod
+yazılmaz: diskteki kasa o parolayla açılır (aynı Argon2id + AEAD denetimi);
+açılmazsa değişiklik yapılmaz ve pencere hatayla yeniden açılır. Kilidi açık
+bırakılmış uygulamadan parolayı bilmeyen biri kasayı kendi parolasına
+geçiremez.

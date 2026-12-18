@@ -244,11 +244,16 @@ impl VaultService {
     }
 
     /// Ana parolayı değiştirir.
-    pub async fn change_password(&self, new_password: Secret) -> Result<(), String> {
+    /// Şu anki parola doğru değilse değiştirmez.
+    pub async fn change_password(
+        &self,
+        current: Secret,
+        new_password: Secret,
+    ) -> Result<(), String> {
         let mut vault = self.imp().unlocked.take().ok_or("Kasa kilitli")?;
         let remembered = new_password.clone();
         let (vault, result) = gtk::gio::spawn_blocking(move || {
-            let r = vault.change_password(&new_password);
+            let r = vault.change_password(&current, &new_password);
             (vault, r)
         })
         .await

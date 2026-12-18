@@ -671,7 +671,7 @@ impl Window {
         match kind {
             "unlock" => vault_ui::show_sample(self, &vault, false),
             "create" => vault_ui::show_sample(self, &vault, true),
-            "change" => vault_ui::change_password(self, &vault, |_| {}),
+            "change" => vault_ui::change_password(self, &vault, || {}),
             "delete" => super::dialogs::confirm(
                 self,
                 "Anahtar silinsin mi?",

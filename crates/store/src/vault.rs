@@ -36,6 +36,8 @@ pub const MIN_PASSWORD_CHARS: usize = 8;
 pub enum VaultError {
     #[error("ana parola yanlış ya da kasa dosyası değiştirilmiş")]
     WrongPassword,
+    #[error("şu anki ana parola yanlış")]
+    WrongCurrentPassword,
     #[error("kasa dosyası bozuk: {0}")]
     Corrupt(String),
     #[error("kasa zaten var")]
@@ -276,7 +278,19 @@ impl UnlockedVault {
 
     /// Ana parolayı değiştirir: yeni tuz, yeni anahtar; dosya yeniden yazılır.
     /// Yavaştır (Argon2).
-    pub fn change_password(&mut self, new_password: &Secret) -> Result<(), VaultError> {
+    pub fn change_password(
+        &mut self,
+        current: &Secret,
+        new_password: &Secret,
+    ) -> Result<(), VaultError> {
+        // Şu anki parola, diskteki kasa onunla açılarak doğrulanır (aynı
+        // Argon2id + AEAD denetimi; karşılaştırma kodu yazılmaz). Açık bırakılmış
+        // uygulamadan parolayı bilmeyen biri kasayı ele geçiremesin.
+        match VaultFile::at(&self.path).unlock(current) {
+            Ok(_) => {}
+            Err(VaultError::WrongPassword) => return Err(VaultError::WrongCurrentPassword),
+            Err(e) => return Err(e),
+        }
         let fresh = Self::new(&self.path, self.params, new_password, self.data.clone())?;
         fresh.save()?;
         *self = fresh;
@@ -378,7 +392,13 @@ mod tests {
             Err(VaultError::WeakPassword)
         ));
         let mut v = f.create(&Secret::new("eski-parola")).unwrap();
-        v.change_password(&Secret::new("yeni-parola")).unwrap();
+        assert!(matches!(
+            v.change_password(&Secret::new("yanlis-parola"), &Secret::new("yeni-parola")),
+            Err(VaultError::WrongCurrentPassword)
+        ));
+        assert!(f.unlock(&Secret::new("eski-parola")).is_ok());
+        v.change_password(&Secret::new("eski-parola"), &Secret::new("yeni-parola"))
+            .unwrap();
         assert!(f.unlock(&Secret::new("eski-parola")).is_err());
         assert!(f.unlock(&Secret::new("yeni-parola")).is_ok());
     }

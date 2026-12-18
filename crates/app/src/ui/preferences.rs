@@ -182,9 +182,8 @@ impl PreferencesDialog {
             self,
             move |_| {
                 let target = dialog.clone();
-                vault_ui::change_password(&dialog, dialog.vault(), move |result| match result {
-                    Ok(()) => target.toast("Ana parola değiştirildi"),
-                    Err(e) => target.toast(&e),
+                vault_ui::change_password(&dialog, dialog.vault(), move || {
+                    target.toast("Ana parola değiştirildi");
                 });
             }
         ));

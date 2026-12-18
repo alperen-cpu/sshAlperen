@@ -117,9 +117,8 @@ fn install_actions(klass: &mut <imp::KeychainPage as ObjectSubclass>::Class) {
     klass.install_action("keychain.unlock", None, |page, _, _| page.unlock());
     klass.install_action("keychain.change-password", None, |page, _, _| {
         let target = page.clone();
-        vault_ui::change_password(page, page.vault(), move |result| match result {
-            Ok(()) => target.toast("Ana parola değiştirildi"),
-            Err(e) => target.toast(&e),
+        vault_ui::change_password(page, page.vault(), move || {
+            target.toast("Ana parola değiştirildi");
         });
     });
     klass.install_action("keychain.backup", None, |page, _, _| {

@@ -231,12 +231,28 @@ fn show(
     dialog.present(Some(&present_on));
 }
 
-/// Ana parolayı değiştirir (kasa açıkken).
+/// Ana parolayı değiştirir (kasa açıkken). Şu anki parola da sorulur;
+/// yanlışsa pencere hatayla yeniden açılır. `on_changed` yalnızca başarıda.
 pub fn change_password(
     parent: &impl IsA<gtk::Widget>,
     vault: &VaultService,
-    on_result: impl Fn(Result<(), String>) + 'static,
+    on_changed: impl Fn() + 'static,
 ) {
+    show_change(
+        parent.clone().upcast(),
+        vault.clone(),
+        None,
+        Rc::new(on_changed),
+    );
+}
+
+fn show_change(
+    parent: gtk::Widget,
+    vault: VaultService,
+    error: Option<String>,
+    on_changed: Rc<dyn Fn()>,
+) {
+    let current = password_row("Şu anki ana parola");
     let first = password_row("Yeni ana parola");
     let second = password_row("Yeni ana parola (tekrar)");
     let dialog = ConfirmDialog::new(
@@ -245,14 +261,17 @@ pub fn change_password(
         "Ana parolayı değiştir",
         &format!("Kasa yeni parolayla yeniden şifrelenir. En az {MIN_PASSWORD_CHARS} karakter."),
     );
-    dialog.add_extra(&fields(&[&first, &second]));
+    dialog.add_extra(&fields(&[&current, &first, &second]));
+    dialog.set_error(error.as_deref());
     dialog.add_response(CANCEL, "Vazgeç", Look::Plain);
     dialog.add_response(OK, "Değiştir", Look::Primary);
     dialog.set_response_enabled(OK, false);
-    for row in [&first, &second] {
+    for row in [&current, &first, &second] {
         row.connect_changed(glib::clone!(
             #[weak]
             dialog,
+            #[weak]
+            current,
             #[weak]
             first,
             #[weak]
@@ -261,27 +280,33 @@ pub fn change_password(
                 let a = first.text();
                 dialog.set_response_enabled(
                     OK,
-                    a.chars().count() >= MIN_PASSWORD_CHARS && a == second.text(),
+                    !current.text().is_empty()
+                        && a.chars().count() >= MIN_PASSWORD_CHARS
+                        && a == second.text(),
                 );
             }
         ));
     }
-    dialog.set_focus(Some(&first));
-    let vault = vault.clone();
-    let on_result = Rc::new(on_result);
+    dialog.set_focus(Some(&current));
+    let present_on = parent.clone();
     dialog.connect_response(move |_, response| {
         if response != OK {
             return;
         }
+        let old = Secret::new(current.text().as_str());
         let password = Secret::new(first.text().as_str());
-        first.set_text("");
-        second.set_text("");
-        let (vault, on_result) = (vault.clone(), on_result.clone());
+        for row in [&current, &first, &second] {
+            row.set_text("");
+        }
+        let (parent, vault, on_changed) = (parent.clone(), vault.clone(), on_changed.clone());
         glib::spawn_future_local(async move {
-            on_result(vault.change_password(password).await);
+            match vault.change_password(old, password).await {
+                Ok(()) => on_changed(),
+                Err(e) => show_change(parent, vault, Some(e), on_changed),
+            }
         });
     });
-    dialog.present(Some(parent));
+    dialog.present(Some(&present_on));
 }
 
 /// Kasayı yedekler (ADR 0018): kaydedilecek yer sorulur, kasa dosyası olduğu
