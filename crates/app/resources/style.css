@@ -28,6 +28,17 @@
   --ls-snippet-bg: #e0f2fe;
   --ls-snippet-fg: #075985;
   --ls-row-alt: #fafbfc;
+  --ls-card: #ffffff;
+  --ls-card-line: #e3e6ea;
+  --ls-field: #f3f4f6;
+  --ls-field-line: #e3e6ea;
+  --ls-seg-on: #ffffff;
+  --ls-star-off: #c3c8cf;
+  --ls-star-on: #b7791f;
+  --ls-vault-warn-bg: #fef3c7;
+  --ls-round-button: #e5e7eb;
+  --ls-hover-line: #cfd5dc;
+  --ls-file-icon: #cbd5e1;
   --ls-side-bg: #f0f2f5;
   --ls-path-fg: #374151;
   --ls-locked-line: #fde68a;
@@ -409,7 +420,7 @@ progressbar.update-progress > trough > progress {
 }
 
 .vault-icon.locked {
-  background-color: var(--ls-warn-bg);
+  background-color: var(--ls-vault-warn-bg);
   color: var(--ls-warn-fg);
 }
 
@@ -570,8 +581,8 @@ menubutton.icon-button > button:hover {
   min-height: 40px;
   padding: 0 13px 0 15px;
   border-radius: 20px;
-  background-color: var(--ls-bg);
-  box-shadow: inset 0 0 0 1px var(--ls-line);
+  background-color: var(--ls-field);
+  box-shadow: inset 0 0 0 1px var(--ls-field-line);
   color: var(--ls-muted);
 }
 
@@ -829,8 +840,8 @@ button.pill.pill-small {
 .view-switch {
   padding: 4px;
   border-radius: 10px;
-  background-color: var(--ls-bg);
-  box-shadow: inset 0 0 0 1px var(--ls-line);
+  background-color: var(--ls-field);
+  box-shadow: inset 0 0 0 1px var(--ls-field-line);
 }
 
 .view-switch > button {
@@ -845,7 +856,7 @@ button.pill.pill-small {
 }
 
 .view-switch > button:checked {
-  background-color: var(--ls-surface);
+  background-color: var(--ls-seg-on);
   box-shadow: 0 1px 2px rgba(16, 24, 40, 0.12);
   color: var(--ls-fg);
 }
@@ -876,8 +887,8 @@ flowbox.host-grid > flowboxchild {
   /* Alt boşluk tuvalde de 5 px: kart 128 px'e sabit, içerik taşar. */
   padding: 12px 8px 5px 14px;
   border-radius: 14px;
-  background-color: var(--ls-surface);
-  box-shadow: inset 0 0 0 1px var(--ls-line), 0 1px 2px rgba(16, 24, 40, 0.05);
+  background-color: var(--ls-card);
+  box-shadow: inset 0 0 0 1px var(--ls-card-line), 0 1px 2px rgba(16, 24, 40, 0.05);
 }
 
 .host-tile.group-tile {
@@ -888,7 +899,7 @@ flowbox.host-grid > flowboxchild {
 
 .host-tile:hover,
 flowbox.host-grid > flowboxchild:hover .host-tile {
-  box-shadow: inset 0 0 0 1px #cfd5dc, 0 4px 14px var(--ls-shadow);
+  box-shadow: inset 0 0 0 1px var(--ls-hover-line), 0 4px 14px var(--ls-shadow);
 }
 
 /* Odaktaki ya da menüsü açık kart: yeşil çerçeve ve hafif hale. */
@@ -936,15 +947,15 @@ menubutton.card-icon > button {
 .card-icon:hover,
 menubutton.card-icon > button:hover,
 menubutton.card-icon > button:checked {
-  background-color: #eef0f3;
+  background-color: var(--ls-row-line);
 }
 
 .favorite-button {
-  color: #c3c8cf;
+  color: var(--ls-star-off);
 }
 
 .favorite-button.is-favorite {
-  color: #b7791f;
+  color: var(--ls-star-on);
 }
 
 .vault-lock {
@@ -963,12 +974,12 @@ menubutton.card-icon > button:checked {
 
 .status-dot.up {
   background-color: #16a34a;
-  box-shadow: 0 0 0 2px #dcfce7;
+  box-shadow: 0 0 0 2px alpha(#16a34a, 0.18);
 }
 
 .status-dot.down {
   background-color: #dc2626;
-  box-shadow: 0 0 0 2px #fee2e2;
+  box-shadow: 0 0 0 2px alpha(#dc2626, 0.18);
 }
 
 /* Liste görünümü: kenarlıklı tablo (host_card.rs: set_list_layout,
@@ -1057,7 +1068,7 @@ checkbutton.selection-mode > check {
   margin: 0;
   padding: 0;
   border-radius: 5px;
-  border: 1.5px solid #c3c8cf;
+  border: 1.5px solid var(--ls-star-off);
   background-color: var(--ls-surface);
   box-shadow: none;
   color: white;
@@ -1455,7 +1466,7 @@ button.crumb:hover {
   min-width: 18px;
   min-height: 18px;
   border-radius: 4px;
-  background-color: #cbd5e1;
+  background-color: var(--ls-file-icon);
 }
 
 .file-icon.dir {
@@ -1790,7 +1801,7 @@ button.transfer-cancel.gone {
     --ls-key-bg: #2a2340;
     --ls-key-fg: #c4b5fd;
     --ls-titlebar-hover: #262c35;
-    --ls-surface: #171b21;
+    --ls-surface: #161a20;
     --ls-surface-2: #1b2027;
     --ls-hover: #20252e;
     --ls-side-hover: #1d2229;
@@ -1803,6 +1814,17 @@ button.transfer-cancel.gone {
     --ls-snippet-bg: #0c2a3a;
     --ls-snippet-fg: #7dd3fc;
     --ls-row-alt: #191d24;
+    --ls-card: #1b2027;
+    --ls-card-line: #2b323c;
+    --ls-field: #1d2229;
+    --ls-field-line: #2b323c;
+    --ls-seg-on: #2b323c;
+    --ls-star-off: #4b5563;
+    --ls-star-on: #f5b83d;
+    --ls-vault-warn-bg: #3a2a12;
+    --ls-round-button: #262c35;
+    --ls-hover-line: #3a424d;
+    --ls-file-icon: #64748b;
     --ls-side-bg: #14181d;
     --ls-path-fg: #cbd2da;
     --ls-locked-line: #5c4515;
@@ -1815,17 +1837,17 @@ button.transfer-cancel.gone {
     --ls-banner-error-bg: #2a1414;
     --ls-banner-error-line: #5b2121;
     --ls-banner-error-fg: #fca5a5;
-    --ls-selected: rgba(79, 209, 165, 0.14);
+    --ls-selected: #123b30;
     --ls-selected-fg: #6ee7c0;
     --ls-line: #262c35;
     --ls-warn-bg: rgba(251, 191, 36, 0.15);
     --ls-warn-fg: #fbbf24;
     --ls-ink: #000000;
-    --ls-fg: #e8eaed;
-    --ls-muted: #9aa3ae;
-    --ls-accent: #4fd1a5;
-    --ls-accent-fg: #0f1115;
-    --ls-accent-text: #4fd1a5;
+    --ls-fg: #e6e9ee;
+    --ls-muted: #9aa3af;
+    --ls-accent: #10a37f;
+    --ls-accent-fg: #04130e;
+    --ls-accent-text: #34d399;
     --ls-star: #f5c451;
     --ls-error: #ff8a80;
     --ls-shadow: rgba(0, 0, 0, 0.35);
@@ -2090,12 +2112,12 @@ list.editor-box > row:last-child {
 }
 
 .host-editor-panel row.entry.error {
-  background-color: #fef2f2;
+  background-color: var(--ls-banner-error-bg);
 }
 
 .host-editor-panel row.entry.error .subtitle,
 .host-editor-panel row.entry.error .title .dim-label {
-  color: #b42318;
+  color: var(--ls-banner-error-fg);
 }
 
 .address-line > box > row.entry {
@@ -2113,8 +2135,8 @@ list.editor-box > row:last-child {
 
 .field-error-row {
   padding: 6px 14px;
-  background-color: #fef2f2;
-  color: #b42318;
+  background-color: var(--ls-banner-error-bg);
+  color: var(--ls-banner-error-fg);
   font-size: 11.5px;
 }
 
@@ -2153,7 +2175,7 @@ list.editor-box > row.tags-line {
 }
 
 list.editor-box > row.tags-line.error {
-  background-color: #fef2f2;
+  background-color: var(--ls-banner-error-bg);
 }
 
 .tags-preview {
@@ -2256,13 +2278,13 @@ button.outline-button:hover {
 .import-card {
   padding: 12px 14px;
   border-radius: 14px;
-  background-color: #f0fdf8;
-  box-shadow: inset 0 0 0 1px #a7f3d0;
+  background-color: var(--ls-banner-bg);
+  box-shadow: inset 0 0 0 1px var(--ls-banner-line);
 }
 
 .import-text {
   font-size: 12px;
-  color: #374151;
+  color: var(--ls-path-fg);
 }
 
 button.danger-outline {
@@ -2271,13 +2293,13 @@ button.danger-outline {
   margin-top: 4px;
   border-radius: 12px;
   background-color: var(--ls-surface);
-  box-shadow: inset 0 0 0 1px #fecaca;
-  color: #b42318;
+  box-shadow: inset 0 0 0 1px var(--ls-banner-error-line);
+  color: var(--ls-banner-error-fg);
   font-weight: 600;
 }
 
 button.danger-outline:hover {
-  background-color: #fef2f2;
+  background-color: var(--ls-banner-error-bg);
 }
 
 /* Sekme sürüklenirken bırakılınca oturumun geleceği yarı (ui/window.rs). */
@@ -2744,7 +2766,7 @@ headerbar.prefs-header windowcontrols button {
 }
 
 headerbar.prefs-header windowcontrols button > image {
-  background-color: #e5e7eb;
+  background-color: var(--ls-round-button);
   color: var(--ls-fg);
   padding: 7px;
   border-radius: 999px;
