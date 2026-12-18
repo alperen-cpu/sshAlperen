@@ -297,6 +297,7 @@ impl SessionGroup {
                 page.remove_css_class(BROADCAST_CLASS);
             }
             page.set_header_visible(pages.len() > 1);
+            page.set_broadcast_badge(broadcast);
             if pages.len() > 1 && Some(page) == focused.as_ref() {
                 page.add_css_class(FOCUSED_CLASS);
             } else {

@@ -121,6 +121,33 @@
                     </style>
                   </object>
                 </child>
+                <!-- Yayın açıkken altta yüzen uyarı (bölmeler turuncu çerçeveli). -->
+                <child type="overlay">
+                  <object class="GtkBox" id="broadcast_strip">
+                    <property name="visible">false</property>
+                    <property name="halign">center</property>
+                    <property name="valign">end</property>
+                    <property name="margin-bottom">18</property>
+                    <property name="spacing">10</property>
+                    <style>
+                      <class name="broadcast-strip"/>
+                    </style>
+                    <child>
+                      <object class="GtkImage">
+                        <property name="icon-name">network-transmit-symbolic</property>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkLabel" id="broadcast_label"/>
+                    </child>
+                    <child>
+                      <object class="GtkButton">
+                        <property name="label">Yayını kapat</property>
+                        <property name="action-name">win.broadcast</property>
+                      </object>
+                    </child>
+                  </object>
+                </child>
               </object>
             </property>
           </object>

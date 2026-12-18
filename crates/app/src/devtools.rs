@@ -6,7 +6,7 @@
 //! Pencere içeriğini GTK'nın kendi çiziminden alır; ekranın geri kalanını
 //! görmez. `SSHALPEREN_SCREENSHOT_ACTIONS=local-tab,edit-host=s:1`: görüntüden
 //! önce bu pencere eylemlerini sırayla çalıştırır (`=` sonrası metin parametre;
-//! `home.` önekli olanlar ana ekranın eylemleridir).
+//! `home.` önekli olanlar ana ekranın eylemleridir; `sftp-tab` SFTP sekmesine geçer).
 //!
 //! `SSHALPEREN_SMOKE=1` (duman testi): normal akışta açılmayan bileşenlerin
 //! şablonlarını bir kez yükler ki şablon/kod uyuşmazlığı yakalansın.
@@ -117,6 +117,13 @@ fn run_actions(window: &gtk::Window, actions: &str) {
             Some((a, p)) => (a, Some(p.to_variant())),
             None => (action, None),
         };
+        // `sftp-tab`: eylem değil; SFTP sekmesine geçer (görüntü için).
+        if action == "sftp-tab" {
+            if let Some(win) = window.downcast_ref::<crate::ui::Window>() {
+                win.select_sftp_tab();
+            }
+            continue;
+        }
         // `home.` ile başlayan eylemler ana ekranındır (ör. `home.select-all`).
         let result = match (
             action.strip_prefix("home."),

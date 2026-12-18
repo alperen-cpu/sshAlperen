@@ -1,108 +1,297 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<!-- Tercihler penceresi düzeni. Davranış: src/ui/preferences.rs -->
+<!-- Tercihler penceresi düzeni: solda bölüm listesi, sağda tek kaydırılabilir
+     sayfada bölümler. Davranış: src/ui/preferences.rs -->
 <interface>
   <requires lib="gtk" version="4.0"/>
   <requires lib="Adw" version="1.0"/>
-  <template class="SshAlperenPreferencesDialog" parent="AdwPreferencesDialog">
+  <template class="SshAlperenPreferencesDialog" parent="AdwDialog">
     <property name="title">Tercihler</property>
-    <property name="search-enabled">false</property>
-    <child>
-      <object class="AdwPreferencesPage">
-        <property name="title">Genel</property>
-        <property name="icon-name">preferences-system-symbolic</property>
-        <property name="banner">
-          <object class="AdwBanner" id="not_persistent_banner">
-            <property name="title">Ayar dosyası okunamadığı için değişiklikler yalnızca bu oturumda geçerli</property>
-          </object>
-        </property>
-
+    <property name="content-width">780</property>
+    <property name="content-height">560</property>
+    <property name="child">
+      <object class="GtkBox">
+        <style>
+          <class name="prefs"/>
+        </style>
         <child>
-          <object class="AdwPreferencesGroup">
-            <property name="title">Görünüm</property>
+          <object class="GtkBox">
+            <property name="orientation">vertical</property>
+            <property name="width-request">200</property>
+            <style>
+              <class name="prefs-sidebar"/>
+            </style>
             <child>
-              <object class="AdwComboRow" id="color_scheme_row">
-                <property name="title">Renk şeması</property>
-                <property name="model">
-                  <object class="GtkStringList">
-                    <items>
-                      <!-- Sıra src/ui/preferences.rs içindeki COLOR_SCHEMES ile aynı. -->
-                      <item>Sistemi izle</item>
-                      <item>Açık</item>
-                      <item>Koyu</item>
-                    </items>
-                  </object>
-                </property>
+              <object class="GtkLabel">
+                <property name="label">Tercihler</property>
+                <property name="xalign">0</property>
+                <style>
+                  <class name="prefs-title"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkListBox" id="section_list">
+                <property name="selection-mode">browse</property>
+                <property name="vexpand">true</property>
+                <property name="valign">start</property>
+                <accessibility>
+                  <property name="label">Tercih bölümleri</property>
+                </accessibility>
+                <style>
+                  <class name="navigation-sidebar"/>
+                  <class name="nav-list"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkLabel" id="version_label">
+                <property name="xalign">0</property>
+                <property name="vexpand">true</property>
+                <property name="valign">end</property>
+                <style>
+                  <class name="dim-label"/>
+                  <class name="caption"/>
+                  <class name="prefs-version"/>
+                </style>
               </object>
             </child>
           </object>
         </child>
-
         <child>
-          <object class="AdwPreferencesGroup">
-            <property name="title">Terminal</property>
-            <child>
-              <object class="AdwSwitchRow" id="system_font_row">
-                <property name="title">Sistemin eş aralıklı yazı tipini kullan</property>
+          <object class="AdwToolbarView">
+            <property name="hexpand">true</property>
+            <child type="top">
+              <object class="AdwHeaderBar">
+                <property name="show-title">false</property>
               </object>
             </child>
-            <child>
-              <object class="AdwActionRow" id="font_row">
-                <property name="title">Yazı tipi</property>
-                <child>
-                  <object class="GtkFontDialogButton" id="font_button">
-                    <property name="valign">center</property>
-                    <property name="use-font">true</property>
-                    <property name="level">font</property>
-                    <property name="dialog">
-                      <object class="GtkFontDialog" id="font_dialog">
-                        <property name="title">Terminal yazı tipi</property>
+            <child type="top">
+              <object class="AdwBanner" id="not_persistent_banner">
+                <property name="title">Ayar dosyası okunamadığı için değişiklikler yalnızca bu oturumda geçerli</property>
+              </object>
+            </child>
+            <property name="content">
+              <object class="GtkScrolledWindow" id="scroller">
+                <property name="hscrollbar-policy">never</property>
+                <property name="vexpand">true</property>
+                <property name="child">
+                  <object class="AdwClamp">
+                    <property name="maximum-size">620</property>
+                    <property name="child">
+                      <object class="GtkBox" id="sections">
+                        <property name="orientation">vertical</property>
+                        <property name="spacing">24</property>
+                        <style>
+                          <class name="prefs-content"/>
+                        </style>
+
+                        <child>
+                          <object class="AdwPreferencesGroup" id="appearance_group">
+                            <property name="title">Görünüm</property>
+                            <child>
+                              <object class="AdwPreferencesRow">
+                                <property name="activatable">false</property>
+                                <property name="title">Renk şeması</property>
+                                <property name="child">
+                                  <object class="GtkBox">
+                                    <property name="orientation">vertical</property>
+                                    <property name="spacing">10</property>
+                                    <style>
+                                      <class name="scheme-row"/>
+                                    </style>
+                                    <child>
+                                      <object class="GtkLabel">
+                                        <property name="label">Renk şeması</property>
+                                        <property name="xalign">0</property>
+                                      </object>
+                                    </child>
+                                    <child>
+                                      <!-- Sıra src/ui/preferences.rs içindeki COLOR_SCHEMES ile aynı. -->
+                                      <object class="GtkBox">
+                                        <property name="spacing">10</property>
+                                        <property name="homogeneous">true</property>
+                                        <child>
+                                          <object class="GtkToggleButton" id="scheme_system">
+                                            <property name="tooltip-text">Sistemi izle</property>
+                                            <style>
+                                              <class name="scheme-button"/>
+                                            </style>
+                                            <property name="child">
+                                              <object class="GtkBox">
+                                                <property name="orientation">vertical</property>
+                                                <property name="spacing">6</property>
+                                                <child>
+                                                  <object class="GtkBox">
+                                                    <property name="homogeneous">true</property>
+                                                    <style>
+                                                      <class name="scheme-swatch"/>
+                                                    </style>
+                                                    <child>
+                                                      <object class="GtkBox">
+                                                        <style>
+                                                          <class name="scheme-light"/>
+                                                        </style>
+                                                      </object>
+                                                    </child>
+                                                    <child>
+                                                      <object class="GtkBox">
+                                                        <style>
+                                                          <class name="scheme-dark"/>
+                                                        </style>
+                                                      </object>
+                                                    </child>
+                                                  </object>
+                                                </child>
+                                                <child>
+                                                  <object class="GtkLabel">
+                                                    <property name="label">Sistemi izle</property>
+                                                  </object>
+                                                </child>
+                                              </object>
+                                            </property>
+                                          </object>
+                                        </child>
+                                        <child>
+                                          <object class="GtkToggleButton" id="scheme_light">
+                                            <property name="group">scheme_system</property>
+                                            <property name="tooltip-text">Açık</property>
+                                            <style>
+                                              <class name="scheme-button"/>
+                                            </style>
+                                            <property name="child">
+                                              <object class="GtkBox">
+                                                <property name="orientation">vertical</property>
+                                                <property name="spacing">6</property>
+                                                <child>
+                                                  <object class="GtkBox">
+                                                    <property name="homogeneous">true</property>
+                                                    <style>
+                                                      <class name="scheme-swatch"/>
+                                                      <class name="scheme-light"/>
+                                                    </style>
+                                                  </object>
+                                                </child>
+                                                <child>
+                                                  <object class="GtkLabel">
+                                                    <property name="label">Açık</property>
+                                                  </object>
+                                                </child>
+                                              </object>
+                                            </property>
+                                          </object>
+                                        </child>
+                                        <child>
+                                          <object class="GtkToggleButton" id="scheme_dark">
+                                            <property name="group">scheme_system</property>
+                                            <property name="tooltip-text">Koyu</property>
+                                            <style>
+                                              <class name="scheme-button"/>
+                                            </style>
+                                            <property name="child">
+                                              <object class="GtkBox">
+                                                <property name="orientation">vertical</property>
+                                                <property name="spacing">6</property>
+                                                <child>
+                                                  <object class="GtkBox">
+                                                    <property name="homogeneous">true</property>
+                                                    <style>
+                                                      <class name="scheme-swatch"/>
+                                                      <class name="scheme-dark"/>
+                                                    </style>
+                                                  </object>
+                                                </child>
+                                                <child>
+                                                  <object class="GtkLabel">
+                                                    <property name="label">Koyu</property>
+                                                  </object>
+                                                </child>
+                                              </object>
+                                            </property>
+                                          </object>
+                                        </child>
+                                      </object>
+                                    </child>
+                                  </object>
+                                </property>
+                              </object>
+                            </child>
+                          </object>
+                        </child>
+
+                        <child>
+                          <object class="AdwPreferencesGroup" id="terminal_group">
+                            <property name="title">Terminal</property>
+                            <child>
+                              <object class="AdwSwitchRow" id="system_font_row">
+                                <property name="title">Sistemin eş aralıklı yazı tipini kullan</property>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="AdwActionRow" id="font_row">
+                                <property name="title">Yazı tipi</property>
+                                <child>
+                                  <object class="GtkFontDialogButton" id="font_button">
+                                    <property name="valign">center</property>
+                                    <property name="use-font">true</property>
+                                    <property name="level">font</property>
+                                    <property name="dialog">
+                                      <object class="GtkFontDialog" id="font_dialog">
+                                        <property name="title">Terminal yazı tipi</property>
+                                      </object>
+                                    </property>
+                                  </object>
+                                </child>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="AdwSpinRow" id="scrollback_row">
+                                <property name="title">Kaydırma geçmişi</property>
+                                <property name="subtitle">Sekme başına tutulan satır sayısı</property>
+                                <property name="adjustment">
+                                  <object class="GtkAdjustment">
+                                    <property name="lower">0</property>
+                                    <property name="upper">100000</property>
+                                    <property name="step-increment">1000</property>
+                                    <property name="page-increment">10000</property>
+                                  </object>
+                                </property>
+                              </object>
+                            </child>
+                          </object>
+                        </child>
+
+                        <child>
+                          <object class="AdwPreferencesGroup" id="hosts_group">
+                            <property name="title">Hostlar</property>
+                            <child>
+                              <object class="AdwSwitchRow" id="reachability_row">
+                                <property name="title">Erişilebilirliği göster</property>
+                                <property name="subtitle">Kartlardaki nokta: açılışta ve 10 dakikada bir hostun SSH portuna yalnızca bağlantı denenir, oturum açılmaz. Atlama sunucusu ya da ProxyCommand kullanan hostlar denenmez</property>
+                              </object>
+                            </child>
+                          </object>
+                        </child>
+
+                        <child>
+                          <object class="AdwPreferencesGroup" id="updates_group">
+                            <property name="title">Güncellemeler</property>
+                            <child>
+                              <object class="AdwSwitchRow" id="check_updates_row">
+                                <property name="title">Yeni sürümleri denetle</property>
+                                <property name="subtitle">Açılışta ve günde bir kez GitHub'a son sürüm sorulur; başka bilgi gönderilmez</property>
+                              </object>
+                            </child>
+                          </object>
+                        </child>
                       </object>
                     </property>
                   </object>
-                </child>
-              </object>
-            </child>
-            <child>
-              <object class="AdwSpinRow" id="scrollback_row">
-                <property name="title">Kaydırma geçmişi</property>
-                <property name="subtitle">Sekme başına tutulan satır sayısı</property>
-                <property name="adjustment">
-                  <object class="GtkAdjustment">
-                    <property name="lower">0</property>
-                    <property name="upper">100000</property>
-                    <property name="step-increment">1000</property>
-                    <property name="page-increment">10000</property>
-                  </object>
                 </property>
               </object>
-            </child>
-          </object>
-        </child>
-
-        <child>
-          <object class="AdwPreferencesGroup">
-            <property name="title">Hostlar</property>
-            <child>
-              <object class="AdwSwitchRow" id="reachability_row">
-                <property name="title">Erişilebilirliği göster</property>
-                <property name="subtitle">Kartlardaki nokta: açılışta ve 10 dakikada bir hostun SSH portuna yalnızca bağlantı denenir, oturum açılmaz. Atlama sunucusu ya da ProxyCommand kullanan hostlar denenmez</property>
-              </object>
-            </child>
-          </object>
-        </child>
-
-        <child>
-          <object class="AdwPreferencesGroup">
-            <property name="title">Güncellemeler</property>
-            <child>
-              <object class="AdwSwitchRow" id="check_updates_row">
-                <property name="title">Yeni sürümleri denetle</property>
-                <property name="subtitle">Açılışta ve günde bir kez GitHub'a son sürüm sorulur; başka bilgi gönderilmez</property>
-              </object>
-            </child>
+            </property>
           </object>
         </child>
       </object>
-    </child>
+    </property>
   </template>
 </interface>

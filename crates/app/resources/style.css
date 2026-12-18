@@ -494,7 +494,34 @@ actionbar.selection-bar button.destructive-action {
 }
 
 .location-button {
-  padding: 4px 10px;
+  padding: 4px 12px 4px 8px;
+  border-radius: 9px;
+  background-color: var(--ls-surface-2);
+  box-shadow: inset 0 0 0 1px var(--ls-line);
+}
+
+/* Paneller gri zemin üstünde ayrı kartlar (yeni arayüz). */
+.sftp-page {
+  background-color: var(--ls-bg);
+}
+
+.file-pane {
+  margin: 8px;
+  border-radius: 14px;
+  background-color: var(--ls-surface);
+  box-shadow: 0 0 0 1px var(--ls-line);
+}
+
+.file-pane .file-list,
+.file-pane .file-list > header > button {
+  background-color: transparent;
+}
+
+.file-pane .file-list > header > button {
+  font-size: 0.85em;
+  font-weight: 600;
+  color: var(--ls-muted);
+  border-bottom: 1px solid var(--ls-line);
 }
 
 .path-entry {
@@ -503,10 +530,6 @@ actionbar.selection-bar button.destructive-action {
 
 .location-chooser {
   padding: 4px 8px 12px;
-}
-
-.file-list {
-  background-color: var(--ls-surface);
 }
 
 /* Başka panelden ya da dosya yöneticisinden sürüklenen öğe üstteyken. */
@@ -520,12 +543,17 @@ actionbar.selection-bar button.destructive-action {
 }
 
 .sftp-page paned > separator {
-  background-color: var(--ls-line);
+  background: none;
+  border: none;
+  box-shadow: none;
+  min-width: 2px;
 }
 
 .transfers {
-  background-color: var(--ls-surface-2);
-  box-shadow: inset 0 1px var(--ls-line);
+  margin: 0 8px 8px;
+  border-radius: 14px;
+  background-color: var(--ls-surface);
+  box-shadow: 0 0 0 1px var(--ls-line);
 }
 
 .transfers-bar {
@@ -578,7 +606,7 @@ actionbar.selection-bar button.destructive-action {
 /* Oturum bitince terminalin üstündeki şerit (terminal_page.rs). */
 .session-bar {
   padding: 6px 12px;
-  background-color: alpha(@accent_bg_color, 0.18);
+  background-color: alpha(var(--ls-accent), 0.14);
   border-bottom: 1px solid alpha(@borders, 0.6);
 }
 
@@ -591,14 +619,14 @@ actionbar.selection-bar button.destructive-action {
 /* Bölünmüş ekran: odaktaki bölme ince vurgu çizgisiyle belli olur
    (yalnızca birden çok bölme varken; ui/session_group.rs). */
 .focused-pane {
-  outline: 1px solid alpha(@accent_color, 0.7);
+  outline: 1px solid alpha(var(--ls-accent), 0.7);
   outline-offset: -1px;
 }
 
 /* Sekme sürüklenirken bırakılınca oturumun geleceği yarı (ui/window.rs). */
 .drop-preview {
-  background-color: alpha(@accent_bg_color, 0.25);
-  border: 2px solid alpha(@accent_bg_color, 0.8);
+  background-color: alpha(var(--ls-accent), 0.18);
+  border: 2px dashed alpha(var(--ls-accent), 0.85);
   border-radius: 8px;
 }
 
@@ -612,7 +640,7 @@ actionbar.selection-bar button.destructive-action {
 }
 
 .focused-pane .pane-header {
-  background-color: alpha(@accent_bg_color, 0.15);
+  background-color: alpha(var(--ls-accent), 0.12);
 }
 
 /* Yayın açık (session_group.rs): yazılanlar tüm bölmelere gider; turuncu çerçeve. */
@@ -633,8 +661,8 @@ actionbar.selection-bar button.destructive-action {
 
 /* Bölme sürüklenirken sekme çubuğu: bırakınca ayrı sekme olur. */
 .app-titlebar.drop-new-tab {
-  background-color: alpha(@accent_bg_color, 0.25);
-  box-shadow: inset 0 0 0 2px alpha(@accent_bg_color, 0.8);
+  background-color: alpha(var(--ls-accent), 0.18);
+  box-shadow: inset 0 0 0 2px alpha(var(--ls-accent), 0.85);
 }
 
 /* Koyu temada etiket çiplerinin yazısı açık tonda. */
@@ -693,4 +721,130 @@ actionbar.selection-bar button.destructive-action {
   border-radius: 8px;
   background: var(--ls-selected);
   color: var(--ls-selected-fg);
+}
+
+/* Bölme başlığı: harf avatarı ve yayın rozeti (terminal_page.rs). */
+.pane-avatar {
+  min-width: 16px;
+  min-height: 16px;
+  border-radius: 4px;
+  font-size: 0.7em;
+  font-weight: 700;
+  color: white;
+  background-color: #475569;
+}
+.pane-avatar.tag-c0 { background-color: #dc2626; }
+.pane-avatar.tag-c1 { background-color: #d97706; }
+.pane-avatar.tag-c2 { background-color: #2563eb; }
+.pane-avatar.tag-c3 { background-color: #7c3aed; }
+.pane-avatar.tag-c4 { background-color: #0891b2; }
+.pane-avatar.tag-c5 { background-color: #db2777; }
+.pane-avatar.tag-c6 { background-color: #65a30d; }
+.pane-avatar.tag-c7 { background-color: #475569; }
+
+.pane-title {
+  font-weight: 600;
+  margin: 0 4px 0 2px;
+}
+
+.broadcast-badge {
+  padding: 1px 7px;
+  border-radius: 5px;
+  font-size: 0.8em;
+  font-weight: 700;
+  color: #9a3412;
+  background-color: #ffedd5;
+}
+
+@media (prefers-color-scheme: dark) {
+  .broadcast-badge {
+    color: #fdba74;
+    background-color: #431407;
+  }
+}
+
+/* Yayın açıkken altta yüzen uyarı (window.ui). */
+.broadcast-strip {
+  padding: 6px 6px 6px 14px;
+  border-radius: 12px;
+  color: #fed7aa;
+  background-color: #431407;
+  border: 1px solid #9a3412;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+}
+
+.broadcast-strip button {
+  color: white;
+  background-color: #c2410c;
+  font-weight: 600;
+}
+
+.broadcast-strip button:hover {
+  background-color: #ea580c;
+}
+
+/* Tercihler: solda bölüm listesi (preferences.ui). */
+.prefs-sidebar {
+  padding: 18px 10px 14px;
+  background-color: var(--ls-bg);
+  border-right: 1px solid var(--ls-line);
+}
+
+.prefs-title {
+  font-weight: 700;
+  font-size: 1.1em;
+  margin: 0 8px 12px;
+}
+
+.prefs-sidebar .nav-list {
+  background: none;
+}
+
+.prefs-version {
+  margin: 0 8px;
+}
+
+.prefs-content {
+  padding: 4px 24px 28px;
+}
+
+.scheme-row {
+  padding: 14px 16px;
+}
+
+.scheme-button {
+  padding: 8px;
+  border-radius: 12px;
+  background: none;
+  box-shadow: inset 0 0 0 1px var(--ls-line);
+}
+
+.scheme-button:checked {
+  background-color: var(--ls-selected);
+  color: var(--ls-selected-fg);
+  box-shadow: inset 0 0 0 2px var(--ls-accent);
+}
+
+.scheme-swatch {
+  min-height: 46px;
+  border-radius: 8px;
+  box-shadow: 0 0 0 1px var(--ls-line);
+}
+
+.scheme-swatch > box:first-child {
+  border-radius: 8px 0 0 8px;
+}
+
+.scheme-swatch > box:last-child {
+  border-radius: 0 8px 8px 0;
+}
+
+.scheme-light {
+  background-color: #f3f4f6;
+  background-image: linear-gradient(to bottom, #e8eaee 30%, #ffffff 30%);
+}
+
+.scheme-dark {
+  background-color: #111419;
+  background-image: linear-gradient(to bottom, #0d1014 30%, #171b21 30%);
 }

@@ -22,6 +22,7 @@ use gtk::glib::subclass::Signal;
 use gtk::{gdk, gio, glib, pango};
 use vte4::prelude::*;
 
+use super::host_card::tag_color_class;
 use super::palette;
 
 mod imp {
@@ -35,6 +36,12 @@ mod imp {
         /// Bölünmüş ekrandaki başlık şeridi (tek bölmede gizli).
         pub header: gtk::Box,
         pub header_label: gtk::Label,
+        /// Başlık şeridinde adın baş harfi (renk addan türetilir).
+        pub header_avatar: gtk::Label,
+        /// Başlık şeridinde adres (`user@host`; başlık zaten adresse gizli).
+        pub header_address: gtk::Label,
+        /// Yayın açıkken görünen "YAYIN" rozeti.
+        pub header_badge: gtk::Label,
         pub bar_label: gtk::Label,
         pub spec: OnceCell<SessionSpec>,
         pub command: OnceCell<CommandLine>,
@@ -231,10 +238,24 @@ impl TerminalPage {
         ));
         let grip = gtk::Image::from_icon_name("list-drag-handle-symbolic");
         grip.add_css_class("dim-label");
+        let avatar = &imp.header_avatar;
+        avatar.set_valign(gtk::Align::Center);
+        avatar.add_css_class("pane-avatar");
         let label = &imp.header_label;
-        label.set_hexpand(true);
         label.set_xalign(0.0);
         label.set_ellipsize(pango::EllipsizeMode::End);
+        label.add_css_class("pane-title");
+        let address = &imp.header_address;
+        address.set_xalign(0.0);
+        address.set_hexpand(true);
+        address.set_ellipsize(pango::EllipsizeMode::End);
+        address.add_css_class("dim-label");
+        let badge = &imp.header_badge;
+        badge.set_label("YAYIN");
+        badge.set_visible(false);
+        badge.set_valign(gtk::Align::Center);
+        badge.set_tooltip_text(Some("Yazdıkların bu sekmedeki tüm bölmelere gidiyor"));
+        badge.add_css_class("broadcast-badge");
         let detach = gtk::Button::builder()
             .icon_name("window-new-symbolic")
             .tooltip_text("Ayrı sekmeye al")
@@ -256,7 +277,10 @@ impl TerminalPage {
             move |_| page.emit_by_name::<()>("close-requested", &[])
         ));
         header.append(&grip);
+        header.append(avatar);
         header.append(label);
+        header.append(address);
+        header.append(badge);
         header.append(&detach);
         header.append(&close);
 
@@ -284,8 +308,28 @@ impl TerminalPage {
     /// Başlık şeridi yalnızca ekran bölünmüşken görünür (`SessionGroup`).
     pub fn set_header_visible(&self, visible: bool) {
         let imp = self.imp();
-        imp.header_label.set_label(&self.title());
+        let title = self.title();
+        imp.header_label.set_label(&title);
+        let initial: String = title
+            .chars()
+            .next()
+            .into_iter()
+            .flat_map(char::to_uppercase)
+            .collect();
+        imp.header_avatar.set_label(&initial);
+        imp.header_avatar
+            .set_css_classes(&["pane-avatar", tag_color_class(&title)]);
+        let address = self
+            .spec()
+            .and_then(SessionSpec::subtitle)
+            .unwrap_or_default();
+        imp.header_address.set_label(&address);
         imp.header.set_visible(visible);
+    }
+
+    /// Yayın açıkken başlık şeridindeki rozet (`SessionGroup`).
+    pub fn set_broadcast_badge(&self, on: bool) {
+        self.imp().header_badge.set_visible(on);
     }
 
     pub fn connect_detach_requested<F: Fn(&Self) + 'static>(&self, f: F) -> glib::SignalHandlerId {

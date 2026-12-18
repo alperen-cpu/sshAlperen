@@ -97,6 +97,10 @@ mod imp {
         #[template_child]
         pub drop_preview: TemplateChild<gtk::Box>,
         #[template_child]
+        pub broadcast_strip: TemplateChild<gtk::Box>,
+        #[template_child]
+        pub broadcast_label: TemplateChild<gtk::Label>,
+        #[template_child]
         pub update_banner: TemplateChild<adw::Banner>,
         #[template_child]
         pub broadcast_button: TemplateChild<gtk::ToggleButton>,
@@ -1614,6 +1618,11 @@ impl Window {
             action.set_state(&broadcasting.to_variant());
         }
         self.imp().broadcast_button.set_visible(split);
+        let panes = self.current_group().map_or(0, |g| g.pages().len());
+        self.imp()
+            .broadcast_label
+            .set_label(&format!("Yazdıkların bu sekmedeki {panes} bölmeye gidiyor"));
+        self.imp().broadcast_strip.set_visible(broadcasting);
         self.imp().snippets_button.set_sensitive(on_session);
         if let Some(action) = self
             .lookup_action(win::DETACH_PANE)

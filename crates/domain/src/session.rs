@@ -238,6 +238,18 @@ impl SessionSpec {
         }
     }
 
+    /// Başlığın yanında gösterilecek adres (başlık zaten adresse yok).
+    pub fn subtitle(&self) -> Option<String> {
+        match self {
+            SessionSpec::Ssh {
+                title: Some(t),
+                destination,
+                ..
+            } => Some(destination.display_name()).filter(|d| d != t),
+            _ => None,
+        }
+    }
+
     /// Bu oturumun komut satırını üretir. Uygulamadaki **tek** argv üretim noktasıdır.
     ///
     /// Güvenlik: hedef her zaman `--` ayracından sonra gelir, kullanıcı adı ve
@@ -541,6 +553,29 @@ mod tests {
 
     fn argv(spec: &SessionSpec) -> Vec<String> {
         spec.command(&programs(), None).argv().to_vec()
+    }
+
+    #[test]
+    fn subtitle_shows_address_only_when_titled_differently() {
+        let dest = Destination::parse_address("deploy@10.0.1.11").unwrap();
+        let titled = SessionSpec::Ssh {
+            destination: dest.clone(),
+            title: Some("web-01".into()),
+            host: None,
+            identity: None,
+            jump: None,
+        };
+        assert_eq!(titled.subtitle().as_deref(), Some("deploy@10.0.1.11"));
+        assert_eq!(SessionSpec::ssh(dest).subtitle(), None);
+        let alias = SessionSpec::Ssh {
+            destination: Destination::Alias(HostAlias::new("db").unwrap()),
+            title: Some("db".into()),
+            host: None,
+            identity: None,
+            jump: None,
+        };
+        assert_eq!(alias.subtitle(), None);
+        assert_eq!(SessionSpec::LocalShell.subtitle(), None);
     }
 
     #[test]
