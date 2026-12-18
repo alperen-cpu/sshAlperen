@@ -858,3 +858,33 @@ actionbar.selection-bar button.destructive-action {
 .usage-chips {
   margin: 6px 0;
 }
+
+/* Uyarı pencereleri (AdwAlertDialog): beyaz zemin, dolu renkli düğmeler. */
+dialog.alert {
+  --dialog-bg-color: var(--ls-surface);
+}
+
+dialog.alert > floating-sheet > sheet {
+  border-radius: 18px;
+}
+
+dialog.alert .response-area button {
+  border-radius: 11px;
+}
+
+dialog.alert .response-area button.destructive,
+dialog.alert .response-area button.destructive-action {
+  color: white;
+  background-color: #b42318;
+}
+
+dialog.alert .response-area button.destructive:hover,
+dialog.alert .response-area button.destructive-action:hover {
+  background-color: #c9301f;
+}
+
+dialog.alert .response-area button.suggested,
+dialog.alert .response-area button.suggested-action {
+  color: white;
+  background-color: var(--ls-accent);
+}

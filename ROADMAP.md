@@ -107,6 +107,29 @@ Tasarım tuvali: https://claude.ai/artifact/TyAL4L89BX3AVn2gdwbeKc (tüm ekranla
 - [x] Kart menüsünde "SFTP'de aç" (`win.open-sftp`: SFTP sekmesine geçer, hostu sağ panelde açar); host panelinde kasa anahtarı seçiliyken önizleme başlığı `-i`nin bağlanırken ekleneceğini söyler
 - Tasarımda önerilen, sonraya kalanlar: kısayol penceresi ve "Hakkında" (Faz 2'deki kısayol maddesiyle birlikte), anahtarı sunucuya yükleme ve kasa yedeği/otomatik kilit (Faz 2'de zaten var), SFTP'de "hepsine uygula" ve yerelde açma, ana parola değiştirirken eski parolayı sorma, parola gücü çubuğu, aramadaki adresi host olarak kaydetme
 
+### Tuvalle birebir uyum (2026-12-18'de istendi)
+
+Kullanıcı tuvalin birebir aynısını istedi: öğe, metin, renk, boyut, aralık,
+"YENİ" önerileri dahil. Karşılaştırma: tuval Chrome'da 1280×800 çizilir
+(`dc-runtime.js` ile), uygulama `SSHALPEREN_SCREENSHOT_SIZE=1280x800
+scripts/screenshot.sh` ile; ikisi yan yana. Piksel düzeyinde aynılık (yazı
+yumuşatma, alt piksel) GTK ile HTML arasında mümkün değil; geri kalanı aynı olmalı.
+
+- [ ] Genel: Inter + JetBrains Mono (deb bağımlılığı `fonts-inter`, `fonts-jetbrains-mono`), başlık çubuğunda yeşil logo karosu, "Hostlar"/"SFTP" simge+yazı sekmeleri, oturum sekmesinde harf avatarı + durum noktası, sağda yalnızca "</>" ve "≡" (yayın açıkken "Yayın açık" düğmesi), başlık altında yeşil çizgi yok; güncelleme şeridi (indir/kuruldu/hata durumları)
+- [ ] Kenar çubuğu: 232 px, satır yüksekliği/simgeler, etiket satırında "···" menüsü, kasa kartı ("GNOME Anahtarlığı ile", "Açmak için tıkla")
+- [ ] Ana ekran: arama solda dar + kısayol rozeti, "Yeni host ▾" bölünmüş düğme ve menüsü (Yeni grup/anahtar/parçacık), segmentli görünüm düğmesi, 4 sütun grup ve host kartları, harf avatarı (işletim sisteminin baş harfi, sisteme göre renk), adın önünde erişilebilirlik noktası, kasa kilidi simgesi, "···" menü, kart ipuçları; etiket görünümü başlığı (renk karesi + "12 host etiketli"); kasa kilitli uyarı şeridi
+- [ ] Liste görünümü: tablo başlıkları (AD/ADRES/ETİKETLER/SON BAĞLANTI), onay kutuları, grup başlığında "Tüm hostlar /" kırıntısı, geri düğmesi, grup "···" menüsü (Bu gruba yeni host), "14 host · 3 seçili", seçim şeridi düğmeleri ve "Gruba taşı ▾" menüsü
+- [ ] Durumlar: arama eşleşmedi + "Doğrudan bağlan" + "Bu adresi host olarak kaydet" (YENİ), ilk açılış, boş grup/favori/son, config uyarı bildirimi, sürükle-bırak hedefi, "Geri aç" bildirimi
+- [ ] Host paneli: başlıkta avatar, Ad / Adres+Kullanıcı yan yana / komut önizlemesi tek kutuda, "Şifreli kasada", tam genişlik Parola/Anahtarlıktan/Anahtar dosyası, SSH anahtarı açılır satırı, anahtar parolası, Ara sunucu; DÜZEN: Grup, satır içi etiket girişi, Favori; config hostu salt okunur + "Uygulamaya aktar" kartı; kasa kilitli kartı; satır içi hata; grup seçici açılır listesi, "Yeni grup adı"
+- [ ] Menüler ve küçük diyaloglar: ana menü (Klavye kısayolları ve Hakkında YENİ), config hostu kart menüsü, ad sorma diyalogları (açıklama metinleriyle)
+- [ ] Anahtarlık: başlıkta "···" kasa menüsü (Kasayı yedekle, Otomatik kilitle YENİ), "Yeni anahtar ▾", kart düzeni, panel ("Sunucuya yükle…" YENİ), durumlar
+- [ ] Parçacıklar: satırda "···", uyarı metni, panel düzeni
+- [ ] Terminal: bölme başlığı ölçüleri, yayın düğmesi, parçacık açılır penceresi, bağlanıyor/koptu/başlatılamadı ekranları, sürükleme önizlemesi
+- [ ] SFTP: yer düğmesi avatarı, kırıntılı yol, aktif panel çerçevesi, satır stilleri, sağ tık menüsü ("Yerelde aç ve düzenle" YENİ), bırakma hedefi, aktarım satırları, yer seç listesi, durumlar, çakışma sorusu ("hepsine uygula" YENİ)
+- [ ] Diyaloglar: simgeli sola hizalı başlık, alanlar, parola gücü çubuğu, "Şu anki ana parola" (YENİ), host anahtarı doğrulama, kapatma/çıkış/güncelleme/silme onayları, bildirimler
+- [ ] Tercihler: başlıkta uyarı kutusu, "Kasa" bölümü, ölçüler
+- [ ] Koyu tema: tüm ekranlar
+
 ## Faz 4: Gelişmiş
 
 - [x] Bölmelere yayın: bölünmüş sekmede yazılanlar tüm bölmelere (Ctrl+Shift+B; ADR 0015)

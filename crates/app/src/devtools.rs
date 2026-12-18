@@ -40,6 +40,21 @@ pub fn schedule_screenshot(window: &impl IsA<gtk::Window>) {
         return;
     };
     let window = window.as_ref().clone();
+    // `SSHALPEREN_SCREENSHOT_SIZE=1280x800`: tasarım tuvaliyle aynı boyutta karşılaştırmak için.
+    if let Some((w, h)) = std::env::var("SSHALPEREN_SCREENSHOT_SIZE")
+        .ok()
+        .and_then(|s| {
+            let (w, h) = s.split_once('x')?;
+            Some((w.parse().ok()?, h.parse().ok()?))
+        })
+    {
+        window.set_default_size(w, h);
+    }
+    // `SSHALPEREN_SCREENSHOT_WAIT=6000`: yavaş işlerden (kasa açma, diyalog) sonra çekmek için.
+    let wait = std::env::var("SSHALPEREN_SCREENSHOT_WAIT")
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .unwrap_or(2000);
     let actions = std::env::var("SSHALPEREN_SCREENSHOT_ACTIONS").unwrap_or_default();
     // Ana ekran eylemleri (`home.`) ilk kareden önce: arka planda açılan
     // pencereye bileşik sunucu yeni kare göndermeyebilir, sonradan yapılan
@@ -80,7 +95,7 @@ pub fn schedule_screenshot(window: &impl IsA<gtk::Window>) {
     // Çizim bazen henüz hazır olmaz (boş düğüm): kısa aralıklarla birkaç kez denenir.
     let tries = std::cell::Cell::new(0_u32);
     glib::timeout_add_local_full(
-        Duration::from_millis(2000),
+        Duration::from_millis(wait),
         glib::Priority::DEFAULT,
         move || {
             tries.set(tries.get() + 1);
