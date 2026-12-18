@@ -154,8 +154,39 @@ impl SftpPage {
         if *pane == left { right } else { left }
     }
 
-    fn setup_panes(&self) {
+    /// Etkin panel tuvaldeki gibi 2px yeşil çerçeveyle belirir.
+    fn set_active(&self, active: &FilePane) {
         for pane in self.panes() {
+            if pane == *active {
+                pane.add_css_class("active");
+            } else {
+                pane.remove_css_class("active");
+            }
+        }
+    }
+
+    fn setup_panes(&self) {
+        self.set_active(&self.imp().right);
+        for pane in self.panes() {
+            let focus = gtk::EventControllerFocus::new();
+            focus.connect_enter(glib::clone!(
+                #[weak(rename_to = page)]
+                self,
+                #[weak]
+                pane,
+                move |_| page.set_active(&pane)
+            ));
+            pane.add_controller(focus);
+            let click = gtk::GestureClick::new();
+            click.set_propagation_phase(gtk::PropagationPhase::Capture);
+            click.connect_pressed(glib::clone!(
+                #[weak(rename_to = page)]
+                self,
+                #[weak]
+                pane,
+                move |_, _, _, _| page.set_active(&pane)
+            ));
+            pane.add_controller(click);
             pane.connect_transfer_requested(glib::clone!(
                 #[weak(rename_to = page)]
                 self,

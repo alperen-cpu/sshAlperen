@@ -19,6 +19,11 @@ cargo build -q -p sshalperen
 WORK="$(mktemp -d)"
 trap 'rm -rf "$WORK"' EXIT
 make_fixture "$WORK"
+# SFTP görüntüsü için örnek ev dizini içeriği (tuvaldeki dosyalar).
+mkdir -p "$WORK/Belgeler" "$WORK/İndirilenler" "$WORK/projeler"
+for f in app-v2.4.1.tar.gz:48M nginx.conf:3K notlar.md:9K ekran.png:640K .bashrc:4K; do
+  truncate -s "${f#*:}" "$WORK/${f%%:*}"
+done
 # Tasarımın yazı tipleri (yoksa indirilir; yalnızca geçici ev dizinine).
 "$ROOT/scripts/fonts.sh" >/dev/null || true
 if [ -d "$ROOT/target/fonts" ]; then

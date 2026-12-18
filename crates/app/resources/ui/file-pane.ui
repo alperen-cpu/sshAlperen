@@ -5,15 +5,16 @@
   <requires lib="gtk" version="4.0"/>
   <requires lib="Adw" version="1.0"/>
   <template class="SshAlperenFilePane" parent="AdwBin">
+    <property name="overflow">hidden</property>
+    <style>
+      <class name="file-pane"/>
+    </style>
     <property name="child">
       <object class="GtkBox">
         <property name="orientation">vertical</property>
-        <style>
-          <class name="file-pane"/>
-        </style>
         <child>
           <object class="GtkBox">
-            <property name="spacing">4</property>
+            <property name="spacing">2</property>
             <style>
               <class name="file-pane-toolbar"/>
             </style>
@@ -22,15 +23,20 @@
                 <property name="tooltip-text">Yeri değiştir</property>
                 <property name="action-name">pane.choose</property>
                 <style>
-                  <class name="flat"/>
                   <class name="location-button"/>
                 </style>
                 <property name="child">
                   <object class="GtkBox">
                     <property name="spacing">8</property>
                     <child>
-                      <object class="GtkImage" id="location_icon">
-                        <property name="icon-name">folder-remote-symbolic</property>
+                      <!-- Harf avatarı: yerelde ⌂, hostta işletim sistemi (host_card::os_badge). -->
+                      <object class="GtkLabel" id="location_avatar">
+                        <property name="label">⌂</property>
+                        <property name="valign">center</property>
+                        <style>
+                          <class name="location-avatar"/>
+                          <class name="os-badge-local"/>
+                        </style>
                       </object>
                     </child>
                     <child>
@@ -38,14 +44,14 @@
                         <property name="label">Yer seç</property>
                         <property name="ellipsize">end</property>
                         <property name="max-width-chars">28</property>
-                        <style>
-                          <class name="heading"/>
-                        </style>
                       </object>
                     </child>
                     <child>
-                      <object class="GtkImage">
-                        <property name="icon-name">pan-down-symbolic</property>
+                      <object class="GtkLabel">
+                        <property name="label">▾</property>
+                        <style>
+                          <class name="location-caret"/>
+                        </style>
                       </object>
                     </child>
                   </object>
@@ -59,63 +65,102 @@
             </child>
             <child>
               <object class="GtkButton">
-                <property name="icon-name">go-up-symbolic</property>
+                <property name="label">↑</property>
                 <property name="tooltip-text">Üst dizin (Alt+↑)</property>
                 <property name="action-name">pane.up</property>
+                <property name="valign">center</property>
                 <style>
-                  <class name="flat"/>
+                  <class name="pane-tool"/>
                 </style>
               </object>
             </child>
             <child>
               <object class="GtkButton">
-                <property name="icon-name">go-home-symbolic</property>
+                <property name="label">⌂</property>
                 <property name="tooltip-text">Ev dizini</property>
                 <property name="action-name">pane.home</property>
+                <property name="valign">center</property>
                 <style>
-                  <class name="flat"/>
+                  <class name="pane-tool"/>
                 </style>
               </object>
             </child>
             <child>
               <object class="GtkButton">
-                <property name="icon-name">view-refresh-symbolic</property>
+                <property name="label">↻</property>
                 <property name="tooltip-text">Yenile (F5)</property>
                 <property name="action-name">pane.refresh</property>
+                <property name="valign">center</property>
                 <style>
-                  <class name="flat"/>
+                  <class name="pane-tool"/>
                 </style>
               </object>
             </child>
             <child>
               <object class="GtkButton">
-                <property name="icon-name">folder-new-symbolic</property>
+                <property name="label">+▭</property>
                 <property name="tooltip-text">Yeni klasör</property>
                 <property name="action-name">pane.new-folder</property>
+                <property name="valign">center</property>
                 <style>
-                  <class name="flat"/>
+                  <class name="pane-tool"/>
                 </style>
               </object>
             </child>
             <child>
               <object class="GtkToggleButton" id="hidden_toggle">
-                <property name="icon-name">view-reveal-symbolic</property>
+                <property name="label">◌</property>
                 <property name="tooltip-text">Gizli dosyaları göster (Ctrl+H)</property>
+                <property name="valign">center</property>
                 <style>
-                  <class name="flat"/>
+                  <class name="pane-tool"/>
                 </style>
               </object>
             </child>
           </object>
         </child>
         <child>
-          <object class="GtkEntry" id="path_entry">
-            <property name="placeholder-text">Yol</property>
-            <property name="primary-icon-name">folder-symbolic</property>
+          <!-- Yol: kırıntılar (tıklanınca o dizine gidilir); boş yere tıklayınca
+               ya da Ctrl+L ile yazılabilir kutuya döner. -->
+          <object class="GtkStack" id="path_stack">
+            <property name="hhomogeneous">true</property>
+            <property name="vhomogeneous">true</property>
             <style>
-              <class name="path-entry"/>
-              <class name="monospace"/>
+              <class name="path-bar"/>
             </style>
+            <child>
+              <object class="GtkStackPage">
+                <property name="name">crumbs</property>
+                <property name="child">
+                  <object class="GtkScrolledWindow" id="crumbs_scroll">
+                    <property name="vscrollbar-policy">never</property>
+                    <property name="hscrollbar-policy">external</property>
+                    <property name="sensitive" bind-source="path_entry" bind-property="sensitive" bind-flags="sync-create"/>
+                    <style>
+                      <class name="path-crumbs"/>
+                    </style>
+                    <property name="child">
+                      <object class="GtkBox" id="crumbs_box">
+                        <property name="spacing">4</property>
+                      </object>
+                    </property>
+                  </object>
+                </property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkStackPage">
+                <property name="name">entry</property>
+                <property name="child">
+                  <object class="GtkEntry" id="path_entry">
+                    <property name="placeholder-text">Yol</property>
+                    <style>
+                      <class name="path-entry"/>
+                    </style>
+                  </object>
+                </property>
+              </object>
+            </child>
           </object>
         </child>
         <child>
@@ -143,10 +188,11 @@
                         <property name="hscrollbar-policy">never</property>
                         <property name="child">
                           <object class="GtkListBox" id="chooser_list">
+                            <property name="overflow">hidden</property>
                             <property name="selection-mode">none</property>
                             <property name="valign">start</property>
                             <style>
-                              <class name="boxed-list"/>
+                              <class name="chooser-list"/>
                             </style>
                           </object>
                         </property>
@@ -248,8 +294,6 @@
             <property name="ellipsize">end</property>
             <style>
               <class name="file-pane-status"/>
-              <class name="dim-label"/>
-              <class name="caption"/>
             </style>
           </object>
         </child>

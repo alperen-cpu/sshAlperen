@@ -27,6 +27,8 @@
   --ls-row-editing: #f0faf6;
   --ls-snippet-bg: #e0f2fe;
   --ls-snippet-fg: #075985;
+  --ls-row-alt: #fafbfc;
+  --ls-path-fg: #374151;
   --ls-locked-line: #fde68a;
   --ls-locked-fg: #92400e;
   --ls-locked-button: #b45309;
@@ -1269,26 +1271,131 @@ actionbar.selection-bar button.bar-done {
 /* --- SFTP (ADR 0011) --- */
 
 .file-pane-toolbar {
-  padding: 6px 8px 0;
+  padding: 8px 8px 6px;
 }
 
 .location-button {
-  padding: 4px 12px 4px 8px;
+  min-height: 34px;
+  padding: 0 10px;
   border-radius: 9px;
-  background-color: var(--ls-surface-2);
-  box-shadow: inset 0 0 0 1px var(--ls-line);
+  background-color: var(--ls-bg);
+  box-shadow: none;
+  font-weight: 600;
+  color: var(--ls-fg);
+}
+
+.location-button:hover {
+  background-color: var(--ls-hover);
+}
+
+.location-avatar {
+  min-width: 20px;
+  min-height: 20px;
+  border-radius: 5px;
+  color: #ffffff;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.location-avatar.large {
+  min-width: 26px;
+  min-height: 26px;
+  border-radius: 7px;
+  font-size: 12px;
+}
+
+.location-caret {
+  color: var(--ls-muted);
+  font-weight: 400;
+}
+
+button.pane-tool {
+  min-width: 30px;
+  min-height: 30px;
+  padding: 0;
+  border-radius: 8px;
+  background: none;
+  box-shadow: none;
+  color: var(--ls-muted);
+  font-size: 14px;
+}
+
+button.pane-tool:hover {
+  background-color: var(--ls-hover);
+}
+
+button.pane-tool:checked {
+  background-color: var(--ls-selected);
+  color: var(--ls-fg);
+}
+
+.path-bar {
+  margin: 0 8px 8px;
+}
+
+.path-crumbs,
+.path-entry {
+  min-height: 30px;
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 1px var(--ls-control-line);
+  background-color: var(--ls-surface);
+  font-family: "JetBrains Mono", monospace;
+  font-size: 12px;
+  color: var(--ls-path-fg);
+}
+
+.path-crumbs > viewport > box {
+  padding: 0 10px;
+  min-height: 30px;
+}
+
+.path-entry {
+  padding: 0 10px;
+}
+
+.path-entry:focus-within {
+  box-shadow: inset 0 0 0 2px var(--ls-accent);
+}
+
+button.crumb {
+  min-height: 0;
+  min-width: 0;
+  padding: 2px 2px;
+  border-radius: 5px;
+  background: none;
+  box-shadow: none;
+  font-weight: 400;
+  color: inherit;
+}
+
+button.crumb:hover {
+  background-color: var(--ls-hover);
+}
+
+.crumb-separator {
+  margin: 0 2px;
+  color: #9ca3af;
 }
 
 /* Paneller gri zemin üstünde ayrı kartlar (yeni arayüz). */
 .sftp-page {
+  padding: 10px 10px 0;
   background-color: var(--ls-bg);
 }
 
+/* Çerçeve border ile: çocuklar gölgeyi örter. Kalınlık değişince kayma
+   olmasın diye 1px'lik fark dolguyla kapanır. */
 .file-pane {
-  margin: 8px;
+  padding: 1px;
+  border: 1px solid var(--ls-line);
   border-radius: 14px;
   background-color: var(--ls-surface);
-  box-shadow: 0 0 0 1px var(--ls-line);
+}
+
+/* Etkin panel: 2px yeşil çerçeve. */
+.file-pane.active {
+  padding: 0;
+  border: 2px solid var(--ls-accent);
 }
 
 .file-pane .file-list,
@@ -1296,19 +1403,123 @@ actionbar.selection-bar button.bar-done {
   background-color: transparent;
 }
 
-.file-pane .file-list > header > button {
-  font-size: 0.85em;
-  font-weight: 600;
-  color: var(--ls-muted);
-  border-bottom: 1px solid var(--ls-line);
+.file-pane .file-list > header {
+  border-bottom: 1px solid var(--ls-row-line);
 }
 
-.path-entry {
-  margin: 6px 8px;
+.file-pane .file-list > header > button {
+  min-height: 28px;
+  padding: 0 12px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ls-muted);
+  box-shadow: none;
+  border: none;
+}
+
+.file-pane .file-list > header > button > box,
+.file-pane .file-list > header > button:hover > box {
+  color: var(--ls-muted);
+}
+
+.file-pane .file-list > listview > row {
+  min-height: 32px;
+  padding: 0;
+  background-color: var(--ls-surface);
+  color: var(--ls-fg);
+  font-size: 13px;
+}
+
+.file-pane .file-list > listview > row:nth-child(even) {
+  background-color: var(--ls-row-alt);
+}
+
+.file-pane .file-list > listview > row:hover {
+  background-color: var(--ls-hover);
+}
+
+.file-pane .file-list > listview > row:selected {
+  background-color: var(--ls-selected);
+}
+
+.file-pane .file-list > listview > row > cell {
+  padding: 0 12px;
+}
+
+.file-pane .file-list > listview > row > cell:nth-child(n+2) {
+  padding-left: 0;
+}
+
+.file-icon {
+  min-width: 18px;
+  min-height: 18px;
+  border-radius: 4px;
+  background-color: #cbd5e1;
+}
+
+.file-icon.dir {
+  background-color: #fbbf24;
+}
+
+.file-icon.link {
+  box-shadow: inset 0 0 0 2px rgba(0, 0, 0, 0.18);
+}
+
+.file-meta {
+  color: var(--ls-muted);
+  font-feature-settings: "tnum";
+}
+
+.file-date {
+  font-size: 12px;
 }
 
 .location-chooser {
   padding: 4px 8px 12px;
+}
+
+.location-chooser entry.search {
+  min-height: 36px;
+  margin: 4px 6px 8px;
+  padding: 0 12px;
+  border-radius: 18px;
+  background-color: var(--ls-bg);
+  box-shadow: inset 0 0 0 1px var(--ls-line);
+}
+
+.chooser-list {
+  margin: 0 6px;
+  border-radius: 12px;
+  background-color: var(--ls-surface);
+  border: 1px solid var(--ls-line);
+}
+
+.chooser-list > row {
+  min-height: 44px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--ls-row-line);
+}
+
+.chooser-list > row:last-child {
+  border-bottom: none;
+}
+
+.chooser-list > row.local-row {
+  background-color: var(--ls-row-editing);
+}
+
+.chooser-list > row:hover {
+  background-color: var(--ls-hover);
+}
+
+.chooser-name {
+  font-weight: 600;
+}
+
+.chooser-address {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 11.5px;
+  color: var(--ls-muted);
 }
 
 /* Başka panelden ya da dosya yöneticisinden sürüklenen öğe üstteyken. */
@@ -1318,21 +1529,25 @@ actionbar.selection-bar button.bar-done {
 }
 
 .file-pane-status {
-  padding: 4px 10px;
+  min-height: 28px;
+  padding: 0 12px;
+  border-top: 1px solid var(--ls-row-line);
+  font-size: 12px;
+  color: var(--ls-muted);
 }
 
 .sftp-page paned > separator {
   background: none;
   border: none;
   box-shadow: none;
-  min-width: 2px;
+  min-width: 8px;
 }
 
 .transfers {
-  margin: 0 8px 8px;
+  margin: 8px 0 10px;
   border-radius: 14px;
   background-color: var(--ls-surface);
-  box-shadow: 0 0 0 1px var(--ls-line);
+  border: 1px solid var(--ls-line);
 }
 
 .transfers-bar {
@@ -1379,6 +1594,8 @@ actionbar.selection-bar button.bar-done {
     --ls-row-editing: #13241e;
     --ls-snippet-bg: #0c2a3a;
     --ls-snippet-fg: #7dd3fc;
+    --ls-row-alt: #191d24;
+    --ls-path-fg: #cbd2da;
     --ls-locked-line: #5c4515;
     --ls-locked-fg: #fcd34d;
     --ls-locked-button: #fbbf24;

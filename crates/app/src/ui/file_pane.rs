@@ -26,7 +26,10 @@ use gtk::{gdk, gio, glib};
 
 use super::batched::Batched;
 use super::dialogs;
-use super::host_card::os_icon_name;
+use super::host_card::{LOCAL_BADGE, os_badge};
+
+/// Yer düğmesinde yerel bilgisayarın avatarı (tuvalde ⌂).
+const LOCAL_HOME_BADGE: (&str, &str) = ("⌂", LOCAL_BADGE.1);
 
 /// Seçme listesine bir seferde eklenen satır sayısı.
 const CHOOSER_BATCH: usize = 40;
@@ -59,13 +62,17 @@ mod imp {
     #[template(resource = "/io/github/alperen_cpu/SshAlperen/ui/file-pane.ui")]
     pub struct FilePane {
         #[template_child]
-        pub location_icon: TemplateChild<gtk::Image>,
+        pub location_avatar: TemplateChild<gtk::Label>,
         #[template_child]
         pub location_label: TemplateChild<gtk::Label>,
         #[template_child]
         pub hidden_toggle: TemplateChild<gtk::ToggleButton>,
         #[template_child]
         pub path_entry: TemplateChild<gtk::Entry>,
+        #[template_child]
+        pub path_stack: TemplateChild<gtk::Stack>,
+        #[template_child]
+        pub crumbs_box: TemplateChild<gtk::Box>,
         #[template_child]
         pub stack: TemplateChild<gtk::Stack>,
         #[template_child]
@@ -123,6 +130,7 @@ mod imp {
             klass.install_action("pane.copy-other", None, |p, _, _| {
                 p.emit_by_name::<()>("copy-to-other", &[]);
             });
+            klass.install_action("pane.edit-path", None, |p, _, _| p.edit_path());
             klass.install_action("pane.toggle-hidden", None, |p, _, _| {
                 let toggle = &p.imp().hidden_toggle;
                 toggle.set_active(!toggle.is_active());
@@ -132,6 +140,11 @@ mod imp {
             klass.add_binding_action(gdk::Key::F2, none, "pane.rename");
             klass.add_binding_action(gdk::Key::Delete, none, "pane.delete");
             klass.add_binding_action(gdk::Key::Up, gdk::ModifierType::ALT_MASK, "pane.up");
+            klass.add_binding_action(
+                gdk::Key::l,
+                gdk::ModifierType::CONTROL_MASK,
+                "pane.edit-path",
+            );
             klass.add_binding_action(
                 gdk::Key::h,
                 gdk::ModifierType::CONTROL_MASK,
@@ -180,6 +193,13 @@ mod imp {
                 obj,
                 move |_| obj.populate()
             ));
+            // Yer seçilirken yol çubuğu yok (tuvaldeki A).
+            let path_stack = self.path_stack.get();
+            let sync = move |stack: &gtk::Stack| {
+                path_stack.set_visible(stack.visible_child_name().as_deref() != Some("chooser"));
+            };
+            sync(&self.stack);
+            self.stack.connect_visible_child_name_notify(sync);
         }
 
         fn dispose(&self) {
@@ -372,22 +392,56 @@ impl FilePane {
         let list = &imp.chooser_list;
         list.remove_all();
         let query = imp.chooser_search.text().to_string();
-        let row = |title: &str, subtitle: &str, icon: &str| {
+        // Tuvaldeki A: harf avatarı, kalın ad, yanında mono adres.
+        let row = |title: &str, subtitle: &str, badge: (&str, &str), suffix: Option<&str>| {
+            let content = gtk::Box::builder().spacing(10).build();
+            content.append(
+                &gtk::Label::builder()
+                    .label(badge.0)
+                    .valign(gtk::Align::Center)
+                    .css_classes(["location-avatar", "large", badge.1])
+                    .build(),
+            );
+            content.append(
+                &gtk::Label::builder()
+                    .label(title)
+                    .xalign(0.0)
+                    .hexpand(subtitle.is_empty())
+                    .ellipsize(gtk::pango::EllipsizeMode::End)
+                    .css_classes(["chooser-name"])
+                    .build(),
+            );
+            if !subtitle.is_empty() {
+                content.append(
+                    &gtk::Label::builder()
+                        .label(subtitle)
+                        .xalign(0.0)
+                        .hexpand(true)
+                        .ellipsize(gtk::pango::EllipsizeMode::End)
+                        .css_classes(["chooser-address"])
+                        .build(),
+                );
+            }
+
+            // ActionRow: tıklama ve klavye `activated` sinyalinde birleşir.
             let row = adw::ActionRow::builder()
-                .title(glib::markup_escape_text(title).as_str())
-                .subtitle(glib::markup_escape_text(subtitle).as_str())
                 .activatable(true)
+                .tooltip_text(subtitle)
                 .build();
-            row.add_prefix(&gtk::Image::from_icon_name(icon));
-            row.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
+            row.add_prefix(&content);
+            if let Some(suffix) = suffix {
+                row.add_suffix(
+                    &gtk::Label::builder()
+                        .label(suffix)
+                        .css_classes(["chooser-address"])
+                        .build(),
+                );
+            }
             row
         };
         if query.trim().is_empty() || "yerel bilgisayar".contains(&query.trim().to_lowercase()) {
-            let local = row(
-                "Yerel bilgisayar",
-                &glib::home_dir().display().to_string(),
-                "computer-symbolic",
-            );
+            let local = row("Yerel bilgisayar", "", LOCAL_HOME_BADGE, Some("~/"));
+            local.add_css_class("local-row");
             local.connect_activated(glib::clone!(
                 #[weak(rename_to = pane)]
                 self,
@@ -412,12 +466,7 @@ impl FilePane {
                 return false;
             };
             let host = hosts[i].clone();
-            let icon = host
-                .meta
-                .os()
-                .map(os_icon_name)
-                .unwrap_or_else(|| "network-server-symbolic".into());
-            let r = row(&host.label, &host.subtitle, &icon);
+            let r = row(&host.label, &host.subtitle, os_badge(host.meta.os()), None);
             r.connect_activated(glib::clone!(
                 #[weak]
                 pane,
@@ -453,21 +502,14 @@ impl FilePane {
             model.remove_all();
         }
         imp.target.replace(Some(target.clone()));
-        let (label, icon) = match &target {
-            Target::Local => (
-                "Yerel bilgisayar".to_string(),
-                "computer-symbolic".to_string(),
-            ),
-            Target::Host(h) => (
-                h.label.clone(),
-                h.meta
-                    .os()
-                    .map(os_icon_name)
-                    .unwrap_or_else(|| "network-server-symbolic".into()),
-            ),
+        let (label, (letter, class)) = match &target {
+            Target::Local => ("Yerel bilgisayar".to_string(), LOCAL_HOME_BADGE),
+            Target::Host(h) => (h.label.clone(), os_badge(h.meta.os())),
         };
         imp.location_label.set_label(&label);
-        imp.location_icon.set_icon_name(Some(&icon));
+        imp.location_avatar.set_label(letter);
+        imp.location_avatar
+            .set_css_classes(&["location-avatar", class]);
         match target {
             Target::Local => self.set_location(Location::Local),
             Target::Host(host) => {
@@ -578,6 +620,7 @@ impl FilePane {
                         let changed_dir = *imp.dir.borrow() != dir;
                         imp.path_entry.set_text(&sftp::display_name(&dir));
                         imp.dir.replace(dir);
+                        pane.rebuild_crumbs();
                         imp.entries.replace(entries);
                         imp.stack.set_visible_child_name("files");
                         imp.path_entry.set_sensitive(true);
@@ -596,14 +639,125 @@ impl FilePane {
                         pane.show_error("Dizin okunamadı", &e);
                         imp.path_entry.set_text(&sftp::display_name(&dir));
                         imp.dir.replace(dir);
+                        pane.rebuild_crumbs();
                     }
                 }
             }
         ));
     }
 
+    /// Yol kırıntıları: `~ / İndirilenler /` ya da `/ srv / app /`. Her
+    /// kırıntı o dizine gider; boş yere tıklayınca yol yazılabilir.
+    fn rebuild_crumbs(&self) {
+        let imp = self.imp();
+        let crumbs = &imp.crumbs_box;
+        while let Some(child) = crumbs.first_child() {
+            crumbs.remove(&child);
+        }
+        let full = sftp::display_name(&imp.dir.borrow());
+        let local = self.location().is_some_and(|l| l.is_local());
+        let home = glib::home_dir().display().to_string();
+        let (first, rest, mut path) = match full.strip_prefix(&home) {
+            Some(rest) if local && (rest.is_empty() || rest.starts_with('/')) => {
+                ("~".to_string(), rest.to_string(), home.clone())
+            }
+            _ => (String::new(), full.clone(), String::new()),
+        };
+        let mut parts = vec![(
+            first,
+            if path.is_empty() {
+                "/".into()
+            } else {
+                path.clone()
+            },
+        )];
+        for part in rest.split('/').filter(|p| !p.is_empty()) {
+            path = format!("{path}/{part}");
+            parts.push((part.to_string(), path.clone()));
+        }
+        for (name, target) in parts {
+            if !name.is_empty() {
+                let button = gtk::Button::builder()
+                    .label(&name)
+                    .tooltip_text(&target)
+                    .css_classes(["crumb"])
+                    .build();
+                button.connect_clicked(glib::clone!(
+                    #[weak(rename_to = pane)]
+                    self,
+                    move |_| pane.navigate(target.as_bytes().to_vec())
+                ));
+                crumbs.append(&button);
+            }
+            crumbs.append(
+                &gtk::Label::builder()
+                    .label("/")
+                    .css_classes(["crumb-separator"])
+                    .build(),
+            );
+        }
+    }
+
+    /// Yol kutusunu açar (Ctrl+L ya da kırıntıların boş yerine tıklama).
+    fn edit_path(&self) {
+        let imp = self.imp();
+        if !imp.path_entry.is_sensitive() {
+            return;
+        }
+        imp.path_stack.set_visible_child_name("entry");
+        imp.path_entry.grab_focus();
+        imp.path_entry.select_region(0, -1);
+    }
+
+    fn show_crumbs(&self) {
+        self.imp().path_stack.set_visible_child_name("crumbs");
+    }
+
     /// Yazılan yola gider (sunucu ya da gio mutlak yola çevirir).
     fn setup_path_entry(&self) {
+        let imp = self.imp();
+        let click = gtk::GestureClick::new();
+        click.connect_released(glib::clone!(
+            #[weak(rename_to = pane)]
+            self,
+            move |gesture, _, x, y| {
+                // Kırıntı düğmesine değil, boş yere tıklandıysa.
+                let hit = gesture
+                    .widget()
+                    .and_then(|w| w.pick(x, y, gtk::PickFlags::DEFAULT));
+                if hit.is_none_or(|w| w.ancestor(gtk::Button::static_type()).is_none()) {
+                    pane.edit_path();
+                }
+            }
+        ));
+        imp.path_stack.add_controller(click);
+        // Esc ya da odak gidince kırıntılara dönülür.
+        let keys = gtk::EventControllerKey::new();
+        keys.connect_key_pressed(glib::clone!(
+            #[weak(rename_to = pane)]
+            self,
+            #[upgrade_or]
+            glib::Propagation::Proceed,
+            move |_, key, _, _| {
+                if key == gdk::Key::Escape {
+                    pane.imp()
+                        .path_entry
+                        .set_text(&sftp::display_name(&pane.dir()));
+                    pane.show_crumbs();
+                    glib::Propagation::Stop
+                } else {
+                    glib::Propagation::Proceed
+                }
+            }
+        ));
+        imp.path_entry.add_controller(keys);
+        let focus = gtk::EventControllerFocus::new();
+        focus.connect_leave(glib::clone!(
+            #[weak(rename_to = pane)]
+            self,
+            move |_| pane.show_crumbs()
+        ));
+        imp.path_entry.add_controller(focus);
         self.imp().path_entry.connect_activate(glib::clone!(
             #[weak(rename_to = pane)]
             self,
@@ -627,7 +781,10 @@ impl FilePane {
                     pane,
                     async move {
                         match location.resolve(typed.as_bytes()).await {
-                            Ok(dir) => pane.navigate(dir),
+                            Ok(dir) => {
+                                pane.show_crumbs();
+                                pane.navigate(dir);
+                            }
                             Err(e) => {
                                 pane.imp().path_entry.error_bell();
                                 pane.toast(&format!("Gidilemedi: {e}"));
@@ -704,26 +861,28 @@ impl FilePane {
         let _ = imp.model.set(model);
         let _ = imp.selection.set(selection);
 
-        let name = self.column("Ad", |entry| {
+        // Sıralama sabit: önce dizinler, sonra ada göre artan (▴).
+        let name = self.column("Ad ▴", None, |entry| {
+            // Tuvaldeki renkli kare: dizin sarı, dosya gri; bağlantı kesik çerçeveli.
             let icon = match (entry.kind, entry.link) {
-                (EntryKind::Dir, false) => "folder-symbolic",
-                (EntryKind::Dir, true) => "folder-remote-symbolic",
-                (_, true) => "emblem-symbolic-link-symbolic",
-                _ => "text-x-generic-symbolic",
+                (EntryKind::Dir, false) => "dir",
+                (EntryKind::Dir, true) => "dir link",
+                (_, true) => "file link",
+                _ => "file",
             };
             (entry.display_name(), Some(icon))
         });
         name.set_expand(true);
         name.set_resizable(true);
-        let size = self.column("Boyut", |entry| {
+        let size = self.column("Boyut", Some("file-size"), |entry| {
             let text = match entry.kind {
                 EntryKind::File => glib::format_size(entry.size).to_string(),
-                _ => "—".to_string(),
+                _ => String::new(),
             };
             (text, None)
         });
-        size.set_fixed_width(110);
-        let date = self.column("Değiştirilme", |entry| {
+        size.set_fixed_width(92);
+        let date = self.column("Değiştirilme", Some("file-date"), |entry| {
             let text = entry
                 .mtime
                 .and_then(|t| glib::DateTime::from_unix_local(t).ok())
@@ -732,9 +891,20 @@ impl FilePane {
                 .unwrap_or_default();
             (text, None)
         });
-        date.set_fixed_width(150);
+        date.set_fixed_width(140);
         for column in [&name, &size, &date] {
             imp.column_view.append_column(column);
+        }
+        // Boyut ve tarih başlıkları da hücreler gibi sağa yaslı (tuval).
+        // Başlık düğmeleri sütun eklenince oluşur: header > button > box.
+        if let Some(header) = imp.column_view.first_child() {
+            let mut button = header.first_child().and_then(|b| b.next_sibling());
+            while let Some(b) = button {
+                if let Some(content) = b.first_child() {
+                    content.set_halign(gtk::Align::End);
+                }
+                button = b.next_sibling();
+            }
         }
         imp.column_view.connect_activate(glib::clone!(
             #[weak(rename_to = pane)]
@@ -778,11 +948,13 @@ impl FilePane {
         imp.files_scroll.add_controller(click);
     }
 
-    /// Bir sütun: metin (ve isteğe bağlı simge). Her hücrede sağ tık ve
-    /// sürükleme o satırı seçer.
+    /// Bir sütun: metin (ve isteğe bağlı simge sınıfları). `end` verilirse
+    /// metin sağa yaslı ve o sınıfla soluk. Her hücrede sağ tık ve sürükleme
+    /// o satırı seçer.
     fn column(
         &self,
         title: &str,
+        end: Option<&'static str>,
         text: impl Fn(&Entry) -> (String, Option<&'static str>) + 'static,
     ) -> gtk::ColumnViewColumn {
         let factory = gtk::SignalListItemFactory::new();
@@ -793,14 +965,20 @@ impl FilePane {
                 let Some(item) = item.downcast_ref::<gtk::ListItem>() else {
                     return;
                 };
-                let cell = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-                let icon = gtk::Image::new();
-                icon.set_visible(false);
+                let cell = gtk::Box::new(gtk::Orientation::Horizontal, 9);
+                let icon = gtk::Box::builder()
+                    .valign(gtk::Align::Center)
+                    .visible(false)
+                    .build();
                 let label = gtk::Label::builder()
-                    .xalign(0.0)
+                    .xalign(if end.is_some() { 1.0 } else { 0.0 })
                     .ellipsize(gtk::pango::EllipsizeMode::Middle)
                     .hexpand(true)
                     .build();
+                if let Some(class) = end {
+                    label.add_css_class("file-meta");
+                    label.add_css_class(class);
+                }
                 cell.append(&icon);
                 cell.append(&label);
                 pane.row_controllers(&cell, item);
@@ -819,9 +997,12 @@ impl FilePane {
                 return;
             };
             let (value, icon_name) = text(obj.entry());
-            if let Some(icon) = cell.first_child().and_downcast::<gtk::Image>() {
+            // İlk çocuk simge kutusu, son çocuk etiket (bkz. setup).
+            if let Some(icon) = cell.first_child() {
                 icon.set_visible(icon_name.is_some());
-                icon.set_icon_name(icon_name);
+                let mut classes = vec!["file-icon"];
+                classes.extend(icon_name.unwrap_or_default().split_whitespace());
+                icon.set_css_classes(&classes);
             }
             if let Some(label) = cell.last_child().and_downcast::<gtk::Label>() {
                 label.set_label(&value);
@@ -945,11 +1126,11 @@ impl FilePane {
         let hidden = imp.entries.borrow().len() - shown.len();
         let selected = self.selected_entries().len();
         let mut text = format!("{dirs} klasör, {files} dosya");
-        if hidden > 0 {
-            text.push_str(&format!(" ({hidden} gizli)"));
-        }
         if selected > 0 {
             text.push_str(&format!(" · {selected} seçili"));
+        }
+        if hidden > 0 {
+            text.push_str(&format!(" ({hidden} gizli)"));
         }
         imp.status_label.set_label(&text);
     }
