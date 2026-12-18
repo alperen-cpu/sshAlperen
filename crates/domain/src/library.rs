@@ -284,6 +284,47 @@ impl Connection {
             jump: self.jump.clone(),
         }
     }
+
+    /// `~/.ssh/config` bloğu ("Config satırı olarak kopyala"): kullanıcı
+    /// terminalde de `ssh <ad>` diyebilsin. Uygulama config'e yazmaz (ADR 0004);
+    /// metni kullanıcı yapıştırır. Değerler doğrulanmış tiplerden gelir
+    /// (boşluk/denetim karakteri yok); `Host` adı etiketten türetilir, desen
+    /// karakteri (`*?!`) ve boşluk içermez. Kasadaki parola/anahtar yazılmaz.
+    pub fn config_block(&self) -> String {
+        let mut alias: String = self
+            .label
+            .as_str()
+            .chars()
+            .map(|c| {
+                if c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-') {
+                    c.to_ascii_lowercase()
+                } else {
+                    '-'
+                }
+            })
+            .collect();
+        alias = alias.trim_matches('-').to_string();
+        while alias.contains("--") {
+            alias = alias.replace("--", "-");
+        }
+        if alias.is_empty() {
+            alias = self.hostname.as_str().to_string();
+        }
+        let mut out = format!("Host {alias}\n    HostName {}\n", self.hostname.as_str());
+        if let Some(user) = &self.user {
+            out.push_str(&format!("    User {}\n", user.as_str()));
+        }
+        if let Some(port) = self.port {
+            out.push_str(&format!("    Port {}\n", port.get()));
+        }
+        if let Some(identity) = &self.identity {
+            out.push_str(&format!("    IdentityFile {}\n", identity.as_str()));
+        }
+        if let Some(jump) = &self.jump {
+            out.push_str(&format!("    ProxyJump {}\n", jump.as_str()));
+        }
+        out
+    }
 }
 
 /// Düzenleme formundaki ham metinler.
@@ -926,6 +967,37 @@ impl HostLibrary {
         });
         self.groups = groups.into_iter().map(|g| g.0).collect();
         self
+    }
+}
+
+#[cfg(test)]
+mod config_block_tests {
+    use super::*;
+
+    #[test]
+    fn config_block_from_connection() {
+        let conn = Connection {
+            label: HostLabel::new("Ev sunucusu (NAS)").unwrap(),
+            hostname: Hostname::new("192.168.1.10").unwrap(),
+            user: Some(Username::new("root").unwrap()),
+            port: Some("2222".parse().unwrap()),
+            identity: Some(IdentityFile::new("~/.ssh/id_ed25519").unwrap()),
+            jump: None,
+        };
+        assert_eq!(
+            conn.config_block(),
+            "Host ev-sunucusu-nas\n    HostName 192.168.1.10\n    User root\n    \
+             Port 2222\n    IdentityFile ~/.ssh/id_ed25519\n"
+        );
+        let bare = Connection {
+            label: HostLabel::new("***").unwrap(),
+            hostname: Hostname::new("db.internal").unwrap(),
+            user: None,
+            port: None,
+            identity: None,
+            jump: None,
+        };
+        assert_eq!(bare.config_block(), "Host db.internal\n    HostName db.internal\n");
     }
 }
 

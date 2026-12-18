@@ -63,7 +63,7 @@ iş "ileride" diye koda yarım bırakılmaz; buraya yazılır.
 - [x] Kasa: otomatik kilitleme (isteğe bağlı ayar, ADR 0017), şifreli yedek (ADR 0018)
 - [ ] Kasa: yedekten geri yükleme düğmesi (şimdilik dosya elle `vault.bin` olarak kopyalanır)
 - [x] Anahtarı sunucuya yükleme (ssh-copy-id gibi; kabuksuz, SFTP ile — ADR 0020)
-- [ ] Kayıtlı hostu "terminalde de kullan" için config satırı olarak kopyalama
+- [x] Kayıtlı hostu "terminalde de kullan" için config satırı olarak kopyalama (kart menüsü; uygulama config'e yazmaz, kullanıcı yapıştırır)
 - [x] `~/.ssh/config` değişince listeyi kendiliğinden yenileme (yenile düğmesi kaldırıldı)
 - [x] Bölünmüş ekran: sağa/alta böl, yan bölmede bağlan (ADR 0009)
 - [x] Sekmeyi sürükleyip açık oturumun kenarına bırakarak bölme, önizlemeli

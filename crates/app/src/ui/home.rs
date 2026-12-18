@@ -245,6 +245,21 @@ fn install_actions(klass: &mut <imp::HomePage as ObjectSubclass>::Class) {
             page.edit_host(Some(key));
         }
     });
+    klass.install_action(actions::COPY_CONFIG, s, |page, _, p| {
+        let Some(HostKey::Saved(id)) = key_param(p) else {
+            return;
+        };
+        let block = page
+            .library()
+            .get()
+            .saved(id)
+            .and_then(domain::library::SavedHost::connection)
+            .map(|c| c.config_block());
+        if let Some(block) = block {
+            page.clipboard().set_text(&block);
+            page.toast("Config bloğu kopyalandı; ~/.ssh/config dosyana yapıştırabilirsin");
+        }
+    });
     klass.install_action(actions::TOGGLE_FAVORITE, s, |page, _, p| {
         if let Some(key) = key_param(p) {
             page.library().update(|lib| {

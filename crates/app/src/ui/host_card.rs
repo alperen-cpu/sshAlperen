@@ -29,6 +29,8 @@ pub mod actions {
     /// Son oturum sekmesinde yan bölmede bağlan.
     pub const CONNECT_SPLIT: &str = "home.connect-split";
     pub const EDIT: &str = "home.edit";
+    /// Kayıtlı hostu `~/.ssh/config` bloğu olarak panoya kopyalar.
+    pub const COPY_CONFIG: &str = "home.copy-config";
     pub const TOGGLE_FAVORITE: &str = "home.toggle-favorite";
     /// Hedef: (host kimliği, grup adı) (`(ss)`); boş grup adı "gruptan çıkar".
     pub const SET_GROUP: &str = "home.set-group";
@@ -776,6 +778,16 @@ fn card_menu(item: &HostItem, groups: &[GroupName]) -> gio::Menu {
         ));
     }
     menu.append_section(None, &organize);
+
+    if matches!(item.key, HostKey::Saved(_)) {
+        let copy = gio::Menu::new();
+        copy.append_item(&action_item(
+            &label("⧉", "Config satırı olarak kopyala"),
+            actions::COPY_CONFIG,
+            &target,
+        ));
+        menu.append_section(None, &copy);
+    }
 
     let mut classes = vec![menus::BOLD_FIRST];
     if matches!(item.key, HostKey::Saved(_)) {
