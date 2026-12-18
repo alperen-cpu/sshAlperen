@@ -831,6 +831,26 @@ impl Transfer {
         self.imp().direction.get()
     }
 
+    /// Ekran görüntüsü için (`devtools`) sabit durumlu örnek aktarım.
+    pub fn sample(
+        title: &str,
+        detail: &str,
+        direction: Direction,
+        state: TransferState,
+        fraction: f64,
+        status: &str,
+    ) -> Self {
+        let transfer: Self = glib::Object::new();
+        let imp = transfer.imp();
+        imp.title.replace(title.into());
+        imp.detail.replace(detail.into());
+        imp.direction.set(direction);
+        imp.status.replace(status.into());
+        imp.fraction.set(fraction);
+        imp.state.set(state);
+        transfer
+    }
+
     pub fn cancel(&self) {
         self.imp().cancel.set(true);
     }
@@ -899,9 +919,14 @@ impl Transfer {
     ) {
         let plan = match make_plan(src, src_dir, items, dst_dir).await {
             Ok(p) => p,
-            Err(e) => return self.update(e, 0.0, TransferState::Failed),
+            Err(e) => {
+                return self.update(
+                    format!("Aktarım başarısız: {e}"),
+                    0.0,
+                    TransferState::Failed,
+                );
+            }
         };
-        let started = glib::monotonic_time();
         let mut done_bytes = 0u64;
         let mut last_update = 0i64;
         let total = plan.total.max(1);
@@ -927,16 +952,15 @@ impl Transfer {
                         let now = glib::monotonic_time();
                         if now - last_update > 150_000 {
                             last_update = now;
-                            let secs = ((now - started) as f64 / 1e6).max(0.001);
-                            let speed = (done_bytes as f64 / secs) as u64;
+                            let fraction = done_bytes as f64 / total as f64;
                             self.update(
                                 format!(
-                                    "{} / {} · {}/sn",
+                                    "%{} · {} / {}",
+                                    (fraction * 100.0).floor() as u64,
                                     glib::format_size(done_bytes),
                                     glib::format_size(plan.total),
-                                    glib::format_size(speed)
                                 ),
-                                done_bytes as f64 / total as f64,
+                                fraction,
                                 TransferState::Running,
                             );
                         }
@@ -959,7 +983,11 @@ impl Transfer {
                         TransferState::Cancelled,
                     );
                 }
-                return self.update(e, self.fraction(), TransferState::Failed);
+                return self.update(
+                    format!("Aktarım başarısız: {e}"),
+                    self.fraction(),
+                    TransferState::Failed,
+                );
             }
         }
         // Klasörlerin zamanı en son, içten dışa: içine yazmak zamanı değiştirir.
@@ -968,7 +996,7 @@ impl Transfer {
                 keep_mtime(dst, to, *t).await;
             }
         }
-        let mut status = format!("Tamamlandı · {}", glib::format_size(plan.total));
+        let mut status = "Bitti".to_string();
         if plan.skipped > 0 {
             status.push_str(&format!(" · {} öğe atlandı", plan.skipped));
         }

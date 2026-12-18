@@ -33,30 +33,16 @@
             </style>
             <child>
               <object class="GtkBox">
-                <property name="spacing">6</property>
+                <property name="spacing">10</property>
                 <style>
                   <class name="transfers-bar"/>
                 </style>
                 <child>
-                  <object class="GtkToggleButton" id="transfers_toggle">
+                  <object class="GtkLabel" id="transfers_label">
+                    <property name="label">⇅ Aktarımlar</property>
                     <style>
-                      <class name="flat"/>
+                      <class name="transfers-title"/>
                     </style>
-                    <property name="child">
-                      <object class="GtkBox">
-                        <property name="spacing">8</property>
-                        <child>
-                          <object class="GtkImage">
-                            <property name="icon-name">network-transmit-receive-symbolic</property>
-                          </object>
-                        </child>
-                        <child>
-                          <object class="GtkLabel" id="transfers_label">
-                            <property name="label">Aktarımlar</property>
-                          </object>
-                        </child>
-                      </object>
-                    </property>
                   </object>
                 </child>
                 <child>
@@ -66,8 +52,7 @@
                     <property name="ellipsize">end</property>
                     <property name="label">Dosyaları bir panelden diğerine sürükle ya da dosya yöneticisinden bırak</property>
                     <style>
-                      <class name="dim-label"/>
-                      <class name="caption"/>
+                      <class name="transfers-hint"/>
                     </style>
                   </object>
                 </child>
@@ -75,10 +60,19 @@
                   <object class="GtkButton" id="clear_button">
                     <property name="label">Bitenleri temizle</property>
                     <property name="sensitive">false</property>
-                    <property name="hexpand">true</property>
-                    <property name="halign">end</property>
+                    <property name="valign">center</property>
                     <style>
-                      <class name="flat"/>
+                      <class name="transfers-clear"/>
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkToggleButton" id="transfers_toggle">
+                    <property name="label">▾</property>
+                    <property name="tooltip-text">Aktarımları gizle</property>
+                    <property name="valign">center</property>
+                    <style>
+                      <class name="transfers-toggle"/>
                     </style>
                   </object>
                 </child>

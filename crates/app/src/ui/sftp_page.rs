@@ -38,6 +38,8 @@ mod imp {
         #[template_child]
         pub transfers_hint: TemplateChild<gtk::Label>,
         #[template_child]
+        pub transfers_revealer: TemplateChild<gtk::Revealer>,
+        #[template_child]
         pub clear_button: TemplateChild<gtk::Button>,
         #[template_child]
         pub transfers_list: TemplateChild<gtk::ListBox>,
@@ -155,10 +157,45 @@ impl SftpPage {
     }
 
     /// Ekran görüntüsü için (`devtools`): `menu` sol panelde iki dosya seçili
-    /// sağ tık menüsü, `drop` sağ panele sürükleme anı.
+    /// sağ tık menüsü, `drop` sağ panele sürükleme anı, `transfers` örnek
+    /// aktarımlar.
     pub(crate) fn show_sample(&self, kind: &str) {
         let imp = self.imp();
         let (left, right) = (imp.left.get(), imp.right.get());
+        if kind == "transfers" {
+            // Listeye başa eklenir: tuvaldeki sıranın tersiyle.
+            for (title, detail, direction, state, fraction, status) in [
+                (
+                    "logs/",
+                    "web-01:/var/log → ~/İndirilenler",
+                    Direction::Download,
+                    TransferState::Failed,
+                    0.35,
+                    "Aktarım başarısız: izin yok",
+                ),
+                (
+                    "nginx.conf",
+                    "~/İndirilenler → web-01:/srv/app",
+                    Direction::Upload,
+                    TransferState::Done,
+                    1.0,
+                    "Bitti",
+                ),
+                (
+                    "yedek.sql.gz",
+                    "~/İndirilenler → web-01:/srv/app/shared",
+                    Direction::Upload,
+                    TransferState::Running,
+                    0.62,
+                    "%62 · 740 MB / 1,2 GB",
+                ),
+            ] {
+                self.add_transfer(&Transfer::sample(
+                    title, detail, direction, state, fraction, status,
+                ));
+            }
+            return;
+        }
         left.show_sample(&[3, 4], kind == "menu");
         if kind == "drop" {
             right.open_local();
@@ -424,6 +461,12 @@ impl SftpPage {
             transfer_row(transfer).upcast()
         });
         let _ = imp.transfers.set(store);
+        imp.transfers_toggle.connect_toggled(glib::clone!(
+            #[weak(rename_to = page)]
+            self,
+            move |_| page.sync_toggle()
+        ));
+        self.sync_toggle();
         imp.clear_button.connect_clicked(glib::clone!(
             #[weak(rename_to = page)]
             self,
@@ -454,6 +497,27 @@ impl SftpPage {
         self.update_summary();
     }
 
+    /// ▾ gizler, ▴ gösterir; liste açıkken çubuğun altında çizgi.
+    fn sync_toggle(&self) {
+        let imp = self.imp();
+        let toggle = &imp.transfers_toggle;
+        let open = toggle.is_active();
+        toggle.set_label(if open { "▾" } else { "▴" });
+        toggle.set_tooltip_text(Some(if open {
+            "Aktarımları gizle"
+        } else {
+            "Aktarımları göster"
+        }));
+        let has_rows = imp.transfers.get().is_some_and(|s| s.n_items() > 0);
+        if let Some(card) = imp.transfers_revealer.parent() {
+            if open && has_rows {
+                card.add_css_class("open");
+            } else {
+                card.remove_css_class("open");
+            }
+        }
+    }
+
     fn update_summary(&self) {
         let imp = self.imp();
         let all = self.transfer_list();
@@ -462,12 +526,12 @@ impl SftpPage {
             .filter(|t| t.state() == TransferState::Running)
             .count();
         imp.transfers_label.set_label(&match (all.len(), running) {
-            (0, _) => "Aktarımlar".to_string(),
-            (_, 0) => format!("Aktarımlar ({})", all.len()),
-            (_, n) => format!("Aktarımlar ({n} sürüyor)"),
+            (0, _) => "⇅ Aktarımlar".to_string(),
+            (_, 0) => format!("⇅ Aktarımlar ({})", all.len()),
+            (_, n) => format!("⇅ Aktarımlar ({n} sürüyor)"),
         });
-        imp.transfers_hint.set_visible(all.is_empty());
         imp.clear_button.set_sensitive(all.len() > running);
+        self.sync_toggle();
     }
 }
 
@@ -477,48 +541,49 @@ enum Conflict {
     Overwrite,
 }
 
-/// Aktarım satırı: yön simgesi, ad, kaynak → hedef, ilerleme, durum, iptal.
+/// Aktarım satırı (tuval): durum simgesi, ad ve eş aralıklı kaynak → hedef,
+/// ince ilerleme çubuğu, durum yazısı, iptal.
 fn transfer_row(transfer: &Transfer) -> gtk::ListBoxRow {
-    let icon = gtk::Image::from_icon_name(match transfer.direction() {
-        Direction::Upload => "document-send-symbolic",
-        Direction::Download => "folder-download-symbolic",
-        Direction::Other => "network-transmit-receive-symbolic",
-    });
-    icon.set_valign(gtk::Align::Center);
+    let icon = gtk::Label::builder()
+        .valign(gtk::Align::Center)
+        .css_classes(["transfer-icon"])
+        .build();
     let title = gtk::Label::builder()
         .label(transfer.title())
         .xalign(0.0)
         .ellipsize(gtk::pango::EllipsizeMode::Middle)
-        .css_classes(["heading"])
+        .css_classes(["transfer-name"])
         .build();
     let detail = gtk::Label::builder()
         .label(transfer.detail())
         .xalign(0.0)
         .ellipsize(gtk::pango::EllipsizeMode::End)
-        .hexpand(true)
-        .css_classes(["dim-label", "caption"])
+        .tooltip_text(transfer.detail())
+        .css_classes(["transfer-detail"])
         .build();
-    let head = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-    head.append(&title);
-    head.append(&detail);
+    let text = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .valign(gtk::Align::Center)
+        .width_request(300)
+        .build();
+    text.append(&title);
+    text.append(&detail);
     let progress = gtk::ProgressBar::builder()
         .valign(gtk::Align::Center)
+        .hexpand(true)
         .build();
     let status = gtk::Label::builder()
-        .xalign(0.0)
+        .xalign(1.0)
+        .width_request(170)
+        .max_width_chars(1)
         .ellipsize(gtk::pango::EllipsizeMode::End)
-        .css_classes(["dim-label", "caption", "numeric"])
+        .css_classes(["transfer-status"])
         .build();
-    let text = gtk::Box::new(gtk::Orientation::Vertical, 4);
-    text.set_hexpand(true);
-    text.append(&head);
-    text.append(&progress);
-    text.append(&status);
     let cancel = gtk::Button::builder()
-        .icon_name("process-stop-symbolic")
+        .label("✕")
         .tooltip_text("İptal et")
         .valign(gtk::Align::Center)
-        .css_classes(["flat", "circular"])
+        .css_classes(["transfer-cancel"])
         .build();
     cancel.connect_clicked(glib::clone!(
         #[weak]
@@ -528,6 +593,8 @@ fn transfer_row(transfer: &Transfer) -> gtk::ListBoxRow {
     let content = gtk::Box::new(gtk::Orientation::Horizontal, 12);
     content.append(&icon);
     content.append(&text);
+    content.append(&progress);
+    content.append(&status);
     content.append(&cancel);
     let row = gtk::ListBoxRow::builder()
         .child(&content)
@@ -535,7 +602,10 @@ fn transfer_row(transfer: &Transfer) -> gtk::ListBoxRow {
         .css_classes(["transfer-row"])
         .build();
 
+    let direction = transfer.direction();
     let update = glib::clone!(
+        #[weak]
+        icon,
         #[weak]
         progress,
         #[weak]
@@ -547,8 +617,27 @@ fn transfer_row(transfer: &Transfer) -> gtk::ListBoxRow {
         move |t: &Transfer| {
             progress.set_fraction(t.fraction());
             status.set_label(&t.status());
+            status.set_tooltip_text(Some(&t.status()));
             let state = t.state();
-            cancel.set_visible(state == TransferState::Running);
+            icon.set_label(match state {
+                TransferState::Done => "✓",
+                TransferState::Failed => "!",
+                TransferState::Cancelled => "–",
+                TransferState::Running => match direction {
+                    Direction::Upload => "↑",
+                    Direction::Download => "↓",
+                    Direction::Other => "⇄",
+                },
+            });
+            // Bitince düğme yerini korur ama görünmez ve tıklanmaz.
+            let running = state == TransferState::Running;
+            cancel.set_sensitive(running);
+            cancel.set_can_target(running);
+            if running {
+                cancel.remove_css_class("gone");
+            } else {
+                cancel.add_css_class("gone");
+            }
             for (class, on) in [
                 ("done", state == TransferState::Done),
                 ("failed", state == TransferState::Failed),

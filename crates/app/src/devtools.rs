@@ -6,7 +6,7 @@
 //! Pencere içeriğini GTK'nın kendi çiziminden alır; ekranın geri kalanını
 //! görmez. `SSHALPEREN_SCREENSHOT_ACTIONS=local-tab,edit-host=s:1`: görüntüden
 //! önce bu pencere eylemlerini sırayla çalıştırır (`=` sonrası metin parametre;
-//! `home.` önekli olanlar ana ekranın eylemleridir; `sftp-tab` SFTP sekmesine geçer, `sftp-demo=menu|drop` örnek durum; `update-banner=available` örnek
+//! `home.` önekli olanlar ana ekranın eylemleridir; `sftp-tab` SFTP sekmesine geçer, `sftp-demo=menu|drop|transfers` örnek durum; `update-banner=available` örnek
 //! güncelleme şeridini gösterir; `nav=6` kenar çubuğunda o satırı seçer;
 //! `activate=group-tile:0` o CSS sınıfındaki n. bileşeni etkinleştirir (menü
 //! düğmesinde menüyü açar; açık menüler görüntüye çizilir);
@@ -250,7 +250,7 @@ fn run_actions(window: &gtk::Window, actions: &str) {
             }
             continue;
         }
-        // `sftp-demo=menu|drop`: SFTP'de sağ tık menüsü ya da bırakma hedefi.
+        // `sftp-demo=menu|drop|transfers`: SFTP'de sağ tık menüsü ya da bırakma hedefi.
         if action == "sftp-demo" {
             if let Some(win) = window.downcast_ref::<crate::ui::Window>() {
                 win.show_sample_sftp(param.as_ref().and_then(|p| p.str()).unwrap_or(""));

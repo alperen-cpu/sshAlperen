@@ -1563,24 +1563,151 @@ button.crumb:hover {
 }
 
 .transfers-bar {
-  padding: 4px 8px;
+  min-height: 38px;
+  padding: 0 8px 0 12px;
+}
+
+.transfers.open .transfers-bar {
+  border-bottom: 1px solid var(--ls-row-line);
+}
+
+.transfers-title {
+  font-weight: 600;
+}
+
+.transfers-hint {
+  font-size: 12px;
+  color: var(--ls-muted);
+}
+
+button.transfers-clear {
+  min-height: 28px;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: none;
+  box-shadow: none;
+  font-weight: 600;
+  color: var(--ls-accent-text);
+}
+
+button.transfers-clear:hover {
+  background-color: var(--ls-hover);
+}
+
+button.transfers-clear:disabled {
+  color: var(--ls-muted);
+  opacity: 0.5;
+}
+
+button.transfers-toggle {
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0;
+  border-radius: 8px;
+  background-color: var(--ls-bg);
+  box-shadow: none;
+  color: var(--ls-fg);
+}
+
+button.transfers-toggle:hover {
+  background-color: var(--ls-hover);
 }
 
 .transfer-list {
   background-color: transparent;
 }
 
-.transfer-row {
-  padding: 8px 14px;
+.transfer-list > row {
+  min-height: 44px;
+  padding: 0 10px 0 12px;
+  border-bottom: 1px solid var(--ls-bg);
 }
 
-.transfer-row.failed label.caption:last-child,
-.transfer-row.failed progressbar {
-  color: var(--ls-error);
+.transfer-list > row:last-child {
+  border-bottom: none;
+}
+
+.transfer-icon {
+  min-width: 22px;
+  font-weight: 700;
+  color: var(--ls-accent);
+}
+
+.transfer-name {
+  font-weight: 600;
+}
+
+.transfer-detail {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 11.5px;
+  color: var(--ls-muted);
+}
+
+.transfer-row progressbar > trough {
+  min-height: 6px;
+  border-radius: 3px;
+  background-color: var(--ls-row-line);
+}
+
+.transfer-row progressbar > trough > progress {
+  min-height: 6px;
+  border-radius: 3px;
+  background-color: var(--ls-accent);
+}
+
+.transfer-status {
+  font-size: 12px;
+  font-feature-settings: "tnum";
+  color: var(--ls-path-fg);
+}
+
+button.transfer-cancel {
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0;
+  border-radius: 8px;
+  background: none;
+  box-shadow: none;
+  color: var(--ls-muted);
+}
+
+button.transfer-cancel:hover {
+  background-color: var(--ls-hover);
+}
+
+/* İptal düğmesi bitince yerini korur ama görünmez (tuval: visibility). */
+button.transfer-cancel.gone {
+  opacity: 0;
+}
+
+.transfer-row.done .transfer-icon,
+.transfer-row.done .transfer-status {
+  color: #15803d;
 }
 
 .transfer-row.done progressbar > trough > progress {
-  background-color: var(--ls-accent);
+  background-color: #16a34a;
+}
+
+.transfer-row.failed .transfer-icon {
+  color: #dc2626;
+}
+
+.transfer-row.failed .transfer-status {
+  color: var(--ls-banner-error-fg);
+}
+
+.transfer-row.failed progressbar > trough > progress {
+  background-color: #dc2626;
+}
+
+.transfer-row.cancelled .transfer-icon,
+.transfer-row.cancelled .transfer-status {
+  color: var(--ls-muted);
+}
+
+.transfer-row.cancelled progressbar > trough > progress {
+  background-color: var(--ls-muted);
 }
 
 /* --- Renkler (koyu) --- */
