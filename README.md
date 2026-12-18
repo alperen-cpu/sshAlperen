@@ -108,6 +108,7 @@ sorulur.
 | Ctrl+Shift+W | Bölmeyi kapat (tek bölmeyse sekmeyi) |
 | Ctrl+Shift+E | Ekranı sağa böl (aynı oturum yeni bölmede) |
 | Ctrl+Shift+O | Ekranı alta böl |
+| Alt+←/→/↑/↓ | Bölmeler arasında gez |
 | Ctrl+Shift+R | Yeniden bağlan (bağlantı koptuysa Enter da olur) |
 | Ctrl+Shift+C / V | Kopyala / yapıştır (seçmek kopyalar, sağ tık yapıştırır) |
 | Ctrl+, | Tercihler |

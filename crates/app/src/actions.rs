@@ -16,6 +16,8 @@ pub mod win {
     pub const SPLIT_DOWN: &str = "split-down";
     /// Odaktaki bölmeyi kendi sekmesine taşır.
     pub const DETACH_PANE: &str = "detach-pane";
+    /// Odağı komşu bölmeye taşır. Hedef: `left`, `right`, `up`, `down`.
+    pub const FOCUS_PANE: &str = "focus-pane";
     pub const RECONNECT: &str = "reconnect";
     pub const COPY: &str = "copy";
     pub const PASTE: &str = "paste";
@@ -90,6 +92,31 @@ pub const SHORTCUTS: &[Shortcut] = &[
         accels: &["<Ctrl><Shift>o"],
         section: TERMINAL,
         title: "Alta böl",
+    },
+    // Terminator/Tilix gibi Alt+ok: kabuklar bu tuşları çoğunlukla kullanmaz.
+    Shortcut {
+        action: "focus-pane::left",
+        accels: &["<Alt>Left"],
+        section: TERMINAL,
+        title: "Soldaki bölmeye geç",
+    },
+    Shortcut {
+        action: "focus-pane::right",
+        accels: &["<Alt>Right"],
+        section: TERMINAL,
+        title: "Sağdaki bölmeye geç",
+    },
+    Shortcut {
+        action: "focus-pane::up",
+        accels: &["<Alt>Up"],
+        section: TERMINAL,
+        title: "Üstteki bölmeye geç",
+    },
+    Shortcut {
+        action: "focus-pane::down",
+        accels: &["<Alt>Down"],
+        section: TERMINAL,
+        title: "Alttaki bölmeye geç",
     },
     Shortcut {
         action: win::RECONNECT,

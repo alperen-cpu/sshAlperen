@@ -30,3 +30,11 @@ sunuculara yeniden bağlanıyor.
 - Bir sonraki kapanış listeyi değiştirir: geri açılmayan liste kaybolur.
 - Dosya hangi sunuculara bağlanıldığını gösterir (hosts.toml'daki son
   bağlanma bilgisiyle aynı düzeyde); izinleri `0600`.
+
+## Ek (2026-12-18): bölme düzeni
+Sekmenin bölme ağacı da saklanır (`layouts`, sekmelerle aynı sırada; ör.
+`v(h(0,1),2)`, yapraklar bölme listesindeki sıra). Okunurken her yaprağın
+tam bir kez geçtiği denetlenir; bölmesi atılan sekmenin düzeni kullanılmaz.
+Geri açmada bölmeler eskisi gibi sırayla açılır, sonra ağaç bu düzene göre
+yeniden kurulur; bir bölme açılamadıysa yan yana kalır. Bölme oranları
+saklanmaz. Eski dosyalar (düzensiz) aynen okunur.

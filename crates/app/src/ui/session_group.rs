@@ -189,6 +189,82 @@ impl SessionGroup {
         }
     }
 
+    /// Bölme ağacı (ADR 0016 eki); yapraklar `kept` içindeki sıra. `kept`te
+    /// olmayan bölmeler ağaçtan düşülür (tek çocuklu bölme kalkar).
+    pub fn layout_of(&self, kept: &[TerminalPage]) -> Option<domain::restore::Layout> {
+        fn walk(w: &gtk::Widget, kept: &[TerminalPage]) -> Option<domain::restore::Layout> {
+            use domain::restore::Layout;
+            if let Some(page) = w.downcast_ref::<TerminalPage>() {
+                return kept.iter().position(|p| p == page).map(Layout::Pane);
+            }
+            let paned = w.downcast_ref::<gtk::Paned>()?;
+            let start = paned.start_child().and_then(|c| walk(&c, kept));
+            let end = paned.end_child().and_then(|c| walk(&c, kept));
+            match (start, end) {
+                (Some(start), Some(end)) => Some(Layout::Split {
+                    side_by_side: paned.orientation() == gtk::Orientation::Horizontal,
+                    start: Box::new(start),
+                    end: Box::new(end),
+                }),
+                (one, other) => one.or(other),
+            }
+        }
+        walk(&self.child()?, kept)
+    }
+
+    /// Oturumları `layout`a göre yeniden yerleştirir (geri açmada). `pages`
+    /// gruptaki oturumların tamamı olmalı; düzen geçersizse dokunulmaz.
+    pub fn arrange(&self, layout: &domain::restore::Layout, pages: &[TerminalPage]) {
+        let mut valid = vec![false; pages.len()];
+        let ok = layout.leaves(&mut |i| match valid.get_mut(i) {
+            Some(v) if !*v => {
+                *v = true;
+                true
+            }
+            _ => false,
+        });
+        if !ok || valid.iter().any(|v| !v) || self.pages().len() != pages.len() {
+            return;
+        }
+        let focused = self.focused();
+        if let Some(root) = self.child() {
+            self.set_child(None::<&gtk::Widget>);
+            detach(&root);
+        }
+        fn build(layout: &domain::restore::Layout, pages: &[TerminalPage]) -> gtk::Widget {
+            use domain::restore::Layout;
+            match layout {
+                Layout::Pane(i) => pages[*i].clone().upcast(),
+                Layout::Split {
+                    side_by_side,
+                    start,
+                    end,
+                } => {
+                    let paned = gtk::Paned::builder()
+                        .orientation(if *side_by_side {
+                            gtk::Orientation::Horizontal
+                        } else {
+                            gtk::Orientation::Vertical
+                        })
+                        .wide_handle(true)
+                        .css_classes(["terminal-split"])
+                        .shrink_start_child(false)
+                        .shrink_end_child(false)
+                        .build();
+                    keep_centered(&paned);
+                    paned.set_start_child(Some(&build(start, pages)));
+                    paned.set_end_child(Some(&build(end, pages)));
+                    paned.upcast()
+                }
+            }
+        }
+        self.set_child(Some(&build(layout, pages)));
+        match focused {
+            Some(page) => self.set_focused(&page),
+            None => self.changed(),
+        }
+    }
+
     /// Bütün ağacı gruptan çıkarıp döner (başka bir gruba taşımak için);
     /// grup boşalır.
     pub fn take_all(&self) -> Option<gtk::Widget> {
@@ -251,6 +327,34 @@ impl SessionGroup {
             if &page != source && page.is_live() {
                 page.feed_input(data);
             }
+        }
+    }
+
+    /// Odağı `dir` yönündeki komşu bölmeye taşır; yoksa bir şey olmaz.
+    pub fn focus_neighbor(&self, dir: domain::layout::Direction) {
+        let Some(current) = self.focused() else {
+            return;
+        };
+        let rect = |p: &TerminalPage| {
+            p.compute_bounds(self).map(|b| domain::layout::Rect {
+                x: f64::from(b.x()),
+                y: f64::from(b.y()),
+                w: f64::from(b.width()),
+                h: f64::from(b.height()),
+            })
+        };
+        let Some(from) = rect(&current) else {
+            return;
+        };
+        let others: Vec<(TerminalPage, domain::layout::Rect)> = self
+            .pages()
+            .into_iter()
+            .filter(|p| *p != current)
+            .filter_map(|p| rect(&p).map(|r| (p, r)))
+            .collect();
+        let rects: Vec<_> = others.iter().map(|(_, r)| *r).collect();
+        if let Some(i) = domain::layout::neighbor(from, &rects, dir) {
+            others[i].0.grab_focus();
         }
     }
 
@@ -381,6 +485,18 @@ fn collect(widget: &gtk::Widget, out: &mut Vec<TerminalPage>) {
             .flatten()
         {
             collect(&child, out);
+        }
+    }
+}
+
+/// Ağaçtaki bölmeleri birbirinden ayırır (oturumlar yeniden yerleştirilecek).
+fn detach(widget: &gtk::Widget) {
+    if let Some(paned) = widget.downcast_ref::<gtk::Paned>() {
+        let children = [paned.start_child(), paned.end_child()];
+        paned.set_start_child(None::<&gtk::Widget>);
+        paned.set_end_child(None::<&gtk::Widget>);
+        for child in children.into_iter().flatten() {
+            detach(&child);
         }
     }
 }

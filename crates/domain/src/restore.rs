@@ -84,12 +84,106 @@ impl PaneRef {
     }
 }
 
-/// Kapanıştaki sekmeler; her sekme bölmelerinin listesi (soldan/üstten).
+/// Bir sekmedeki bölme ağacı (ADR 0016 eki). Yapraklar sekmenin bölme
+/// listesindeki sıradır. Dosyadaki biçim: `0`, `h(0,1)` (yan yana),
+/// `v(h(0,1),2)` (alt alta). Bölme oranı saklanmaz (bölmeler ortalanır).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Layout {
+    Pane(usize),
+    Split {
+        /// `true`: yan yana (dikey çizgi), `false`: alt alta.
+        side_by_side: bool,
+        start: Box<Layout>,
+        end: Box<Layout>,
+    },
+}
+
+impl Layout {
+    pub fn encode(&self) -> String {
+        match self {
+            Layout::Pane(i) => i.to_string(),
+            Layout::Split {
+                side_by_side,
+                start,
+                end,
+            } => format!(
+                "{}({},{})",
+                if *side_by_side { 'h' } else { 'v' },
+                start.encode(),
+                end.encode()
+            ),
+        }
+    }
+
+    /// `panes` bölmeli sekme için; her yaprak `0..panes` içinde tam bir kez
+    /// geçmeli, yoksa `None` (bölme listesi değiştiyse düzen kullanılmaz).
+    pub fn decode(s: &str, panes: usize) -> Option<Self> {
+        if s.len() > 256 {
+            return None;
+        }
+        let mut rest = s.as_bytes();
+        let layout = parse(&mut rest, 0)?;
+        if !rest.is_empty() {
+            return None;
+        }
+        let mut seen = vec![false; panes];
+        layout.leaves(&mut |i| match seen.get_mut(i) {
+            Some(slot) if !*slot => {
+                *slot = true;
+                true
+            }
+            _ => false,
+        })
+        .then_some(())?;
+        seen.iter().all(|s| *s).then_some(layout)
+    }
+
+    /// Yapraklar soldan sağa; `f` `false` dönerse durur ve `false`.
+    pub fn leaves(&self, f: &mut impl FnMut(usize) -> bool) -> bool {
+        match self {
+            Layout::Pane(i) => f(*i),
+            Layout::Split { start, end, .. } => start.leaves(f) && end.leaves(f),
+        }
+    }
+}
+
+fn parse(s: &mut &[u8], depth: usize) -> Option<Layout> {
+    if depth > MAX_PANES {
+        return None;
+    }
+    match s.first()? {
+        b'0'..=b'9' => {
+            let len = s.iter().take_while(|b| b.is_ascii_digit()).count();
+            let index = std::str::from_utf8(&s[..len]).ok()?.parse().ok()?;
+            *s = &s[len..];
+            Some(Layout::Pane(index))
+        }
+        kind @ (b'h' | b'v') => {
+            let side_by_side = *kind == b'h';
+            *s = s.strip_prefix(&[*kind, b'('][..])?;
+            let start = parse(s, depth + 1)?;
+            *s = s.strip_prefix(b",")?;
+            let end = parse(s, depth + 1)?;
+            *s = s.strip_prefix(b")")?;
+            Some(Layout::Split {
+                side_by_side,
+                start: Box::new(start),
+                end: Box::new(end),
+            })
+        }
+        _ => None,
+    }
+}
+
+/// Kapanıştaki sekmeler; her sekme bölmelerinin listesi (soldan/üstten) ve
+/// varsa bölme düzeni (`layouts`, sekmelerle aynı sırada; eski dosyada yok).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct OpenSessions {
     pub schema_version: u32,
     tabs: Vec<Vec<String>>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    layouts: Vec<String>,
 }
 
 impl Default for OpenSessions {
@@ -97,6 +191,7 @@ impl Default for OpenSessions {
         Self {
             schema_version: Self::CURRENT_VERSION,
             tabs: Vec::new(),
+            layouts: Vec::new(),
         }
     }
 }
@@ -105,21 +200,45 @@ impl OpenSessions {
     pub const CURRENT_VERSION: u32 = 1;
 
     pub fn from_tabs(tabs: &[Vec<PaneRef>]) -> Self {
+        let tabs: Vec<(Vec<PaneRef>, Option<Layout>)> =
+            tabs.iter().map(|t| (t.clone(), None)).collect();
+        Self::from_tabs_with_layouts(&tabs)
+    }
+
+    pub fn from_tabs_with_layouts(tabs: &[(Vec<PaneRef>, Option<Layout>)]) -> Self {
         Self {
             schema_version: Self::CURRENT_VERSION,
             tabs: tabs
                 .iter()
-                .map(|panes| panes.iter().map(PaneRef::encode).collect())
+                .map(|(panes, _)| panes.iter().map(PaneRef::encode).collect())
+                .collect(),
+            layouts: tabs
+                .iter()
+                .map(|(_, l)| l.as_ref().map(Layout::encode).unwrap_or_default())
                 .collect(),
         }
         .sanitized()
     }
 
     pub fn tabs(&self) -> Vec<Vec<PaneRef>> {
+        self.tabs_with_layouts().into_iter().map(|(t, _)| t).collect()
+    }
+
+    /// Sekmeler ve geçerliyse düzenleri.
+    pub fn tabs_with_layouts(&self) -> Vec<(Vec<PaneRef>, Option<Layout>)> {
         self.tabs
             .iter()
-            .map(|panes| panes.iter().filter_map(|p| PaneRef::decode(p)).collect())
-            .filter(|panes: &Vec<PaneRef>| !panes.is_empty())
+            .enumerate()
+            .map(|(i, panes)| {
+                let panes: Vec<PaneRef> =
+                    panes.iter().filter_map(|p| PaneRef::decode(p)).collect();
+                let layout = self
+                    .layouts
+                    .get(i)
+                    .and_then(|l| Layout::decode(l, panes.len()));
+                (panes, layout)
+            })
+            .filter(|(panes, _)| !panes.is_empty())
             .collect()
     }
 
@@ -127,21 +246,38 @@ impl OpenSessions {
         self.tabs.is_empty()
     }
 
-    /// Geçersiz bölmeler ve boş sekmeler atılır, sınırlar uygulanır.
+    /// Geçersiz bölmeler ve boş sekmeler atılır, sınırlar uygulanır. Bölmesi
+    /// atılan sekmenin düzeni de atılır.
     pub fn sanitized(mut self) -> Self {
-        self.tabs = self
-            .tabs
+        let mut layouts = std::mem::take(&mut self.layouts).into_iter();
+        let pairs: Vec<(Vec<String>, String)> = std::mem::take(&mut self.tabs)
             .into_iter()
             .map(|panes| {
-                panes
+                let layout = layouts.next().unwrap_or_default();
+                let before = panes.len();
+                let kept: Vec<String> = panes
                     .into_iter()
                     .filter_map(|p| PaneRef::decode(&p).map(|r| r.encode()))
                     .take(MAX_PANES)
-                    .collect::<Vec<_>>()
+                    .collect();
+                let layout = if kept.len() == before && Layout::decode(&layout, kept.len()).is_some()
+                {
+                    layout
+                } else {
+                    String::new()
+                };
+                (kept, layout)
             })
-            .filter(|panes| !panes.is_empty())
+            .filter(|(panes, _)| !panes.is_empty())
             .take(MAX_TABS)
             .collect();
+        let any_layout = pairs.iter().any(|(_, l)| !l.is_empty());
+        for (panes, layout) in pairs {
+            self.tabs.push(panes);
+            if any_layout {
+                self.layouts.push(layout);
+            }
+        }
         self
     }
 }
@@ -184,6 +320,47 @@ mod tests {
         let doc: OpenSessions = toml::from_str(text).expect("okunur");
         let doc = doc.sanitized();
         assert_eq!(doc.tabs(), vec![vec![PaneRef::Local]]);
+    }
+
+    #[test]
+    fn layouts_round_trip_and_reject_bad_input() {
+        let layout = Layout::Split {
+            side_by_side: false,
+            start: Box::new(Layout::Split {
+                side_by_side: true,
+                start: Box::new(Layout::Pane(0)),
+                end: Box::new(Layout::Pane(1)),
+            }),
+            end: Box::new(Layout::Pane(2)),
+        };
+        assert_eq!(layout.encode(), "v(h(0,1),2)");
+        assert_eq!(Layout::decode("v(h(0,1),2)", 3), Some(layout.clone()));
+        for bad in ["v(h(0,1),2)x", "h(0,0)", "h(0,1)", "h(0,", "x", "", "h(0,3)"] {
+            assert_eq!(Layout::decode(bad, 3), None, "{bad}");
+        }
+        assert_eq!(Layout::decode("0", 1), Some(Layout::Pane(0)));
+
+        let tabs = vec![
+            (vec![PaneRef::Local; 3], Some(layout.clone())),
+            (vec![PaneRef::Local], None),
+        ];
+        let doc = OpenSessions::from_tabs_with_layouts(&tabs);
+        let text = toml::to_string(&doc).expect("yazılır");
+        let back: OpenSessions = toml::from_str(&text).expect("okunur");
+        assert_eq!(back.sanitized().tabs_with_layouts(), tabs);
+    }
+
+    #[test]
+    fn layout_is_dropped_when_panes_are() {
+        let text = r#"
+            tabs = [["local", "bozuk", "local"]]
+            layouts = ["h(0,h(1,2))"]
+        "#;
+        let doc: OpenSessions = toml::from_str(text).expect("okunur");
+        assert_eq!(
+            doc.sanitized().tabs_with_layouts(),
+            vec![(vec![PaneRef::Local, PaneRef::Local], None)]
+        );
     }
 
     #[test]

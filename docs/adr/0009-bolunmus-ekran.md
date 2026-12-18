@@ -57,3 +57,9 @@ durum işareti).
   gelmez.
 - Bölmeler arasında klavyeyle gezinme yok (tıklamak odaklar); ileride
   eklenebilir.
+
+## Ek (2026-12-18): klavyeyle gezinme
+Alt+←/→/↑/↓ odağı o yöndeki bölmeye taşır (Terminator/Tilix gibi). Hangi
+bölmenin seçileceği saf geometridir (`domain::layout::neighbor`: yön
+ekseninde en yakın, eşitse örtüşen, o da eşitse merkezi yakın). Sekmede tek
+bölme varken eylem kapalıdır; tuşlar terminale gider.

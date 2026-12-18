@@ -2146,11 +2146,11 @@ impl Window {
         ));
         self.imp().broadcast_strip.set_visible(broadcasting);
         self.imp().snippets_button.set_sensitive(on_session);
-        if let Some(action) = self
-            .lookup_action(win::DETACH_PANE)
-            .and_downcast::<gio::SimpleAction>()
-        {
-            action.set_enabled(split);
+        // Tek bölmede Alt+ok terminale gitsin (eylem kapalıyken kısayol yutulmaz).
+        for name in [win::DETACH_PANE, win::FOCUS_PANE] {
+            if let Some(action) = self.lookup_action(name).and_downcast::<gio::SimpleAction>() {
+                action.set_enabled(split);
+            }
         }
         for name in [win::SPLIT_RIGHT, win::SPLIT_DOWN] {
             if let Some(action) = self.lookup_action(name).and_downcast::<gio::SimpleAction>() {
@@ -2244,6 +2244,17 @@ impl Window {
                 .build(),
             gio::ActionEntry::builder(win::CLOSE_TAB)
                 .activate(|w: &Self, _, _| w.close_current())
+                .build(),
+            gio::ActionEntry::builder(win::FOCUS_PANE)
+                .parameter_type(Some(glib::VariantTy::STRING))
+                .activate(|w: &Self, _, param| {
+                    let dir = param
+                        .and_then(|p| p.get::<String>())
+                        .and_then(|s| domain::layout::Direction::parse(&s));
+                    if let (Some(dir), Some(group)) = (dir, w.current_group()) {
+                        group.focus_neighbor(dir);
+                    }
+                })
                 .build(),
             gio::ActionEntry::builder(win::SPLIT_RIGHT)
                 .activate(|w: &Self, _, _| w.split_current(gtk::Orientation::Horizontal))
@@ -2409,19 +2420,25 @@ impl Window {
     fn save_sessions_on_close(&self) {
         self.connect_close_request(|win| {
             if !crate::devtools::test_mode() {
-                let tabs: Vec<Vec<PaneRef>> = win
+                let tabs: Vec<(Vec<PaneRef>, Option<domain::restore::Layout>)> = win
                     .groups()
                     .iter()
                     .map(|g| {
-                        g.pages()
+                        let kept: Vec<TerminalPage> = g
+                            .pages()
+                            .into_iter()
+                            .filter(|p| p.is_live() && p.spec().is_some())
+                            .collect();
+                        let panes = kept
                             .iter()
-                            .filter(|p| p.is_live())
                             .filter_map(|p| p.spec().map(PaneRef::of))
-                            .collect::<Vec<_>>()
+                            .collect::<Vec<_>>();
+                        let layout = (kept.len() > 1).then(|| g.layout_of(&kept)).flatten();
+                        (panes, layout)
                     })
-                    .filter(|panes| !panes.is_empty())
+                    .filter(|(panes, _)| !panes.is_empty())
                     .collect();
-                let doc = OpenSessions::from_tabs(&tabs);
+                let doc = OpenSessions::from_tabs_with_layouts(&tabs);
                 win.ctx().sessions.update(|d| *d = doc);
                 win.ctx().sessions.flush();
             }
@@ -2451,9 +2468,10 @@ impl Window {
     }
 
     /// Kayıtlı sekmeleri sırayla açar: her sekmenin ilk oturumu yeni sekmede,
-    /// diğerleri onun yanında bölme olarak. Silinmiş hostlar atlanır.
+    /// diğerleri onun yanında bölme olarak; sonra kayıtlı bölme düzeni
+    /// uygulanır. Silinmiş hostlar atlanır.
     fn restore_sessions(&self) {
-        let tabs = self.ctx().sessions.get().tabs();
+        let tabs = self.ctx().sessions.get().tabs_with_layouts();
         if let Some(action) = self
             .lookup_action(win::RESTORE_SESSIONS)
             .and_downcast::<gio::SimpleAction>()
@@ -2465,8 +2483,10 @@ impl Window {
             self,
             async move {
                 let mut skipped = 0;
-                for panes in tabs {
+                for (panes, layout) in tabs {
                     let mut group: Option<SessionGroup> = None;
+                    let mut opened: Vec<TerminalPage> = Vec::new();
+                    let total = panes.len();
                     for pane in panes {
                         let Some(spec) = win.spec_for(&pane) else {
                             skipped += 1;
@@ -2476,7 +2496,17 @@ impl Window {
                             Some(g) => Placement::Split(g.clone(), gtk::Orientation::Horizontal),
                             None => Placement::Tab,
                         };
-                        group = Some(win.open_session_awaited(spec, placement).await);
+                        let g = win.open_session_awaited(spec, placement).await;
+                        if let Some(page) = g.focused() {
+                            opened.push(page);
+                        }
+                        group = Some(g);
+                    }
+                    // Kaydedilen bölme düzeni; bölme atlandıysa yan yana kalır.
+                    if let (Some(group), Some(layout)) = (&group, &layout)
+                        && opened.len() == total
+                    {
+                        group.arrange(layout, &opened);
                     }
                 }
                 if skipped > 0 {

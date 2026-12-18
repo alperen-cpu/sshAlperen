@@ -71,7 +71,7 @@ iş "ileride" diye koda yarım bırakılmaz; buraya yazılır.
 - [x] Kasa ana parolası isteğe bağlı GNOME Anahtarlığı'nda hatırlanır (ADR 0010)
 - [x] Açılışta kasa anahtarlıktan açılırken bağlanılırsa oturum bekler (kasasız başlayıp "Permission denied" vermez)
 - [x] "Ekranı böl" düğmesi kaldırıldı; bölme öğeleri ☰ menüsünde
-- [ ] Bölmeler arasında klavyeyle gezinme; bölme düzenini hatırlama
+- [x] Bölmeler arasında klavyeyle gezinme (Alt+ok; ADR 0009 eki); bölme düzenini hatırlama (geri açmada; ADR 0016 eki)
 - [x] Anahtar ekleme/düzenleme sağdan açılan panelde (açılır pencere yok)
 - [x] İşletim sistemi algılama her zaman açık (tercihlerdeki anahtar kaldırıldı)
 - [x] AlmaLinux, Rocky, Arch, Alpine için kendi simgeleri (Simple Icons)

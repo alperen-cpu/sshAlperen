@@ -14,6 +14,7 @@ pub mod authorized_keys;
 pub mod browse;
 pub mod host;
 pub mod keygen;
+pub mod layout;
 pub mod library;
 pub mod os;
 pub mod reach;
