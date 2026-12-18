@@ -79,7 +79,7 @@ mod imp {
         #[template_child]
         pub text_box: TemplateChild<gtk::Box>,
         #[template_child]
-        pub avatar_label: TemplateChild<gtk::Label>,
+        pub avatar_box: TemplateChild<gtk::Box>,
         #[template_child]
         pub vault_icon: TemplateChild<gtk::Image>,
         #[template_child]
@@ -106,6 +106,8 @@ mod imp {
         pub token: RefCell<String>,
         /// Avatara eklenen işletim sistemi renk sınıfı (yeniden bağlarken kaldırılır).
         pub os_class: Cell<&'static str>,
+        /// Avatarda gösterilen sistem (kart yeniden bağlanınca boşuna kurulmasın).
+        pub shown_os: Cell<Option<Option<OsKind>>>,
         /// Etiket çipleri; ilk bağlamada kurulur, sonra yeniden kullanılır.
         pub chips: OnceCell<Chips>,
         /// Gösterilen erişilebilirlik durumu (`set_reach` aynıysa dokunmaz).
@@ -203,14 +205,14 @@ impl HostCard {
         let imp = self.imp();
         let row = &imp.layout_box;
         row.set_orientation(gtk::Orientation::Horizontal);
-        imp.header_box.remove(&*imp.avatar_label);
+        imp.header_box.remove(&*imp.avatar_box);
         imp.header_box.remove(&*imp.select_check);
         imp.text_box.remove(&*imp.subtitle_label);
         // Başlıktaki boşluk ızgarada düğmeleri sağa iter; satırda gerekmez.
         if let Some(spacer) = imp.header_box.first_child() {
             spacer.set_visible(false);
         }
-        row.prepend(&*imp.avatar_label);
+        row.prepend(&*imp.avatar_box);
         row.prepend(&*imp.select_check);
         row.insert_child_after(&*imp.subtitle_label, Some(&*imp.text_box));
         row.reorder_child_after(&*imp.tags_box, Some(&*imp.subtitle_label));
@@ -224,7 +226,7 @@ impl HostCard {
         imp.last_label.set_width_chars(-1);
         for child in [
             imp.select_check.upcast_ref::<gtk::Widget>(),
-            imp.avatar_label.upcast_ref(),
+            imp.avatar_box.upcast_ref(),
             imp.text_box.upcast_ref(),
             imp.subtitle_label.upcast_ref(),
             imp.tags_box.upcast_ref(),
@@ -234,7 +236,7 @@ impl HostCard {
             child.set_valign(gtk::Align::Center);
         }
         imp.select_check.set_halign(gtk::Align::Start);
-        imp.avatar_label.set_halign(gtk::Align::Start);
+        imp.avatar_box.set_halign(gtk::Align::Start);
         imp.header_box.set_halign(gtk::Align::End);
         imp.header_box.set_spacing(2);
         imp.favorite_button.set_valign(gtk::Align::Center);
@@ -280,14 +282,23 @@ impl HostCard {
             "{}\n{}{os_line}\n{source}",
             item.label, item.subtitle
         )));
-        let (letter, class) = os_badge(item.meta.os());
-        imp.avatar_label.set_label(letter);
+        let os = item.meta.os();
+        let (letter, class) = os_badge(os);
+        if imp.shown_os.replace(Some(os)) != Some(os) {
+            let size = if self.has_css_class("list") { 16 } else { 20 };
+            fill_avatar(
+                &imp.avatar_box,
+                letter,
+                os.map(os_icon_name).as_deref(),
+                size,
+            );
+        }
         let old = imp.os_class.replace(class);
         if old != class {
             if !old.is_empty() {
-                imp.avatar_label.remove_css_class(old);
+                imp.avatar_box.remove_css_class(old);
             }
-            imp.avatar_label.add_css_class(class);
+            imp.avatar_box.add_css_class(class);
         }
         // Kasada parola/anahtar varsa başlıkta kilit.
         imp.vault_icon.set_visible(item.meta.vault);
@@ -500,6 +511,43 @@ pub fn os_icon_name(os: OsKind) -> String {
     format!("sshalperen-os-{}-symbolic", os.icon_slug())
 }
 
+/// Avatar kutusunun içi: işletim sistemi biliniyorsa renkli zeminde
+/// sistemin simgesi (Ubuntu, Debian…), değilse harf (`?`, `$`). Kutu renk ve
+/// boyut sınıflarını (`.os-badge-*`) kendisi taşır.
+pub fn fill_avatar(avatar: &gtk::Box, letter: &str, icon: Option<&str>, icon_size: i32) {
+    while let Some(child) = avatar.first_child() {
+        avatar.remove(&child);
+    }
+    let child: gtk::Widget = match icon {
+        Some(name) => gtk::Image::builder()
+            .icon_name(name)
+            .pixel_size(icon_size)
+            .halign(gtk::Align::Center)
+            .valign(gtk::Align::Center)
+            .build()
+            .upcast(),
+        None => gtk::Label::builder()
+            .label(letter)
+            .halign(gtk::Align::Center)
+            .valign(gtk::Align::Center)
+            .build()
+            .upcast(),
+    };
+    avatar.append(&child);
+}
+
+/// Hazır avatar kutusu (sekme, sürükleme önizlemesi).
+pub fn avatar_box(letter: &str, icon: Option<&str>, icon_size: i32, classes: &[&str]) -> gtk::Box {
+    let avatar = gtk::Box::builder()
+        .valign(gtk::Align::Center)
+        .halign(gtk::Align::Center)
+        .hexpand(false)
+        .css_classes(classes.to_vec())
+        .build();
+    fill_avatar(&avatar, letter, icon, icon_size);
+    avatar
+}
+
 /// Şu an, Unix saniyesi (saat bozuksa 0: metin "az önce" olur).
 fn unix_now() -> u64 {
     std::time::SystemTime::now()
@@ -525,11 +573,13 @@ pub fn tag_color_class(tag: &str) -> &'static str {
 /// Sürüklenen kartın önizlemesi: avatar, ad ve adres; hafif eğik (tuvaldeki gibi).
 fn drag_preview(card: &HostCard) -> gtk::Widget {
     let imp = card.imp();
-    let avatar = gtk::Label::builder()
-        .label(imp.avatar_label.label())
-        .valign(gtk::Align::Center)
-        .css_classes(["host-avatar", "letter-avatar", imp.os_class.get()])
-        .build();
+    let os = imp.shown_os.get().flatten();
+    let avatar = avatar_box(
+        os_badge(os).0,
+        os.map(os_icon_name).as_deref(),
+        18,
+        &["host-avatar", "letter-avatar", imp.os_class.get()],
+    );
     let text = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
         .valign(gtk::Align::Center)

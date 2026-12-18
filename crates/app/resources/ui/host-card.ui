@@ -18,9 +18,9 @@
           <object class="GtkBox" id="header_box">
             <property name="spacing">4</property>
             <child>
-              <!-- Harf avatarı: işletim sisteminin baş harfi, sisteme göre renk
-                   (host_card.rs: os_badge). Boyut CSS'te (.host-avatar). -->
-              <object class="GtkLabel" id="avatar_label">
+              <!-- Avatar: işletim sisteminin simgesi (bilinmiyorsa harf), sisteme
+                   göre renk (host_card.rs: os_badge, fill_avatar). Boyut CSS'te. -->
+              <object class="GtkBox" id="avatar_box">
                 <property name="halign">start</property>
                 <property name="valign">start</property>
                 <style>

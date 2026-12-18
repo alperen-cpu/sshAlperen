@@ -1939,22 +1939,23 @@ impl Window {
         };
         tab.set_icon(Some(&gio::ThemedIcon::new(&icon)));
         for page in &pages {
-            let (letter, class) = self.page_badge(page);
-            page.set_avatar(letter, class);
+            let (letter, class, icon) = self.page_badge(page);
+            page.set_avatar(letter, class, icon);
         }
         self.imp().tab_strip.refresh();
     }
 
     /// Oturumun harf avatarı: yerel kabukta $, hostta işletim sistemi.
-    fn page_badge(&self, page: &TerminalPage) -> (&'static str, &'static str) {
+    fn page_badge(&self, page: &TerminalPage) -> (&'static str, &'static str, Option<String>) {
         if matches!(page.spec(), Some(SessionSpec::LocalShell)) {
-            return LOCAL_BADGE;
+            return (LOCAL_BADGE.0, LOCAL_BADGE.1, None);
         }
         let os = page
             .spec()
             .and_then(SessionSpec::host)
             .and_then(|key| self.ctx().library.get().meta(key).os());
-        os_badge(os)
+        let (letter, class) = os_badge(os);
+        (letter, class, os.map(os_icon_name))
     }
 
     /// Sekme şeridindeki avatar ve durum noktası (odaktaki bölmeden).
@@ -1967,7 +1968,7 @@ impl Window {
             return TabInfo::default();
         };
         let local = matches!(page.spec(), Some(SessionSpec::LocalShell));
-        let (letter, color_class) = self.page_badge(&page);
+        let (letter, color_class, icon) = self.page_badge(&page);
         let (dot_class, dot_tooltip) = if pages.iter().any(|p| p.state().is_finished()) {
             ("closed", "Bağlantı kapalı. Yeniden bağlanmak için Enter")
         } else if local {
@@ -1977,6 +1978,7 @@ impl Window {
         };
         TabInfo {
             letter: letter.to_string(),
+            icon,
             color_class,
             dot_class,
             dot_tooltip: dot_tooltip.to_string(),

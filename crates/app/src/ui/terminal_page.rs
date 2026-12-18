@@ -59,13 +59,13 @@ mod imp {
         pub header: gtk::Box,
         pub header_label: gtk::Label,
         /// Başlık şeridinde adın baş harfi (renk addan türetilir).
-        pub header_avatar: gtk::Label,
+        pub header_avatar: gtk::Box,
         /// Başlık şeridinde adres (`user@host`; başlık zaten adresse gizli).
         pub header_address: gtk::Label,
         /// Yayın açıkken görünen "YAYIN" rozeti.
         pub header_badge: gtk::Label,
         /// Avatar harfi ve renk sınıfı (işletim sistemine göre; pencere verir).
-        pub avatar: Cell<Option<(&'static str, &'static str)>>,
+        pub avatar: RefCell<Option<(&'static str, &'static str, Option<String>)>>,
         pub bar_label: gtk::Label,
         pub spec: OnceCell<SessionSpec>,
         pub command: OnceCell<CommandLine>,
@@ -351,11 +351,11 @@ impl TerminalPage {
             self,
             move |_, drag| {
                 let imp = page.imp();
-                let avatar = gtk::Label::builder()
-                    .label(imp.header_avatar.label())
+                let avatar = gtk::Box::builder()
                     .valign(gtk::Align::Center)
                     .css_classes(imp.header_avatar.css_classes())
                     .build();
+                page.fill_header_avatar(&avatar);
                 let chip = gtk::Box::builder()
                     .spacing(8)
                     .css_classes(["drag-chip"])
@@ -385,29 +385,41 @@ impl TerminalPage {
 
     /// Başlık şeridindeki harf avatarı: işletim sistemi biliniyorsa onun
     /// harfi ve rengi (sekmedeki gibi), değilse adın baş harfi.
-    pub fn set_avatar(&self, letter: &'static str, class: &'static str) {
-        self.imp().avatar.set(Some((letter, class)));
+    pub fn set_avatar(&self, letter: &'static str, class: &'static str, icon: Option<String>) {
+        let next = Some((letter, class, icon));
+        if *self.imp().avatar.borrow() == next {
+            return;
+        }
+        self.imp().avatar.replace(next);
         self.update_avatar();
     }
 
     fn update_avatar(&self) {
         let imp = self.imp();
         let avatar = &imp.header_avatar;
-        match imp.avatar.get() {
-            Some((letter, class)) => {
-                avatar.set_label(letter);
-                avatar.set_css_classes(&["pane-avatar", class]);
+        let class = match &*imp.avatar.borrow() {
+            Some((_, class, _)) => *class,
+            None => tag_color_class(&self.title()),
+        };
+        avatar.set_css_classes(&["pane-avatar", class]);
+        self.fill_header_avatar(avatar);
+    }
+
+    /// Başlık şeridi avatarının içi: sistemin simgesi, yoksa harf.
+    fn fill_header_avatar(&self, avatar: &gtk::Box) {
+        match &*self.imp().avatar.borrow() {
+            Some((letter, _, icon)) => {
+                super::host_card::fill_avatar(avatar, letter, icon.as_deref(), 11);
             }
             None => {
-                let title = self.title();
-                let initial: String = title
+                let initial: String = self
+                    .title()
                     .chars()
                     .next()
                     .into_iter()
                     .flat_map(char::to_uppercase)
                     .collect();
-                avatar.set_label(&initial);
-                avatar.set_css_classes(&["pane-avatar", tag_color_class(&title)]);
+                super::host_card::fill_avatar(avatar, &initial, None, 11);
             }
         }
     }

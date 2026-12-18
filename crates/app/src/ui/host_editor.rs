@@ -86,7 +86,7 @@ mod imp {
         #[template_child]
         pub subtitle_label: TemplateChild<gtk::Label>,
         #[template_child]
-        pub avatar_label: TemplateChild<gtk::Label>,
+        pub avatar_box: TemplateChild<gtk::Box>,
         #[template_child]
         pub cancel_button: TemplateChild<gtk::Button>,
         #[template_child]
@@ -470,9 +470,14 @@ impl HostEditor {
         let os = meta.os().map(|os| format!("{os} · ")).unwrap_or_default();
         if let Some(kind) = meta.os() {
             let (letter, class) = os_badge(Some(kind));
-            imp.avatar_label.set_label(letter);
-            imp.avatar_label.add_css_class(class);
-            imp.avatar_label.set_visible(true);
+            super::host_card::fill_avatar(
+                &imp.avatar_box,
+                letter,
+                Some(&super::host_card::os_icon_name(kind)),
+                18,
+            );
+            imp.avatar_box.add_css_class(class);
+            imp.avatar_box.set_visible(true);
         }
         match target {
             EditTarget::New(_) => {

@@ -30,8 +30,8 @@
               </object>
             </child>
             <child>
-              <!-- İşletim sistemi biliniyorsa harf avatarı (host_card::os_badge). -->
-              <object class="GtkLabel" id="avatar_label">
+              <!-- İşletim sistemi biliniyorsa simgesi (host_card::fill_avatar). -->
+              <object class="GtkBox" id="avatar_box">
                 <property name="visible">false</property>
                 <property name="valign">center</property>
                 <style>

@@ -19,6 +19,8 @@ use gtk::{gdk, glib};
 pub struct TabInfo {
     /// Avatar harfi ve renk sınıfı (`os-badge-*`).
     pub letter: String,
+    /// İşletim sisteminin simgesi; varsa harf yerine gösterilir.
+    pub icon: Option<String>,
     pub color_class: &'static str,
     /// Durum noktası sınıfı: `live`, `local`, `closed`.
     pub dot_class: &'static str,
@@ -91,11 +93,25 @@ impl TabStrip {
         let imp = self.imp();
         let _ = imp.view.set(view.clone());
         let _ = imp.info.set(Box::new(info));
-        view.pages().connect_items_changed(glib::clone!(
+        // `pages()` modeli yalnızca biri tuttukça yaşar (libadwaita); onun
+        // `items-changed`i yerine görünümün kendi sinyalleri dinlenir.
+        // Ayrılma sinyali sayfa listeden çıkmadan gelir: yeniden kurma bekletilir.
+        let later = glib::clone!(
             #[weak(rename_to = strip)]
             self,
-            move |_, _, _, _| strip.rebuild()
-        ));
+            move || {
+                glib::idle_add_local_once(glib::clone!(
+                    #[weak]
+                    strip,
+                    move || strip.rebuild()
+                ));
+            }
+        );
+        let on_detach = later.clone();
+        view.connect_page_detached(move |_, _, _| on_detach());
+        let on_attach = later.clone();
+        view.connect_page_attached(move |_, _, _| on_attach());
+        view.connect_page_reordered(move |_, _, _| later());
         view.connect_selected_page_notify(glib::clone!(
             #[weak(rename_to = strip)]
             self,
@@ -161,11 +177,12 @@ impl TabStrip {
             .css_classes(["session-tab"])
             .tooltip_text(page.tooltip().unwrap_or_default().as_str())
             .build();
-        let avatar = gtk::Label::builder()
-            .label(&info.letter)
-            .valign(gtk::Align::Center)
-            .css_classes(["tab-avatar", info.color_class])
-            .build();
+        let avatar = super::host_card::avatar_box(
+            &info.letter,
+            info.icon.as_deref(),
+            12,
+            &["tab-avatar", info.color_class],
+        );
         let title = gtk::Label::builder()
             .label(page.title().as_str())
             .hexpand(true)
