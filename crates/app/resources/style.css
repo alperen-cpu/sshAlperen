@@ -23,6 +23,10 @@
   --ls-row-line: #eef0f3;
   --ls-row-selected: #f0faf6;
   --ls-locked-bg: #fffbeb;
+  --ls-notice-fg: #78350f;
+  --ls-row-editing: #f0faf6;
+  --ls-snippet-bg: #e0f2fe;
+  --ls-snippet-fg: #075985;
   --ls-locked-line: #fde68a;
   --ls-locked-fg: #92400e;
   --ls-locked-button: #b45309;
@@ -1371,6 +1375,10 @@ actionbar.selection-bar button.bar-done {
     --ls-row-line: #20252e;
     --ls-row-selected: #12261f;
     --ls-locked-bg: #2a2112;
+    --ls-notice-fg: #fcd34d;
+    --ls-row-editing: #13241e;
+    --ls-snippet-bg: #0c2a3a;
+    --ls-snippet-fg: #7dd3fc;
     --ls-locked-line: #5c4515;
     --ls-locked-fg: #fcd34d;
     --ls-locked-button: #fbbf24;
@@ -1858,24 +1866,125 @@ button.danger-outline:hover {
   color: var(--ls-selected-fg);
 }
 
-/* Parçacıklar sayfası */
+/* Parçacıklar sayfası (snippets_page.rs), tuvaldeki gibi. */
 .notice-strip {
-  background: var(--ls-warn-bg);
-  color: var(--ls-warn-fg);
-  border-radius: 9px;
-  padding: 8px 12px;
-  font-size: 0.92em;
+  padding: 9px 12px;
+  border-radius: 12px;
+  background-color: var(--ls-locked-bg);
+  box-shadow: inset 0 0 0 1px var(--ls-locked-line);
+  color: var(--ls-notice-fg);
+  font-size: 12.5px;
+}
+
+.new-split > button.new-only {
+  border-radius: 10px;
+}
+
+list.snippet-list {
+  border-radius: 14px;
+  background-color: var(--ls-surface);
+  border: 1px solid var(--ls-line);
+}
+
+list.snippet-list > row.snippet-row {
+  min-height: 54px;
+  padding: 0 10px 0 14px;
+  border-bottom: 1px solid var(--ls-row-line);
+  background: none;
+}
+
+list.snippet-list > row.snippet-row:first-child {
+  border-radius: 13px 13px 0 0;
+}
+
+list.snippet-list > row.snippet-row:last-child {
+  border-bottom: none;
+  border-radius: 0 0 13px 13px;
+}
+
+list.snippet-list > row.snippet-row:only-child {
+  border-radius: 13px;
+}
+
+list.snippet-list > row.snippet-row:hover {
+  background-color: var(--ls-hover);
+}
+
+list.snippet-list > row.snippet-row.editing {
+  background-color: var(--ls-row-editing);
 }
 
 .snippet-icon {
-  font-family: monospace;
-  font-weight: 700;
-  font-size: 0.85em;
   min-width: 30px;
   min-height: 30px;
-  border-radius: 8px;
-  background: var(--ls-selected);
+  border-radius: 9px;
+  background-color: var(--ls-snippet-bg);
+  color: var(--ls-snippet-fg);
+  font-family: "JetBrains Mono", monospace;
+  font-size: 12px;
+}
+
+.snippet-name {
+  font-weight: 600;
+  color: var(--ls-fg);
+}
+
+.snippet-command {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 12px;
+  color: var(--ls-muted);
+}
+
+.run-chip {
+  min-height: 20px;
+  padding: 0 7px;
+  border-radius: 6px;
+  background-color: var(--ls-selected);
   color: var(--ls-selected-fg);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+menubutton.row-more > button {
+  min-width: 28px;
+  min-height: 28px;
+}
+
+.empty-icon.sky {
+  background-color: var(--ls-snippet-bg);
+  color: var(--ls-snippet-fg);
+  font-family: "JetBrains Mono", monospace;
+}
+
+/* Parçacık panelinde gölge yok, yalnızca sol çizgi (tuvaldeki gibi). */
+.host-editor-panel.flat-panel {
+  box-shadow: inset 1px 0 var(--ls-line);
+}
+
+.host-editor-panel row.switch.plain-switch .title {
+  font-size: 13px;
+  color: var(--ls-fg);
+}
+
+.host-editor-panel row.switch.plain-switch .subtitle {
+  margin-top: 2px;
+  font-size: 12px;
+  color: var(--ls-muted);
+  opacity: 1;
+}
+
+.command-box {
+  border-radius: 14px;
+  background-color: var(--ls-surface);
+  border: 1px solid var(--ls-line);
+}
+
+.command-box > textview,
+.command-box > textview > text {
+  background: none;
+  font-family: "JetBrains Mono", monospace;
+  font-size: 12.5px;
+  color: var(--ls-fg);
 }
 
 /* Bölme başlığı: harf avatarı ve yayın rozeti (terminal_page.rs). */

@@ -10,10 +10,15 @@ use std::cell::{Cell, OnceCell};
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use domain::SnippetDraft;
-use gtk::glib;
+use gtk::{gio, glib};
 
 use super::dialogs;
+use super::host_card::action_item;
+use super::menus::{self, label};
 use crate::model::SnippetService;
+
+const EDIT: &str = "snippets.edit";
+const DELETE: &str = "snippets.delete";
 
 mod imp {
     use super::*;
@@ -32,7 +37,7 @@ mod imp {
         #[template_child]
         pub list: TemplateChild<gtk::ListBox>,
         #[template_child]
-        pub edit_title: TemplateChild<adw::WindowTitle>,
+        pub edit_title: TemplateChild<gtk::Label>,
         #[template_child]
         pub close_button: TemplateChild<gtk::Button>,
         #[template_child]
@@ -46,9 +51,7 @@ mod imp {
         #[template_child]
         pub error_label: TemplateChild<gtk::Label>,
         #[template_child]
-        pub danger_group: TemplateChild<adw::PreferencesGroup>,
-        #[template_child]
-        pub delete_row: TemplateChild<adw::ButtonRow>,
+        pub delete_button: TemplateChild<gtk::Button>,
         pub service: OnceCell<SnippetService>,
         /// Düzenlenen parçacık (`0`: yeni).
         pub editing: Cell<u32>,
@@ -62,6 +65,21 @@ mod imp {
 
         fn class_init(klass: &mut Self::Class) {
             klass.bind_template();
+            // Satırdaki ⋯ menüsü: hedef parçacığın kimliği.
+            klass.install_action(super::EDIT, Some(glib::VariantTy::UINT32), |page, _, v| {
+                if let Some(id) = v.and_then(|v| v.get::<u32>()) {
+                    page.edit(id);
+                }
+            });
+            klass.install_action(
+                super::DELETE,
+                Some(glib::VariantTy::UINT32),
+                |page, _, v| {
+                    if let Some(id) = v.and_then(|v| v.get::<u32>()) {
+                        page.ask_delete(id);
+                    }
+                },
+            );
         }
 
         fn instance_init(obj: &glib::subclass::InitializingObject<Self>) {
@@ -107,10 +125,10 @@ impl SnippetsPage {
             page,
             move |_| page.close_editor()
         ));
-        imp.delete_row.connect_activated(glib::clone!(
+        imp.delete_button.connect_clicked(glib::clone!(
             #[weak]
             page,
-            move |_| page.ask_delete()
+            move |_| page.ask_delete(page.imp().editing.get())
         ));
         imp.name_row.connect_entry_activated(glib::clone!(
             #[weak]
@@ -168,39 +186,104 @@ impl SnippetsPage {
         imp.list_stack
             .set_visible_child_name(if snippets.is_empty() { "empty" } else { "list" });
         for snippet in snippets {
-            let first_line = snippet.command().lines().next().unwrap_or_default();
-            let row = adw::ActionRow::builder()
-                .title(glib::markup_escape_text(snippet.name()))
-                .subtitle(glib::markup_escape_text(first_line))
-                .subtitle_lines(1)
-                .activatable(true)
-                .tooltip_text(snippet.command())
-                .css_classes(["snippet-row"])
-                .build();
-            let icon = gtk::Label::builder()
-                .label(">_")
+            imp.list.append(&self.row(&snippet));
+        }
+        self.mark_editing();
+    }
+
+    /// Tuvaldeki satır: ⟩_ kutucuğu, kalın ad, tek satır komut, "hemen
+    /// çalıştır" çipi ve ⋯ menüsü (Düzenle…, Sil…).
+    fn row(&self, snippet: &domain::Snippet) -> gtk::ListBoxRow {
+        let id = snippet.id();
+        let first_line = snippet.command().lines().next().unwrap_or_default();
+        let content = gtk::Box::builder().spacing(12).build();
+        content.append(
+            &gtk::Label::builder()
+                .label("⟩_")
                 .valign(gtk::Align::Center)
                 .css_classes(["snippet-icon"])
-                .build();
-            row.add_prefix(&icon);
-            if snippet.runs() {
-                row.add_suffix(
-                    &gtk::Label::builder()
-                        .label("hemen çalıştır")
-                        .valign(gtk::Align::Center)
-                        .tooltip_text("Hemen çalıştırır (sonuna Enter)")
-                        .css_classes(["tag-chip", "group-chip"])
-                        .build(),
-                );
+                .build(),
+        );
+        let text = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .valign(gtk::Align::Center)
+            .hexpand(true)
+            .build();
+        text.append(
+            &gtk::Label::builder()
+                .label(snippet.name())
+                .xalign(0.0)
+                .ellipsize(gtk::pango::EllipsizeMode::End)
+                .css_classes(["snippet-name"])
+                .build(),
+        );
+        text.append(
+            &gtk::Label::builder()
+                .label(first_line)
+                .xalign(0.0)
+                .ellipsize(gtk::pango::EllipsizeMode::End)
+                .css_classes(["snippet-command"])
+                .build(),
+        );
+        content.append(&text);
+        if snippet.runs() {
+            content.append(
+                &gtk::Label::builder()
+                    .label("hemen çalıştır")
+                    .valign(gtk::Align::Center)
+                    .tooltip_text("Hemen çalıştırır (sonuna Enter)")
+                    .css_classes(["run-chip"])
+                    .build(),
+            );
+        }
+        let target = id.to_variant();
+        let menu = gio::Menu::new();
+        let main = gio::Menu::new();
+        main.append_item(&action_item(&label("✎", "Düzenle…"), EDIT, &target));
+        menu.append_section(None, &main);
+        let danger = gio::Menu::new();
+        danger.append_item(&action_item(&label("✕", "Sil…"), DELETE, &target));
+        menu.append_section(None, &danger);
+        menus::tag(&menu, &[menus::DANGER_LAST]);
+        let more = gtk::MenuButton::builder()
+            // Etiket alt bileşen olarak: `label` GTK'nın açılır okunu da ekler.
+            .child(&gtk::Label::new(Some("⋯")))
+            .valign(gtk::Align::Center)
+            .tooltip_text("Diğer")
+            .menu_model(&menu)
+            .css_classes(["card-icon", "row-more"])
+            .build();
+        menus::style_button(&more);
+        content.append(&more);
+        let row = gtk::ListBoxRow::builder()
+            .child(&content)
+            .activatable(true)
+            .tooltip_text(snippet.command())
+            .css_classes(["snippet-row"])
+            .build();
+        // Satırın kimliği: düzenlenen satır vurgulanır.
+        row.set_widget_name(&format!("snippet-{id}"));
+        row.connect_activate(glib::clone!(
+            #[weak(rename_to = page)]
+            self,
+            move |_| page.edit(id)
+        ));
+        row
+    }
+
+    /// Paneldeki parçacığın satırı açık yeşil (tuvalde seçili satır).
+    fn mark_editing(&self) {
+        let imp = self.imp();
+        let name = (imp.editor_split.shows_sidebar() && imp.editing.get() != 0)
+            .then(|| format!("snippet-{}", imp.editing.get()));
+        let mut child = imp.list.first_child();
+        while let Some(row) = child {
+            if name.as_deref() == Some(row.widget_name().as_str()) {
+                row.add_css_class("editing");
+            } else {
+                row.remove_css_class("editing");
             }
-            row.add_suffix(&gtk::Image::from_icon_name("go-next-symbolic"));
-            let id = snippet.id();
-            row.connect_activated(glib::clone!(
-                #[weak(rename_to = page)]
-                self,
-                move |_| page.edit(id)
-            ));
-            imp.list.append(&row);
+            child = row.next_sibling();
         }
     }
 
@@ -209,7 +292,7 @@ impl SnippetsPage {
         let imp = self.imp();
         imp.editing.set(id);
         let snippet = self.service().get().get(id).cloned();
-        imp.edit_title.set_title(if snippet.is_some() {
+        imp.edit_title.set_label(if snippet.is_some() {
             "Parçacığı düzenle"
         } else {
             "Yeni parçacık"
@@ -221,14 +304,19 @@ impl SnippetsPage {
             .set_text(snippet.as_ref().map_or("", |s| s.command()));
         imp.run_row
             .set_active(snippet.as_ref().is_some_and(|s| s.runs()));
-        imp.danger_group.set_visible(snippet.is_some());
+        imp.delete_button.set_visible(snippet.is_some());
         imp.error_label.set_visible(false);
         imp.editor_split.set_show_sidebar(true);
-        imp.name_row.grab_focus();
+        self.mark_editing();
+        // Düzenlemede odak verilmez: ad seçili açılıp yanlışlıkla silinmesin.
+        if snippet.is_none() {
+            imp.name_row.grab_focus();
+        }
     }
 
     fn close_editor(&self) {
         self.imp().editor_split.set_show_sidebar(false);
+        self.mark_editing();
     }
 
     fn show_error(&self, text: &str) {
@@ -260,7 +348,7 @@ impl SnippetsPage {
         });
         if full {
             self.show_error(&format!(
-                "En çok {} parçacık saklanabilir.",
+                "Kaydedilemedi: en çok {} parçacık saklanabilir.",
                 domain::snippet::MAX_SNIPPETS
             ));
             return;
@@ -268,8 +356,7 @@ impl SnippetsPage {
         self.close_editor();
     }
 
-    fn ask_delete(&self) {
-        let id = self.imp().editing.get();
+    fn ask_delete(&self, id: u32) {
         let Some(snippet) = self.service().get().get(id).cloned() else {
             return;
         };
@@ -283,7 +370,9 @@ impl SnippetsPage {
                 self,
                 move || {
                     page.service().update(|lib| lib.remove(id));
-                    page.close_editor();
+                    if page.imp().editing.get() == id {
+                        page.close_editor();
+                    }
                 }
             ),
         );

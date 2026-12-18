@@ -1,221 +1,315 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Komut parçacıkları sayfası (ADR 0015): Hostlar sekmesinde, kenar
-     çubuğundan açılır. Solda liste, düzenleme sağdan açılan panelde.
-     Davranış: src/ui/snippets_page.rs -->
+     çubuğundan açılır. Solda liste, düzenleme sağdaki panelde (host paneliyle
+     aynı iskelet). Davranış: src/ui/snippets_page.rs -->
 <interface>
   <requires lib="gtk" version="4.0"/>
   <requires lib="Adw" version="1.0"/>
   <template class="SshAlperenSnippetsPage" parent="AdwBin">
     <property name="child">
-      <object class="AdwOverlaySplitView" id="editor_split">
-        <property name="sidebar-position">end</property>
-        <property name="collapsed">true</property>
-        <property name="show-sidebar">false</property>
-        <property name="enable-show-gesture">false</property>
-        <property name="min-sidebar-width">380</property>
-        <property name="max-sidebar-width">460</property>
-        <property name="sidebar-width-fraction">0.42</property>
-        <property name="content">
-          <object class="GtkScrolledWindow">
-            <property name="hscrollbar-policy">never</property>
-            <property name="vexpand">true</property>
-            <property name="child">
+      <!-- Geniş pencerede panel içeriği daraltır (tuvaldeki gibi); dar
+           pencerede içeriğin üstüne kayar. -->
+      <object class="AdwBreakpointBin">
+        <property name="width-request">360</property>
+        <property name="height-request">300</property>
+        <child>
+          <object class="AdwBreakpoint">
+            <condition>max-width: 760sp</condition>
+            <setter object="editor_split" property="collapsed">true</setter>
+          </object>
+        </child>
+        <property name="child">
+          <object class="AdwOverlaySplitView" id="editor_split">
+            <property name="sidebar-position">end</property>
+            <property name="collapsed">false</property>
+            <property name="show-sidebar">false</property>
+            <property name="enable-show-gesture">false</property>
+            <property name="min-sidebar-width">380</property>
+            <property name="max-sidebar-width">460</property>
+            <property name="sidebar-width-fraction">0.42</property>
+            <property name="content">
+              <object class="GtkScrolledWindow">
+                <property name="hscrollbar-policy">never</property>
+                <property name="vexpand">true</property>
+                <property name="child">
+                  <object class="GtkBox">
+                    <property name="orientation">vertical</property>
+                    <property name="spacing">14</property>
+                    <style>
+                      <class name="keychain-content"/>
+                    </style>
+                    <child>
+                      <object class="GtkBox">
+                        <property name="spacing">8</property>
+                        <child>
+                          <object class="GtkBox">
+                            <property name="orientation">vertical</property>
+                            <property name="spacing">2</property>
+                            <property name="hexpand">true</property>
+                            <property name="valign">center</property>
+                            <child>
+                              <object class="GtkLabel">
+                                <property name="label">Komut parçacıkları</property>
+                                <property name="xalign">0</property>
+                                <style>
+                                  <class name="page-title"/>
+                                </style>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="GtkLabel" id="count_label">
+                                <property name="xalign">0</property>
+                                <style>
+                                  <class name="page-subtitle"/>
+                                </style>
+                              </object>
+                            </child>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkBox">
+                            <property name="valign">center</property>
+                            <style>
+                              <class name="new-split"/>
+                            </style>
+                            <child>
+                              <object class="GtkButton" id="add_button">
+                                <property name="label">+ Yeni parçacık</property>
+                                <property name="tooltip-text">Yeni parçacık</property>
+                                <style>
+                                  <class name="new-main"/>
+                                  <class name="new-only"/>
+                                </style>
+                              </object>
+                            </child>
+                          </object>
+                        </child>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkLabel">
+                        <property name="label">⚠ Parçacıklar şifrelenmeden saklanır: parola ya da anahtar yazma. Kaçış dizisi içeremez.</property>
+                        <property name="xalign">0</property>
+                        <property name="wrap">true</property>
+                        <style>
+                          <class name="notice-strip"/>
+                        </style>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkStack" id="list_stack">
+                        <child>
+                          <object class="GtkStackPage">
+                            <property name="name">empty</property>
+                            <property name="child">
+                              <object class="GtkBox">
+                                <property name="orientation">vertical</property>
+                                <property name="spacing">8</property>
+                                <property name="halign">center</property>
+                                <property name="margin-top">48</property>
+                                <child>
+                                  <object class="GtkLabel">
+                                    <property name="label">⟩_</property>
+                                    <property name="halign">center</property>
+                                    <style>
+                                      <class name="empty-icon"/>
+                                      <class name="sky"/>
+                                    </style>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkLabel">
+                                    <property name="label">Henüz parçacık yok</property>
+                                    <style>
+                                      <class name="empty-title"/>
+                                    </style>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkLabel">
+                                    <property name="label">Sık yazdığın komutları buraya ekle; terminalde Ctrl+Shift+S ile tek tıkla yazılır.</property>
+                                    <property name="justify">center</property>
+                                    <property name="wrap">true</property>
+                                    <property name="max-width-chars">52</property>
+                                    <style>
+                                      <class name="empty-description"/>
+                                    </style>
+                                  </object>
+                                </child>
+                              </object>
+                            </property>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkStackPage">
+                            <property name="name">list</property>
+                            <property name="child">
+                              <object class="GtkListBox" id="list">
+                                <property name="selection-mode">none</property>
+                                <property name="valign">start</property>
+                                <style>
+                                  <class name="snippet-list"/>
+                                </style>
+                              </object>
+                            </property>
+                          </object>
+                        </child>
+                      </object>
+                    </child>
+                  </object>
+                </property>
+              </object>
+            </property>
+            <property name="sidebar">
               <object class="GtkBox">
                 <property name="orientation">vertical</property>
-                <property name="spacing">14</property>
                 <style>
-                  <class name="host-page"/>
+                  <class name="host-editor-panel"/>
+                  <class name="key-editor-panel"/>
+                  <class name="flat-panel"/>
                 </style>
                 <child>
                   <object class="GtkBox">
-                    <property name="spacing">8</property>
+                    <property name="spacing">10</property>
+                    <style>
+                      <class name="editor-header"/>
+                    </style>
                     <child>
+                      <object class="GtkButton" id="close_button">
+                        <property name="label">✕</property>
+                        <property name="tooltip-text">Kapat (Esc)</property>
+                        <property name="valign">center</property>
+                        <style>
+                          <class name="editor-close"/>
+                        </style>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkLabel" id="edit_title">
+                        <property name="xalign">0</property>
+                        <property name="hexpand">true</property>
+                        <property name="ellipsize">end</property>
+                        <style>
+                          <class name="editor-title"/>
+                        </style>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkButton" id="save_button">
+                        <property name="label">Kaydet</property>
+                        <property name="valign">center</property>
+                        <style>
+                          <class name="editor-save"/>
+                        </style>
+                      </object>
+                    </child>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkScrolledWindow">
+                    <property name="vexpand">true</property>
+                    <property name="hscrollbar-policy">never</property>
+                    <property name="child">
                       <object class="GtkBox">
                         <property name="orientation">vertical</property>
-                        <property name="spacing">2</property>
-                        <property name="hexpand">true</property>
+                        <property name="spacing">8</property>
+                        <style>
+                          <class name="editor-body"/>
+                        </style>
+                        <child>
+                          <object class="GtkListBox">
+                            <property name="selection-mode">none</property>
+                            <style>
+                              <class name="editor-box"/>
+                            </style>
+                            <child>
+                              <object class="AdwEntryRow" id="name_row">
+                                <property name="title">Ad</property>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="AdwSwitchRow" id="run_row">
+                                <property name="title">Hemen çalıştır</property>
+                                <property name="subtitle">Yazdıktan sonra Enter'a basılır. Kapalıyken komut yazılır, Enter'a sen basarsın.</property>
+                                <style>
+                                  <class name="switch"/>
+                                  <class name="plain-switch"/>
+                                </style>
+                              </object>
+                            </child>
+                          </object>
+                        </child>
                         <child>
                           <object class="GtkLabel">
-                            <property name="label">Komut parçacıkları</property>
+                            <property name="label">KOMUT</property>
                             <property name="xalign">0</property>
                             <style>
-                              <class name="title-2"/>
+                              <class name="editor-section"/>
                             </style>
                           </object>
                         </child>
                         <child>
-                          <object class="GtkLabel" id="count_label">
-                            <property name="xalign">0</property>
+                          <object class="GtkScrolledWindow">
+                            <property name="min-content-height">150</property>
+                            <property name="hscrollbar-policy">never</property>
                             <style>
-                              <class name="dim-label"/>
+                              <class name="command-box"/>
+                            </style>
+                            <property name="child">
+                              <object class="GtkTextView" id="command_text">
+                                <property name="monospace">true</property>
+                                <property name="wrap-mode">word-char</property>
+                                <property name="top-margin">12</property>
+                                <property name="bottom-margin">12</property>
+                                <property name="left-margin">14</property>
+                                <property name="right-margin">14</property>
+                                <property name="pixels-inside-wrap">4</property>
+                                <property name="pixels-below-lines">4</property>
+                                <accessibility>
+                                  <property name="label">Komut</property>
+                                </accessibility>
+                              </object>
+                            </property>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkLabel">
+                            <property name="label">Birden çok satır yazılabilir; her satır ayrı komut olarak gider.</property>
+                            <property name="xalign">0</property>
+                            <property name="wrap">true</property>
+                            <style>
+                              <class name="editor-note"/>
+                            </style>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkLabel" id="error_label">
+                            <property name="visible">false</property>
+                            <property name="wrap">true</property>
+                            <property name="xalign">0</property>
+                            <property name="accessible-role">alert</property>
+                            <style>
+                              <class name="editor-banner"/>
+                              <class name="error"/>
+                            </style>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkBox">
+                            <property name="vexpand">true</property>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkButton" id="delete_button">
+                            <property name="visible">false</property>
+                            <property name="label">Parçacığı sil…</property>
+                            <style>
+                              <class name="danger-outline"/>
                             </style>
                           </object>
                         </child>
                       </object>
-                    </child>
-                    <child>
-                      <object class="GtkButton" id="add_button">
-                        <property name="valign">center</property>
-                        <property name="tooltip-text">Yeni parçacık</property>
-                        <style>
-                          <class name="suggested-action"/>
-                        </style>
-                        <property name="child">
-                          <object class="AdwButtonContent">
-                            <property name="icon-name">list-add-symbolic</property>
-                            <property name="label">Yeni parçacık</property>
-                          </object>
-                        </property>
-                      </object>
-                    </child>
-                  </object>
-                </child>
-                <child>
-                  <object class="GtkLabel">
-                    <property name="label">Parçacıklar şifrelenmeden saklanır: parola ya da anahtar yazma.</property>
-                    <property name="xalign">0</property>
-                    <property name="wrap">true</property>
-                    <style>
-                      <class name="notice-strip"/>
-                    </style>
-                  </object>
-                </child>
-                <child>
-                  <object class="GtkStack" id="list_stack">
-                    <child>
-                      <object class="GtkStackPage">
-                        <property name="name">empty</property>
-                        <property name="child">
-                          <object class="AdwStatusPage">
-                            <property name="icon-name">insert-text-symbolic</property>
-                            <property name="title">Henüz parçacık yok</property>
-                            <property name="description">Sık yazdığın komutları buraya ekle; terminal başlığındaki düğmeyle (Ctrl+Shift+S) tek tıkla yazılır.</property>
-                            <style>
-                              <class name="compact"/>
-                            </style>
-                          </object>
-                        </property>
-                      </object>
-                    </child>
-                    <child>
-                      <object class="GtkStackPage">
-                        <property name="name">list</property>
-                        <property name="child">
-                          <object class="GtkListBox" id="list">
-                            <property name="selection-mode">none</property>
-                            <property name="valign">start</property>
-                            <style>
-                              <class name="boxed-list"/>
-                            </style>
-                          </object>
-                        </property>
-                      </object>
-                    </child>
-                  </object>
-                </child>
-              </object>
-            </property>
-          </object>
-        </property>
-        <property name="sidebar">
-          <object class="AdwToolbarView">
-            <style>
-              <class name="host-editor-panel"/>
-            </style>
-            <child type="top">
-              <object class="AdwHeaderBar">
-                <property name="show-start-title-buttons">false</property>
-                <property name="show-end-title-buttons">false</property>
-                <property name="title-widget">
-                  <object class="AdwWindowTitle" id="edit_title"/>
-                </property>
-                <child type="start">
-                  <object class="GtkButton" id="close_button">
-                    <property name="icon-name">window-close-symbolic</property>
-                    <property name="tooltip-text">Kapat (Esc)</property>
-                  </object>
-                </child>
-                <child type="end">
-                  <object class="GtkButton" id="save_button">
-                    <property name="label">Kaydet</property>
-                    <style>
-                      <class name="suggested-action"/>
-                    </style>
-                  </object>
-                </child>
-              </object>
-            </child>
-            <property name="content">
-              <object class="AdwPreferencesPage">
-                <child>
-                  <object class="AdwPreferencesGroup">
-                    <child>
-                      <object class="AdwEntryRow" id="name_row">
-                        <property name="title">Ad</property>
-                      </object>
-                    </child>
-                    <child>
-                      <object class="AdwSwitchRow" id="run_row">
-                        <property name="title">Hemen çalıştır</property>
-                        <property name="subtitle">Yazdıktan sonra Enter'a basılır. Kapalıyken komut yazılır, sen Enter'a basarsın.</property>
-                      </object>
-                    </child>
-                  </object>
-                </child>
-                <child>
-                  <object class="AdwPreferencesGroup">
-                    <property name="title">Komut</property>
-                    <property name="description">Birden çok satır yazılabilir; her satır ayrı komut olarak gider.</property>
-                    <child>
-                      <object class="GtkScrolledWindow">
-                        <property name="min-content-height">160</property>
-                        <property name="hscrollbar-policy">never</property>
-                        <style>
-                          <class name="card"/>
-                        </style>
-                        <property name="child">
-                          <object class="GtkTextView" id="command_text">
-                            <property name="monospace">true</property>
-                            <property name="wrap-mode">word-char</property>
-                            <property name="top-margin">10</property>
-                            <property name="bottom-margin">10</property>
-                            <property name="left-margin">12</property>
-                            <property name="right-margin">12</property>
-                            <accessibility>
-                              <property name="label">Komut</property>
-                            </accessibility>
-                          </object>
-                        </property>
-                      </object>
-                    </child>
-                  </object>
-                </child>
-                <child>
-                  <object class="AdwPreferencesGroup">
-                    <child>
-                      <object class="GtkLabel" id="error_label">
-                        <property name="visible">false</property>
-                        <property name="wrap">true</property>
-                        <property name="xalign">0</property>
-                        <style>
-                          <class name="error"/>
-                        </style>
-                      </object>
-                    </child>
-                  </object>
-                </child>
-                <child>
-                  <object class="AdwPreferencesGroup" id="danger_group">
-                    <property name="visible">false</property>
-                    <child>
-                      <object class="AdwButtonRow" id="delete_row">
-                        <property name="title">Parçacığı sil</property>
-                        <property name="start-icon-name">user-trash-symbolic</property>
-                        <style>
-                          <class name="destructive-action"/>
-                        </style>
-                      </object>
-                    </child>
+                    </property>
                   </object>
                 </child>
               </object>
