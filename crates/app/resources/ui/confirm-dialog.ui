@@ -1,0 +1,99 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Soru/onay penceresi (tuvaldeki "Diyaloglar"): solda renkli simge kutusu
+     ve başlık, açıklama, isteğe bağlı alanlar, not, kırmızı hata satırı,
+     altta eşit genişlikte düğmeler. Davranış: src/ui/confirm_dialog.rs -->
+<interface>
+  <requires lib="gtk" version="4.0"/>
+  <requires lib="libadwaita" version="1.0"/>
+  <template class="SshAlperenConfirmDialog" parent="AdwDialog">
+    <property name="content-width">380</property>
+    <style>
+      <class name="ls-dialog"/>
+      <class name="confirm"/>
+    </style>
+    <property name="child">
+      <object class="GtkBox">
+        <property name="orientation">vertical</property>
+        <property name="spacing">12</property>
+        <style>
+          <class name="confirm-dialog"/>
+        </style>
+        <child>
+          <object class="GtkBox">
+            <property name="spacing">12</property>
+            <child>
+              <object class="GtkLabel" id="icon_label">
+                <property name="visible">false</property>
+                <property name="valign">center</property>
+                <style>
+                  <class name="dialog-icon"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkLabel" id="heading_label">
+                <property name="xalign">0</property>
+                <property name="hexpand">true</property>
+                <property name="wrap">true</property>
+                <style>
+                  <class name="dialog-heading"/>
+                </style>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel" id="body_label">
+            <property name="xalign">0</property>
+            <property name="wrap">true</property>
+            <property name="wrap-mode">word-char</property>
+            <property name="visible">false</property>
+            <style>
+              <class name="dialog-text"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkBox" id="extra_box">
+            <property name="orientation">vertical</property>
+            <property name="spacing">12</property>
+            <property name="visible">false</property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel" id="error_label">
+            <property name="xalign">0</property>
+            <property name="wrap">true</property>
+            <property name="visible">false</property>
+            <style>
+              <class name="dialog-error"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkBox" id="after_box">
+            <property name="orientation">vertical</property>
+            <property name="spacing">12</property>
+            <property name="visible">false</property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel" id="note_label">
+            <property name="xalign">0</property>
+            <property name="wrap">true</property>
+            <property name="visible">false</property>
+            <style>
+              <class name="dialog-note"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkBox" id="buttons_box">
+            <property name="homogeneous">true</property>
+            <property name="spacing">8</property>
+          </object>
+        </child>
+      </object>
+    </property>
+  </template>
+</interface>

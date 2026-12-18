@@ -2,6 +2,8 @@
 
 use adw::prelude::*;
 
+use super::confirm_dialog::{ConfirmDialog, Look, Tone};
+
 const OK: &str = "ok";
 const CANCEL: &str = "cancel";
 
@@ -20,7 +22,7 @@ pub fn ask_name(
         .present(Some(parent));
 }
 
-/// Geri alınamaz bir işlem için onay ister.
+/// Geri alınamaz bir işlem için onay ister (kırmızı ✕ kutusu, kırmızı düğme).
 pub fn confirm(
     parent: &impl IsA<gtk::Widget>,
     heading: &str,
@@ -28,14 +30,13 @@ pub fn confirm(
     action_label: &str,
     on_confirm: impl Fn() + 'static,
 ) {
-    let dialog = adw::AlertDialog::builder()
-        .heading(heading)
-        .body(body)
-        .default_response(CANCEL)
-        .close_response(CANCEL)
-        .build();
-    dialog.add_responses(&[(CANCEL, "Vazgeç"), (OK, action_label)]);
-    dialog.set_response_appearance(OK, adw::ResponseAppearance::Destructive);
-    dialog.connect_response(Some(OK), move |_, _| on_confirm());
+    let dialog = ConfirmDialog::new("✕", Tone::Danger, heading, body);
+    dialog.add_response(CANCEL, "Vazgeç", Look::Plain);
+    dialog.add_response(OK, action_label, Look::Danger);
+    dialog.connect_response(move |_, response| {
+        if response == OK {
+            on_confirm();
+        }
+    });
     dialog.present(Some(parent));
 }

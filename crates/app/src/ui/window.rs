@@ -21,6 +21,7 @@ use domain::{
 };
 use gtk::{gdk, gio, glib};
 
+use super::confirm_dialog::{ConfirmDialog, Look, Tone};
 use super::file_pane::Connector;
 use super::home::HomePage;
 use super::host_card::{LOCAL_BADGE, os_badge, os_icon_name};
@@ -459,35 +460,60 @@ impl Window {
             self.open_release_page();
             return;
         }
-        let notes = if release.notes.is_empty() {
-            String::new()
-        } else {
-            format!("\n\n{}", release.notes)
-        };
         let how = match kind {
             domain::update::InstallKind::Deb => {
                 "Paket kurulurken sistem yönetici parolasını soracak."
             }
             _ => "Program ~/.local/bin altında yenisiyle değiştirilecek.",
         };
-        let dialog = adw::AlertDialog::builder()
-            .heading(format!("sshAlperen {} kurulsun mu?", release.version))
-            .body(format!(
-                "{how} İndirilen dosyanın imzası doğrulanmadan hiçbir şey kurulmaz.{notes}"
-            ))
-            .default_response("install")
-            .close_response("cancel")
-            .build();
-        dialog.add_responses(&[("cancel", "Vazgeç"), ("install", "Güncelle")]);
-        dialog.set_response_appearance("install", adw::ResponseAppearance::Suggested);
-        dialog.connect_response(
-            Some("install"),
-            glib::clone!(
-                #[weak(rename_to = win)]
-                self,
-                move |_, _| win.install_update(release.clone())
-            ),
+        let dialog = ConfirmDialog::new(
+            "⇩",
+            Tone::Accent,
+            &format!("sshAlperen {} kurulsun mu?", release.version),
+            &format!("{how} İndirilen dosyanın imzası doğrulanmadan hiçbir şey kurulmaz."),
         );
+        // Tuvaldeki gri "Yenilikler" kutusu.
+        if !release.notes.is_empty() {
+            let notes = gtk::Box::builder()
+                .orientation(gtk::Orientation::Vertical)
+                .spacing(2)
+                .css_classes(["dialog-box"])
+                .build();
+            notes.append(
+                &gtk::Label::builder()
+                    .label("Yenilikler")
+                    .xalign(0.0)
+                    .css_classes(["heading"])
+                    .build(),
+            );
+            notes.append(
+                &gtk::Label::builder()
+                    .label(&release.notes)
+                    .xalign(0.0)
+                    .wrap(true)
+                    .wrap_mode(gtk::pango::WrapMode::WordChar)
+                    .build(),
+            );
+            let scroll = gtk::ScrolledWindow::builder()
+                .hscrollbar_policy(gtk::PolicyType::Never)
+                .propagate_natural_height(true)
+                .max_content_height(200)
+                .child(&notes)
+                .build();
+            dialog.add_extra(&scroll);
+        }
+        // Esc "Vazgeç" sayılır; "Sürüm sayfası" yalnızca tarayıcıda açar.
+        dialog.add_response("page", "Sürüm sayfası", Look::Plain);
+        dialog.add_response("install", "Güncelle", Look::Primary);
+        dialog.connect_response(glib::clone!(
+            #[weak(rename_to = win)]
+            self,
+            move |_, response| match response {
+                "install" => win.install_update(release.clone()),
+                "page" => win.open_release_page(),
+                _ => {}
+            }
+        ));
         dialog.present(Some(self));
     }
 
@@ -547,26 +573,26 @@ impl Window {
             self.close();
             return;
         }
-        let dialog = adw::AlertDialog::builder()
-            .heading("Yeniden başlatılsın mı?")
-            .body(format!("{live} bağlantı ve {transfers} aktarım kapanacak."))
-            .default_response("restart")
-            .close_response("cancel")
-            .build();
-        dialog.add_responses(&[("cancel", "Vazgeç"), ("restart", "Yeniden başlat")]);
-        dialog.set_response_appearance("restart", adw::ResponseAppearance::Destructive);
-        dialog.connect_response(
-            Some("restart"),
-            glib::clone!(
-                #[weak(rename_to = win)]
-                self,
-                move |_, _| {
+        let dialog = ConfirmDialog::new(
+            "↻",
+            Tone::Danger,
+            "Yeniden başlatılsın mı?",
+            &format!("{live} bağlantı ve {transfers} aktarım kapanacak."),
+        );
+        dialog.add_response("cancel", "Vazgeç", Look::Plain);
+        dialog.add_response("restart", "Yeniden başlat", Look::Danger);
+        dialog.set_default_response("restart");
+        dialog.connect_response(glib::clone!(
+            #[weak(rename_to = win)]
+            self,
+            move |_, response| {
+                if response == "restart" {
                     crate::application::request_restart(program.clone());
                     win.imp().allow_close.set(true);
                     win.close();
                 }
-            ),
-        );
+            }
+        ));
         dialog.present(Some(self));
     }
 
@@ -600,6 +626,53 @@ impl Window {
         let page = self.imp().sftp.get()?;
         self.show_fixed("sftp");
         Some(page.chooser_scroller())
+    }
+
+    /// Ekran görüntüsü için örnek pencere (`devtools`: `dialog-demo=`).
+    pub fn show_sample_dialog(&self, kind: &str) {
+        let vault = self.ctx().vault.clone();
+        match kind {
+            "unlock" => vault_ui::show_sample(self, &vault, false),
+            "create" => vault_ui::show_sample(self, &vault, true),
+            "change" => vault_ui::change_password(self, &vault, |_| {}),
+            "delete" => super::dialogs::confirm(
+                self,
+                "Anahtar silinsin mi?",
+                "“deploy-ed25519” kasadan silinecek. Yedeğin yoksa geri getirilemez.",
+                "Sil",
+                || {},
+            ),
+            "hostkey" => {
+                let question = domain::askpass::HostKeyQuestion {
+                    host: Some("web-03".into()),
+                    key_type: Some("ED25519".into()),
+                    fingerprint: Some("SHA256:4p0LqL7nZ1u3dT9xYwV2a8cKfE6sR5mHjB0gNtQyU1o".into()),
+                    text: String::new(),
+                };
+                let win = self.clone();
+                glib::spawn_future_local(async move {
+                    host_key_dialog(&win, &question).await;
+                });
+            }
+            "passphrase" => {
+                let question = askpass::PassphraseQuestion {
+                    title: "db-master".into(),
+                    retry: true,
+                    tty: false,
+                };
+                let win = self.clone();
+                glib::spawn_future_local(async move {
+                    passphrase_dialog(&win, &question).await;
+                });
+            }
+            "prompt" => {
+                let win = self.clone();
+                glib::spawn_future_local(async move {
+                    prompt_dialog(&win, "Verification code:").await;
+                });
+            }
+            _ => {}
+        }
     }
 
     /// Ekran görüntüsü için SFTP örnek durumu (`devtools`: `sftp-demo=`).
@@ -1223,28 +1296,26 @@ impl Window {
     }
 
     fn ask_close_tab(&self, page: &adw::TabPage) {
-        let dialog = adw::AlertDialog::builder()
-            .heading("Bağlantı kapatılsın mı?")
-            .body(format!("“{}” sekmesinde açık bağlantı var.", page.title()))
-            .default_response("close")
-            .close_response("cancel")
-            .build();
-        dialog.add_responses(&[("cancel", "Vazgeç"), ("close", "Kapat")]);
-        dialog.set_response_appearance("close", adw::ResponseAppearance::Destructive);
-        dialog.connect_response(
-            None,
-            glib::clone!(
-                #[weak(rename_to = win)]
-                self,
-                #[weak]
-                page,
-                move |_, response| {
-                    win.imp()
-                        .tab_view
-                        .close_page_finish(&page, response == "close");
-                }
-            ),
+        let dialog = ConfirmDialog::new(
+            "✕",
+            Tone::Danger,
+            "Bağlantı kapatılsın mı?",
+            &format!("“{}” sekmesinde açık bağlantı var.", page.title()),
         );
+        dialog.add_response("cancel", "Vazgeç", Look::Plain);
+        dialog.add_response("close", "Kapat", Look::Danger);
+        dialog.set_default_response("close");
+        dialog.connect_response(glib::clone!(
+            #[weak(rename_to = win)]
+            self,
+            #[weak]
+            page,
+            move |_, response| {
+                win.imp()
+                    .tab_view
+                    .close_page_finish(&page, response == "close");
+            }
+        ));
         dialog.present(Some(self));
     }
 
@@ -1261,25 +1332,23 @@ impl Window {
                 (0, t) => format!("{t} dosya aktarımı sürüyor; yarıda kalacak."),
                 (l, t) => format!("{l} bağlantı açık ve {t} dosya aktarımı sürüyor."),
             };
-            let dialog = adw::AlertDialog::builder()
-                .heading("Çıkılsın mı?")
-                .body(body)
-                .default_response("quit")
-                .close_response("cancel")
-                .build();
-            dialog.add_responses(&[("cancel", "Vazgeç"), ("quit", "Çık")]);
-            dialog.set_response_appearance("quit", adw::ResponseAppearance::Destructive);
-            dialog.connect_response(
-                Some("quit"),
-                glib::clone!(
-                    #[weak]
-                    win,
-                    move |_, _| {
+            let dialog = ConfirmDialog::new("⏻", Tone::Danger, "Çıkılsın mı?", &body);
+            if live > 0 {
+                dialog.set_note("Açık oturumlar kaydedilir; sonraki açılışta “Geri aç” sunulur.");
+            }
+            dialog.add_response("cancel", "Vazgeç", Look::Plain);
+            dialog.add_response("quit", "Çık", Look::Danger);
+            dialog.set_default_response("quit");
+            dialog.connect_response(glib::clone!(
+                #[weak]
+                win,
+                move |_, response| {
+                    if response == "quit" {
                         win.imp().allow_close.set(true);
                         win.close();
                     }
-                ),
-            );
+                }
+            ));
             dialog.present(Some(win));
             glib::Propagation::Stop
         });
@@ -1898,16 +1967,19 @@ impl Window {
             group.remove(&page);
             return;
         }
-        let dialog = adw::AlertDialog::builder()
-            .heading("Bölme kapatılsın mı?")
-            .body(format!("“{}” bölmesindeki bağlantı açık.", page.title()))
-            .default_response("close")
-            .close_response("cancel")
-            .build();
-        dialog.add_responses(&[("cancel", "Vazgeç"), ("close", "Kapat")]);
-        dialog.set_response_appearance("close", adw::ResponseAppearance::Destructive);
-        dialog.connect_response(Some("close"), move |_, _| {
-            group.remove(&page);
+        let dialog = ConfirmDialog::new(
+            "✕",
+            Tone::Danger,
+            "Bölme kapatılsın mı?",
+            &format!("“{}” bölmesindeki bağlantı açık.", page.title()),
+        );
+        dialog.add_response("cancel", "Vazgeç", Look::Plain);
+        dialog.add_response("close", "Kapat", Look::Danger);
+        dialog.set_default_response("close");
+        dialog.connect_response(move |_, response| {
+            if response == "close" {
+                group.remove(&page);
+            }
         });
         dialog.present(Some(self));
     }
@@ -2281,79 +2353,80 @@ async fn host_key_dialog(win: &Window, question: &domain::askpass::HostKeyQuesti
     const ACCEPT: &str = "accept";
     const REJECT: &str = "reject";
     let host = question.host.as_deref().unwrap_or("Sunucu");
-    let body = format!(
-        "“{host}” sunucusuna ilk kez bağlanıyorsun. Aşağıdaki parmak izini sunucu \
-         yöneticisinden doğrula; kabul edersen ~/.ssh/known_hosts dosyasına eklenir ve \
-         bir daha sorulmaz. Parmak izi sonradan değişirse ssh bağlanmayı reddeder."
+    let dialog = ConfirmDialog::new(
+        "⛨",
+        Tone::Info,
+        "Sunucunun kimliğini doğrula",
+        &format!(
+            "“{host}” ile ilk kez bağlanıyorsun. Parmak izini sunucu yöneticisinden \
+             aldığınla karşılaştır."
+        ),
     );
-    let content = gtk::Box::new(gtk::Orientation::Vertical, 8);
-    let list = gtk::ListBox::builder()
-        .selection_mode(gtk::SelectionMode::None)
-        .css_classes(["boxed-list"])
-        .build();
-    let row = adw::ActionRow::builder()
-        .title(
-            question
-                .fingerprint
-                .as_deref()
-                .unwrap_or("Parmak izi okunamadı"),
-        )
-        .subtitle(format!(
-            "{} parmak izi",
-            question.key_type.as_deref().unwrap_or("Anahtar")
-        ))
-        .title_selectable(true)
-        .css_classes(["property", "monospace"])
-        .build();
-    // "property": başlık küçük, alt başlık (değer) büyük; burada değer başlıkta.
-    row.remove_css_class("property");
-    let copy = gtk::Button::builder()
-        .icon_name("edit-copy-symbolic")
-        .tooltip_text("Parmak izini kopyala")
-        .valign(gtk::Align::Center)
-        .css_classes(["flat"])
-        .build();
-    let text = question
+    // Gri kutu: "ED25519 parmak izi" ve eş aralıklı değer. Okunamadıysa
+    // ssh'nin sorusu olduğu gibi gösterilir.
+    let shown = question
         .fingerprint
         .clone()
         .unwrap_or_else(|| question.text.clone());
+    let fingerprint = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .spacing(4)
+        .css_classes(["dialog-box"])
+        .build();
+    fingerprint.append(
+        &gtk::Label::builder()
+            .label(
+                match (&question.fingerprint, question.key_type.as_deref()) {
+                    (Some(_), Some(kind)) => format!("{kind} parmak izi"),
+                    (Some(_), None) => "Parmak izi".to_string(),
+                    (None, _) => "ssh'nin sorusu".to_string(),
+                },
+            )
+            .xalign(0.0)
+            .css_classes(["caption-label"])
+            .build(),
+    );
+    fingerprint.append(
+        &gtk::Label::builder()
+            .label(&shown)
+            .xalign(0.0)
+            .wrap(true)
+            .wrap_mode(gtk::pango::WrapMode::Char)
+            .css_classes(["dialog-mono"])
+            .build(),
+    );
+    dialog.add_extra(&fingerprint);
+    let copy = gtk::Button::builder()
+        .label("⧉ Parmak izini kopyala")
+        .css_classes(["dialog-button", "small"])
+        .build();
     copy.connect_clicked(glib::clone!(
         #[weak]
         win,
         move |_| {
-            win.clipboard().set_text(&text);
+            win.clipboard().set_text(&shown);
             win.toast("Parmak izi panoya kopyalandı");
         }
     ));
-    row.add_suffix(&copy);
-    list.append(&row);
-    content.append(&list);
-    let details = gtk::Expander::builder().label("ssh'nin sorusu").build();
-    details.set_child(Some(
-        &gtk::Label::builder()
-            .label(&question.text)
-            .wrap(true)
-            .selectable(true)
-            .xalign(0.0)
-            .css_classes(["monospace", "dim-label"])
-            .build(),
-    ));
-    content.append(&details);
-
-    let dialog = adw::AlertDialog::builder()
-        .heading("Sunucunun kimliğini doğrula")
-        .body(body)
-        .extra_child(&content)
-        .default_response(REJECT)
-        .close_response(REJECT)
-        .build();
-    dialog.add_responses(&[(REJECT, "Vazgeç"), (ACCEPT, "Güven ve bağlan")]);
-    dialog.set_response_appearance(ACCEPT, adw::ResponseAppearance::Suggested);
-    dialog.choose_future(Some(win)).await == ACCEPT
+    dialog.add_extra(&copy);
+    dialog.set_close_response(REJECT);
+    dialog.add_response(REJECT, "Vazgeç", Look::Plain);
+    dialog.add_response(ACCEPT, "Güven ve bağlan", Look::Primary);
+    // Yanlışlıkla Enter'la güvenilmesin.
+    dialog.set_default_widget(None::<&gtk::Widget>);
+    dialog.choose(win).await == ACCEPT
 }
 
-/// Terminalsiz bağlantının (SFTP) sorusu: parola gizli yazılır. `None`:
-/// vazgeçildi.
+/// Tek alanlı çerçeveli kutu (tuvalde .fld): başlık küçük, değer altında.
+fn dialog_field(row: &impl IsA<gtk::Widget>) -> gtk::ListBox {
+    let list = gtk::ListBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .css_classes(["dialog-fields"])
+        .build();
+    list.append(row);
+    list
+}
+
 /// Anahtar parolası: pencerede sorulur, istenirse kasaya kaydedilir.
 /// Vazgeçilirse terminalde sorulur (terminali olan oturumda).
 async fn passphrase_dialog(
@@ -2362,42 +2435,37 @@ async fn passphrase_dialog(
 ) -> Option<askpass::PassphraseAnswer> {
     const OK: &str = "ok";
     const CANCEL: &str = "cancel";
-    let entry = gtk::PasswordEntry::builder()
+    let entry = adw::PasswordEntryRow::builder()
+        .title("Anahtar parolası")
         .activates_default(true)
-        .show_peek_icon(true)
         .build();
-    entry.update_property(&[gtk::accessible::Property::Label("Anahtar parolası")]);
     let remember = gtk::CheckButton::builder()
         .label("Kasaya kaydet (sonraki bağlantılarda sorulmaz)")
         .active(true)
         .build();
-    let content = gtk::Box::new(gtk::Orientation::Vertical, 12);
-    content.append(&entry);
-    content.append(&remember);
-    let mut body = format!(
-        "“{}” için SSH anahtarının parolasını gir.",
-        domain::sftp::display_name(question.title.as_bytes())
+    let dialog = ConfirmDialog::new(
+        "⚿",
+        Tone::Key,
+        "Anahtar parolası",
+        &format!(
+            "“{}” için SSH anahtarının parolasını gir.",
+            domain::sftp::display_name(question.title.as_bytes())
+        ),
     );
+    dialog.add_extra(&dialog_field(&entry));
     if question.retry {
-        body.push_str(" Önceki parola kabul edilmedi.");
+        dialog.set_error(Some("Önceki parola kabul edilmedi."));
     }
-    let dialog = adw::AlertDialog::builder()
-        .heading("Anahtar parolası")
-        .body(body)
-        .extra_child(&content)
-        .default_response(OK)
-        .close_response(CANCEL)
-        .build();
+    dialog.add_after(&remember);
     let cancel = if question.tty {
         "Terminalde yaz"
     } else {
         "Vazgeç"
     };
-    dialog.add_responses(&[(CANCEL, cancel), (OK, "Bağlan")]);
-    dialog.set_response_appearance(OK, adw::ResponseAppearance::Suggested);
-    dialog.present(Some(win));
-    entry.grab_focus();
-    let response = dialog.choose_future(Some(win)).await;
+    dialog.add_response(CANCEL, cancel, Look::Plain);
+    dialog.add_response(OK, "Gönder", Look::Primary);
+    dialog.set_focus(Some(&entry));
+    let response = dialog.choose(win).await;
     let secret = Secret::new(entry.text().as_str());
     entry.set_text("");
     (response == OK && !secret.is_empty()).then(|| askpass::PassphraseAnswer {
@@ -2406,41 +2474,43 @@ async fn passphrase_dialog(
     })
 }
 
+/// Terminalsiz bağlantının (SFTP) sorusu: parola gizli yazılır. `None`:
+/// vazgeçildi.
 async fn prompt_dialog(win: &Window, prompt: &str) -> Option<Secret> {
     const OK: &str = "ok";
     const CANCEL: &str = "cancel";
     let hide = domain::askpass::hides_input(prompt);
-    let entry: gtk::Widget = if hide {
-        gtk::PasswordEntry::builder()
+    let entry: adw::EntryRow = if hide {
+        adw::PasswordEntryRow::builder()
+            .title("Yanıt")
             .activates_default(true)
-            .show_peek_icon(true)
             .build()
             .upcast()
     } else {
-        gtk::Entry::builder()
+        adw::EntryRow::builder()
+            .title("Yanıt")
             .activates_default(true)
             .build()
-            .upcast()
     };
-    let dialog = adw::AlertDialog::builder()
-        .heading("Bağlantı soruyor")
-        .body(domain::sftp::display_name(prompt.trim().as_bytes()))
-        .extra_child(&entry)
-        .default_response(OK)
-        .close_response(CANCEL)
-        .build();
-    dialog.add_responses(&[(CANCEL, "Vazgeç"), (OK, "Gönder")]);
-    dialog.set_response_appearance(OK, adw::ResponseAppearance::Suggested);
-    dialog.present(Some(win));
-    entry.grab_focus();
-    let response = dialog.choose_future(Some(win)).await;
-    let text = entry
-        .downcast_ref::<gtk::Editable>()
-        .map(|e| e.text().to_string())
-        .unwrap_or_default();
-    if let Some(editable) = entry.downcast_ref::<gtk::Editable>() {
-        editable.set_text("");
-    }
+    let dialog = ConfirmDialog::new("?", Tone::Neutral, "Bağlantı soruyor", "ssh'nin sorusu:");
+    // Soru terminaldeki gibi koyu kutuda.
+    dialog.add_extra(
+        &gtk::Label::builder()
+            .label(domain::sftp::display_name(prompt.trim().as_bytes()))
+            .xalign(0.0)
+            .wrap(true)
+            .wrap_mode(gtk::pango::WrapMode::WordChar)
+            .selectable(true)
+            .css_classes(["dialog-terminal", "dialog-mono"])
+            .build(),
+    );
+    dialog.add_extra(&dialog_field(&entry));
+    dialog.add_response(CANCEL, "Vazgeç", Look::Plain);
+    dialog.add_response(OK, "Gönder", Look::Primary);
+    dialog.set_focus(Some(&entry));
+    let response = dialog.choose(win).await;
+    let text = entry.text().to_string();
+    entry.set_text("");
     (response == OK).then(|| Secret::new(text))
 }
 

@@ -1536,16 +1536,6 @@ button.crumb:hover {
   color: var(--ls-muted);
 }
 
-/* Çakışma sorusundaki ad listesi (tuvaldeki D). */
-.conflict-names {
-  padding: 8px 10px;
-  border-radius: 10px;
-  background-color: var(--ls-surface-2);
-  font-family: "JetBrains Mono", monospace;
-  font-size: 12px;
-  color: var(--ls-path-fg);
-}
-
 /* Panel durumları (tuvaldeki B · bağlanıyor, C · açılamadı). */
 .pane-spinner {
   color: var(--ls-accent);
@@ -2842,36 +2832,6 @@ list.editor-box > row.action-line:hover {
   font-weight: 700;
 }
 
-/* Uyarı pencereleri (AdwAlertDialog): beyaz zemin, dolu renkli düğmeler. */
-dialog.alert {
-  --dialog-bg-color: var(--ls-surface);
-}
-
-dialog.alert floating-sheet > sheet {
-  border-radius: 18px;
-}
-
-dialog.alert .response-area button {
-  border-radius: 11px;
-}
-
-dialog.alert .response-area button.destructive,
-dialog.alert .response-area button.destructive-action {
-  color: white;
-  background-color: #b42318;
-}
-
-dialog.alert .response-area button.destructive:hover,
-dialog.alert .response-area button.destructive-action:hover {
-  background-color: #c9301f;
-}
-
-dialog.alert .response-area button.suggested,
-dialog.alert .response-area button.suggested-action {
-  color: white;
-  background-color: var(--ls-accent);
-}
-
 /* Harf avatarı renkleri (host_card.rs: os_badge). */
 .os-badge-u { background-color: #c2410c; }
 .os-badge-d { background-color: #b91c1c; }
@@ -3098,6 +3058,172 @@ button.dialog-button.primary:hover {
 
 button.dialog-button.primary:disabled {
   opacity: 0.5;
+}
+
+/* --- Soru/onay penceresi (confirm_dialog.rs; tuvalde Diyaloglar .dl) --- */
+
+dialog.ls-dialog.confirm floating-sheet > sheet {
+  border-radius: 18px;
+}
+
+.confirm-dialog {
+  padding: 20px;
+}
+
+.dialog-icon {
+  min-width: 40px;
+  min-height: 40px;
+  border-radius: 12px;
+  font-size: 18px;
+}
+
+.dialog-icon.tone-warn { background-color: var(--ls-warn-bg); color: var(--ls-warn-fg); }
+.dialog-icon.tone-accent { background-color: var(--ls-selected); color: var(--ls-selected-fg); }
+.dialog-icon.tone-neutral { background-color: var(--ls-bg); color: var(--ls-path-fg); }
+.dialog-icon.tone-info { background-color: var(--ls-snippet-bg); color: var(--ls-snippet-fg); }
+.dialog-icon.tone-key { background-color: var(--ls-key-bg); color: var(--ls-key-fg); }
+.dialog-icon.tone-danger { background-color: var(--ls-banner-error-bg); color: var(--ls-banner-error-fg); }
+
+.dialog-text {
+  color: var(--ls-path-fg);
+}
+
+.dialog-note {
+  font-size: 12px;
+  color: var(--ls-muted);
+}
+
+.dialog-error {
+  font-size: 12.5px;
+  color: var(--ls-banner-error-fg);
+}
+
+.confirm-dialog button.dialog-button {
+  min-height: 38px;
+  border-radius: 11px;
+}
+
+button.dialog-button.danger {
+  background-color: #b42318;
+  border-color: #b42318;
+  color: #fff;
+}
+
+button.dialog-button.danger:hover {
+  filter: brightness(1.08);
+}
+
+/* Alanlar: her biri ayrı çerçeveli kutu, odakta 2 px yeşil (tuvalde .fld). */
+list.dialog-fields {
+  background: none;
+  border: none;
+  box-shadow: none;
+}
+
+list.dialog-fields > row {
+  min-height: 50px;
+  margin-bottom: 10px;
+  border-radius: 10px;
+  border: 1px solid var(--ls-control-line);
+  background-color: var(--ls-surface);
+  box-shadow: none;
+}
+
+list.dialog-fields > row:last-child {
+  margin-bottom: 0;
+}
+
+list.dialog-fields > row:focus-within {
+  border: 2px solid var(--ls-accent);
+  margin: -1px -1px 9px;
+}
+
+list.dialog-fields > row:last-child:focus-within {
+  margin-bottom: -1px;
+}
+
+/* Gri bilgi kutusu (parmak izi, yenilikler, çakışan adlar). */
+.dialog-box {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background-color: var(--ls-surface-2);
+  color: var(--ls-path-fg);
+}
+
+.dialog-box .caption-label {
+  font-size: 11.5px;
+  color: var(--ls-muted);
+}
+
+.dialog-mono {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 12px;
+}
+
+/* ssh'nin sorusu: terminal gibi koyu kutu. */
+.dialog-terminal {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background-color: #0d1117;
+  color: #c9d1d9;
+}
+
+button.dialog-button.small {
+  min-height: 32px;
+}
+
+/* Parola gücü: 4 px çubuk. */
+levelbar.password-strength > trough {
+  min-height: 4px;
+  padding: 0;
+  border-radius: 2px;
+  background-color: var(--ls-row-line);
+  box-shadow: none;
+}
+
+levelbar.password-strength > trough > block {
+  min-height: 4px;
+  border-radius: 2px;
+  box-shadow: none;
+}
+
+levelbar.password-strength > trough > block.filled {
+  background-color: var(--ls-accent);
+}
+
+levelbar.password-strength > trough > block.filled.weak {
+  background-color: #dc2626;
+}
+
+levelbar.password-strength > trough > block.filled.fair {
+  background-color: #d97706;
+}
+
+levelbar.password-strength > trough > block.empty {
+  background: none;
+}
+
+/* "Bu bilgisayarda hatırla": çerçevesiz anahtar satırı. */
+list.dialog-plain {
+  background: none;
+  border: none;
+  box-shadow: none;
+}
+
+list.dialog-plain > row {
+  padding: 0;
+  min-height: 0;
+  background: none;
+}
+
+list.dialog-plain > row .subtitle {
+  font-size: 11.5px;
+}
+
+list.dialog-plain > row > box.header {
+  margin-left: 0;
+  margin-right: 0;
+  min-height: 0;
 }
 
 /* --- Anahtarlık (keychain_page.rs, key_card.rs; tuvalde Keychain) --- */

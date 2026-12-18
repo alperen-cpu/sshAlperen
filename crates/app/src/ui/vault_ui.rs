@@ -8,6 +8,7 @@ use domain::Secret;
 use gtk::glib;
 use store::vault::MIN_PASSWORD_CHARS;
 
+use super::confirm_dialog::{ConfirmDialog, Look, Tone};
 use crate::model::VaultService;
 
 const OK: &str = "ok";
@@ -30,15 +31,44 @@ fn password_row(title: &str) -> adw::PasswordEntryRow {
         .build()
 }
 
-fn boxed(rows: &[&adw::PasswordEntryRow]) -> gtk::ListBox {
+/// Her alan ayrı çerçeveli kutu (tuvalde .fld).
+fn fields(rows: &[&adw::PasswordEntryRow]) -> gtk::ListBox {
     let list = gtk::ListBox::builder()
         .selection_mode(gtk::SelectionMode::None)
-        .css_classes(["boxed-list"])
+        .css_classes(["dialog-fields"])
         .build();
     for row in rows {
         list.append(*row);
     }
     list
+}
+
+/// Parola gücü çubuğu (`domain::vault::password_strength`), ilk alanı izler.
+fn strength_bar(row: &adw::PasswordEntryRow) -> gtk::LevelBar {
+    let bar = gtk::LevelBar::builder()
+        .min_value(0.0)
+        .max_value(4.0)
+        .mode(gtk::LevelBarMode::Continuous)
+        .css_classes(["password-strength"])
+        .build();
+    // Hazır eşik renkleri yerine kendi sınıflarımız (CSS'te).
+    for name in [
+        gtk::LEVEL_BAR_OFFSET_LOW,
+        gtk::LEVEL_BAR_OFFSET_HIGH,
+        gtk::LEVEL_BAR_OFFSET_FULL,
+    ] {
+        bar.remove_offset_value(Some(name));
+    }
+    bar.add_offset_value("weak", 1.0);
+    bar.add_offset_value("fair", 2.0);
+    bar.add_offset_value("good", 4.0);
+    bar.update_property(&[gtk::accessible::Property::Label("Parola gücü")]);
+    row.connect_changed(glib::clone!(
+        #[weak]
+        bar,
+        move |row| bar.set_value(f64::from(domain::vault::password_strength(&row.text())))
+    ));
+    bar
 }
 
 /// Kasa kilitliyse kilidi açar; hiç yoksa oluşturur. `reason` pencerede
@@ -57,6 +87,7 @@ pub fn unlock(
     show(
         parent.as_ref().clone(),
         vault.clone(),
+        !vault.exists(),
         reason.map(str::to_string),
         skip_label.map(str::to_string),
         None,
@@ -64,65 +95,80 @@ pub fn unlock(
     );
 }
 
+/// Ekran görüntüsü için (`devtools`): kilit açma (hatalı) ya da oluşturma.
+pub(crate) fn show_sample(parent: &impl IsA<gtk::Widget>, vault: &VaultService, create: bool) {
+    let error = (!create).then(|| "Ana parola yanlış.".to_string());
+    show(
+        parent.as_ref().clone(),
+        vault.clone(),
+        create,
+        None,
+        Some("Kasasız devam et".into()),
+        error,
+        Rc::new(|_| {}),
+    );
+}
+
 fn show(
     parent: gtk::Widget,
     vault: VaultService,
+    create: bool,
     reason: Option<String>,
     skip_label: Option<String>,
     error: Option<String>,
     on_done: Rc<dyn Fn(Outcome)>,
 ) {
-    let create = !vault.exists();
-    let first = password_row("Ana parola");
-    let second = password_row("Ana parola (tekrar)");
-    let (heading, mut body, ok_label) = if create {
+    let (heading, tone, mut body, ok_label, first) = if create {
         (
             "Kasa oluştur",
-            "Parolalar ve SSH anahtarları bu ana parolayla şifrelenip yalnızca bu \
-             bilgisayarda saklanır. Ana parolayı unutursan kasadakiler kurtarılamaz."
+            Tone::Accent,
+            "Parola ve anahtarlar bu ana parolayla şifrelenir (Argon2id + \
+             XChaCha20-Poly1305). Unutursan geri getirilemez."
                 .to_string(),
             "Oluştur",
+            password_row(&format!("Ana parola (en az {MIN_PASSWORD_CHARS} karakter)")),
         )
     } else {
         (
             "Kasanın kilidini aç",
+            Tone::Warn,
             "Kayıtlı parolalar ve anahtarlar için ana parolayı gir.".to_string(),
             "Kilidi aç",
+            password_row("Ana parola"),
         )
     };
+    let second = password_row("Ana parola (tekrar)");
     if let Some(reason) = &reason {
         body = format!("{reason}\n\n{body}");
     }
-    if let Some(error) = &error {
-        body = format!("{error}\n\n{body}");
-    }
+    let dialog = ConfirmDialog::new("⚿", tone, heading, &body);
     let rows: Vec<&adw::PasswordEntryRow> = if create {
         vec![&first, &second]
     } else {
         vec![&first]
     };
-    let list = boxed(&rows);
+    dialog.add_extra(&fields(&rows));
+    if create {
+        dialog.add_extra(&strength_bar(&first));
+    }
+    dialog.set_error(error.as_deref());
     let remember = adw::SwitchRow::builder()
         .title("Bu bilgisayarda hatırla")
-        .subtitle(
-            "Ana parola GNOME Anahtarlığı'nda saklanır; oturum açtığında kasa sorulmadan açılır",
-        )
+        .subtitle("GNOME Anahtarlığı'nda saklanır; oturum açınca sorulmaz")
         .active(true)
         .build();
-    list.append(&remember);
-    let dialog = adw::AlertDialog::builder()
-        .heading(heading)
-        .body(&body)
-        .extra_child(&list)
-        .default_response(OK)
-        .close_response(CANCEL)
+    let plain = gtk::ListBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .css_classes(["dialog-plain"])
         .build();
-    dialog.add_response(CANCEL, "Vazgeç");
-    if let Some(skip) = &skip_label {
-        dialog.add_response(SKIP, skip);
+    plain.append(&remember);
+    dialog.add_after(&plain);
+    // "Kasasız devam et" varsa "Vazgeç"in yerini alır; Esc yine vazgeçer.
+    match &skip_label {
+        Some(skip) => dialog.add_response(SKIP, skip, Look::Plain),
+        None => dialog.add_response(CANCEL, "Vazgeç", Look::Plain),
     }
-    dialog.add_response(OK, ok_label);
-    dialog.set_response_appearance(OK, adw::ResponseAppearance::Suggested);
+    dialog.add_response(OK, ok_label, Look::Primary);
 
     let valid = glib::clone!(
         #[weak]
@@ -151,15 +197,10 @@ fn show(
             move |_| dialog.set_response_enabled(OK, valid())
         ));
     }
-    if create {
-        second.set_title(&format!(
-            "Ana parola (tekrar; en az {MIN_PASSWORD_CHARS} karakter)"
-        ));
-    }
 
-    let focus = first.clone();
+    dialog.set_focus(Some(&first));
     let present_on = parent.clone();
-    dialog.connect_response(None, move |_, response| match response {
+    dialog.connect_response(move |_, response| match response {
         OK => {
             let password = Secret::new(first.text().as_str());
             first.set_text("");
@@ -180,7 +221,7 @@ fn show(
                         }
                         on_done(Outcome::Unlocked);
                     }
-                    Err(e) => show(parent, vault, reason, skip, Some(e), on_done),
+                    Err(e) => show(parent, vault, create, reason, skip, Some(e), on_done),
                 }
             });
         }
@@ -188,7 +229,6 @@ fn show(
         _ => on_done(Outcome::Cancelled),
     });
     dialog.present(Some(&present_on));
-    focus.grab_focus();
 }
 
 /// Ana parolayı değiştirir (kasa açıkken).
@@ -199,17 +239,15 @@ pub fn change_password(
 ) {
     let first = password_row("Yeni ana parola");
     let second = password_row("Yeni ana parola (tekrar)");
-    let dialog = adw::AlertDialog::builder()
-        .heading("Ana parolayı değiştir")
-        .body(format!(
-            "Kasa yeni parolayla yeniden şifrelenir. En az {MIN_PASSWORD_CHARS} karakter."
-        ))
-        .extra_child(&boxed(&[&first, &second]))
-        .default_response(OK)
-        .close_response(CANCEL)
-        .build();
-    dialog.add_responses(&[(CANCEL, "Vazgeç"), (OK, "Değiştir")]);
-    dialog.set_response_appearance(OK, adw::ResponseAppearance::Suggested);
+    let dialog = ConfirmDialog::new(
+        "✎",
+        Tone::Neutral,
+        "Ana parolayı değiştir",
+        &format!("Kasa yeni parolayla yeniden şifrelenir. En az {MIN_PASSWORD_CHARS} karakter."),
+    );
+    dialog.add_extra(&fields(&[&first, &second]));
+    dialog.add_response(CANCEL, "Vazgeç", Look::Plain);
+    dialog.add_response(OK, "Değiştir", Look::Primary);
     dialog.set_response_enabled(OK, false);
     for row in [&first, &second] {
         row.connect_changed(glib::clone!(
@@ -228,9 +266,13 @@ pub fn change_password(
             }
         ));
     }
+    dialog.set_focus(Some(&first));
     let vault = vault.clone();
     let on_result = Rc::new(on_result);
-    dialog.connect_response(Some(OK), move |_, _| {
+    dialog.connect_response(move |_, response| {
+        if response != OK {
+            return;
+        }
         let password = Secret::new(first.text().as_str());
         first.set_text("");
         second.set_text("");

@@ -18,6 +18,7 @@ use domain::sftp;
 use gtk::glib::subclass::Signal;
 use gtk::{gdk, gio, glib};
 
+use super::confirm_dialog::{ConfirmDialog, Look, Tone};
 use super::file_pane::{Connector, FilePane};
 use crate::model::files::{Direction, Entry, Location, Transfer, TransferState};
 
@@ -498,22 +499,15 @@ impl SftpPage {
             .label(names.join("\n"))
             .xalign(0.0)
             .ellipsize(gtk::pango::EllipsizeMode::Middle)
-            .css_classes(["conflict-names"])
+            .css_classes(["dialog-box", "dialog-mono"])
             .build();
-        let dialog = adw::AlertDialog::builder()
-            .heading("Üzerine yazılsın mı?")
-            .body(body)
-            .extra_child(&list)
-            .default_response("skip")
-            .close_response("cancel")
-            .build();
-        dialog.add_responses(&[
-            ("cancel", "Vazgeç"),
-            ("skip", "Atla"),
-            ("overwrite", "Üzerine yaz"),
-        ]);
-        dialog.set_response_appearance("overwrite", adw::ResponseAppearance::Destructive);
-        match dialog.choose_future(Some(self)).await.as_str() {
+        let dialog = ConfirmDialog::new("", Tone::Danger, "Üzerine yazılsın mı?", &body);
+        dialog.add_extra(&list);
+        dialog.add_response("cancel", "Vazgeç", Look::Plain);
+        dialog.add_response("skip", "Atla", Look::Plain);
+        dialog.add_response("overwrite", "Üzerine yaz", Look::Danger);
+        dialog.set_default_response("skip");
+        match dialog.choose(self).await.as_str() {
             "overwrite" => Conflict::Overwrite,
             "skip" => Conflict::Skip,
             _ => Conflict::Cancel,

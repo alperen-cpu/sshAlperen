@@ -307,8 +307,48 @@ impl VaultData {
     }
 }
 
+/// Ana parolanın kabaca gücü, 0–4 (arayüzdeki çubuk için). Yalnızca
+/// uzunluk ve karakter çeşitliliğine bakar; kural değildir, en az uzunluk
+/// `store::vault` içinde denetlenir. 8 karakterden kısa: 0.
+pub fn password_strength(password: &str) -> u8 {
+    let len = password.chars().count();
+    if len < 8 {
+        return 0;
+    }
+    let classes = [
+        password.chars().any(|c| c.is_lowercase()),
+        password.chars().any(|c| c.is_uppercase()),
+        password.chars().any(|c| c.is_numeric()),
+        password.chars().any(|c| !c.is_alphanumeric()),
+    ]
+    .iter()
+    .filter(|b| **b)
+    .count();
+    let mut score = 1;
+    if len >= 12 {
+        score += 1;
+    }
+    if len >= 16 {
+        score += 1;
+    }
+    if classes >= 3 {
+        score += 1;
+    }
+    score.min(4)
+}
+
 #[cfg(test)]
 mod tests {
+
+    #[test]
+    fn password_strength_grows_with_length_and_variety() {
+        assert_eq!(password_strength("kısa"), 0);
+        assert_eq!(password_strength("abcdefgh"), 1);
+        assert_eq!(password_strength("abcdefghijkl"), 2);
+        assert_eq!(password_strength("abcdefghijklmnop"), 3);
+        assert_eq!(password_strength("Abcdefghijklmno1"), 4);
+        assert_eq!(password_strength("Abcdefg1"), 2);
+    }
     use super::*;
 
     fn key(id: &str, label: &str) -> VaultKey {
