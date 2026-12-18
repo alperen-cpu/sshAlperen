@@ -7,17 +7,42 @@
 //! başarı mesajları `toast` sinyaliyle gider.
 
 use std::cell::{Cell, OnceCell};
+use std::rc::Rc;
 use std::sync::OnceLock;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
-use domain::{HostLabel, KeyId, Secret, VaultKey};
+use domain::{HostKey, HostLabel, KeyId, Secret, VaultKey};
 use gtk::glib;
 use gtk::glib::subclass::Signal;
 
 use super::dialogs;
+use super::host_card::tag_color_class;
 use crate::model::VaultService;
 use crate::model::ssh_keys::KeyTools;
+
+/// Hostun görünen adı (bilinmiyorsa `None`). Anahtar paneli host listesini
+/// tutmaz; ana sayfa bu çözücüyü verir.
+type NameFn = dyn Fn(&HostKey) -> Option<String>;
+
+#[derive(Clone)]
+pub struct HostNames(Rc<NameFn>);
+
+impl HostNames {
+    pub fn new(f: impl Fn(&HostKey) -> Option<String> + 'static) -> Self {
+        Self(Rc::new(f))
+    }
+
+    fn name(&self, key: &HostKey) -> Option<String> {
+        (self.0)(key)
+    }
+}
+
+impl std::fmt::Debug for HostNames {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("HostNames")
+    }
+}
 
 /// Panelin ne için açıldığı.
 #[derive(Debug, Clone)]
@@ -64,6 +89,8 @@ mod imp {
         #[template_child]
         pub usage_row: TemplateChild<adw::ActionRow>,
         #[template_child]
+        pub usage_chips: TemplateChild<gtk::Box>,
+        #[template_child]
         pub passphrase_group: TemplateChild<adw::PreferencesGroup>,
         #[template_child]
         pub passphrase_row: TemplateChild<adw::PasswordEntryRow>,
@@ -81,6 +108,8 @@ mod imp {
         pub vault: OnceCell<VaultService>,
         pub tools: OnceCell<KeyTools>,
         pub target: OnceCell<KeyEditTarget>,
+        /// Kullanan hostların görünen adı (ana sayfa verir).
+        pub host_names: OnceCell<HostNames>,
         /// Dosyadan içe aktarmada: anahtar parolasız okunamıyor (eski biçim).
         pub needs_passphrase: Cell<bool>,
         /// `ssh-keygen` çalışıyor: kaydet düğmesi kapalı.
@@ -133,11 +162,17 @@ glib::wrapper! {
 }
 
 impl KeyEditor {
-    pub fn new(vault: &VaultService, tools: KeyTools, target: KeyEditTarget) -> Self {
+    pub fn new(
+        vault: &VaultService,
+        tools: KeyTools,
+        target: KeyEditTarget,
+        host_names: HostNames,
+    ) -> Self {
         let editor: Self = glib::Object::new();
         let imp = editor.imp();
         let _ = imp.vault.set(vault.clone());
         let _ = imp.tools.set(tools);
+        let _ = imp.host_names.set(host_names);
         let _ = imp.target.set(target);
         editor.fill();
         editor.connect_handlers();
@@ -232,17 +267,13 @@ impl KeyEditor {
                 title.set_title("Anahtarı düzenle");
                 title.set_subtitle(key.label().as_str());
                 imp.label_row.set_text(key.label().as_str());
-                let usage = self
+                let users = self
                     .vault()
                     .data()
-                    .map(|d| d.key_usage(&key.id))
-                    .unwrap_or(0);
+                    .map(|d| d.key_users(&key.id))
+                    .unwrap_or_default();
                 self.show_details(&key.algorithm, &key.fingerprint, &key.public_key);
-                imp.usage_row.set_visible(true);
-                imp.usage_row.set_subtitle(&match usage {
-                    0 => "Hiçbir host kullanmıyor".to_string(),
-                    n => format!("{n} host"),
-                });
+                self.show_users(&users);
                 let saved = key.passphrase.is_some();
                 self.show_passphrase_field(if saved {
                     "Parola kasada kayıtlı ve bağlanırken otomatik verilir. Değiştirmek \
@@ -263,6 +294,52 @@ impl KeyEditor {
             imp.usage_row.set_visible(false);
         }
         self.validate();
+    }
+
+    /// Kullanan hostlar: renkli çipler (renk addan türetilir, etiketlerle aynı).
+    fn show_users(&self, users: &[HostKey]) {
+        let imp = self.imp();
+        imp.usage_row.set_visible(true);
+        while let Some(child) = imp.usage_chips.first_child() {
+            imp.usage_chips.remove(&child);
+        }
+        imp.usage_row.set_subtitle(if users.is_empty() {
+            "Hiçbir host kullanmıyor"
+        } else {
+            ""
+        });
+        imp.usage_chips.set_visible(!users.is_empty());
+        // Satır sonunda yer dar: ilk üç host, kalanı "+N" çipinde.
+        const SHOWN: usize = 3;
+        let names = imp.host_names.get();
+        let mut all = Vec::new();
+        for host in users {
+            let name = names
+                .and_then(|f| f.name(host))
+                .unwrap_or_else(|| match host {
+                    HostKey::Config(alias) => alias.to_string(),
+                    HostKey::Saved(id) => format!("Kayıtlı host {id}"),
+                });
+            all.push(name);
+        }
+        for name in all.iter().take(SHOWN) {
+            let chip = gtk::Label::builder()
+                .label(name)
+                .ellipsize(gtk::pango::EllipsizeMode::End)
+                .max_width_chars(16)
+                .tooltip_text(name)
+                .css_classes(["tag-chip", tag_color_class(name)])
+                .build();
+            imp.usage_chips.append(&chip);
+        }
+        if all.len() > SHOWN {
+            let chip = gtk::Label::builder()
+                .label(format!("+{}", all.len() - SHOWN))
+                .tooltip_text(all[SHOWN..].join(", "))
+                .css_classes(["tag-chip"])
+                .build();
+            imp.usage_chips.append(&chip);
+        }
     }
 
     fn show_details(&self, algorithm: &str, fingerprint: &str, public: &str) {

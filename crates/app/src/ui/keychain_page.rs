@@ -19,7 +19,7 @@ use gtk::{gio, glib};
 
 use super::dialogs;
 use super::key_card::KeyCard;
-use super::key_editor::{KeyEditTarget, KeyEditor};
+use super::key_editor::{HostNames, KeyEditTarget, KeyEditor};
 use super::vault_ui;
 use crate::model::VaultService;
 use crate::model::ssh_keys::KeyTools;
@@ -47,6 +47,7 @@ mod imp {
 
         pub vault: OnceCell<VaultService>,
         pub tools: OnceCell<KeyTools>,
+        pub host_names: OnceCell<HostNames>,
     }
 
     #[glib::object_subclass]
@@ -152,10 +153,11 @@ fn install_actions(klass: &mut <imp::KeychainPage as ObjectSubclass>::Class) {
 }
 
 impl KeychainPage {
-    pub fn new(vault: &VaultService, tools: KeyTools) -> Self {
+    pub fn new(vault: &VaultService, tools: KeyTools, host_names: HostNames) -> Self {
         let page: Self = glib::Object::new();
         let _ = page.imp().vault.set(vault.clone());
         let _ = page.imp().tools.set(tools);
+        let _ = page.imp().host_names.set(host_names);
         vault.connect_changed(glib::clone!(
             #[weak]
             page,
@@ -251,7 +253,13 @@ impl KeychainPage {
     // --- Ekleme ve düzenleme: sağdan açılan panel ---
 
     fn open_editor(&self, target: KeyEditTarget) {
-        let editor = KeyEditor::new(self.vault(), self.tools().clone(), target);
+        let names = self
+            .imp()
+            .host_names
+            .get()
+            .cloned()
+            .unwrap_or_else(|| HostNames::new(|_| None));
+        let editor = KeyEditor::new(self.vault(), self.tools().clone(), target, names);
         editor.connect_closed(glib::clone!(
             #[weak(rename_to = page)]
             self,

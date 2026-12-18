@@ -97,7 +97,12 @@
                     </style>
                     <child type="suffix">
                       <object class="GtkButton" id="copy_public_button">
-                        <property name="icon-name">edit-copy-symbolic</property>
+                        <property name="child">
+                          <object class="AdwButtonContent">
+                            <property name="icon-name">edit-copy-symbolic</property>
+                            <property name="label">Kopyala</property>
+                          </object>
+                        </property>
                         <property name="tooltip-text">Genel anahtarı kopyala (sunucunun ~/.ssh/authorized_keys dosyasına eklenir)</property>
                         <property name="valign">center</property>
                         <style>
@@ -113,6 +118,16 @@
                     <style>
                       <class name="property"/>
                     </style>
+                    <child type="suffix">
+                      <object class="GtkBox" id="usage_chips">
+                        <property name="visible">false</property>
+                        <property name="valign">center</property>
+                        <property name="spacing">4</property>
+                        <style>
+                          <class name="usage-chips"/>
+                        </style>
+                      </object>
+                    </child>
                   </object>
                 </child>
               </object>

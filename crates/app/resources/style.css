@@ -703,6 +703,11 @@ actionbar.selection-bar button.destructive-action {
   padding: 2px 10px;
 }
 
+.method-switch button:checked {
+  background-color: var(--ls-selected);
+  color: var(--ls-selected-fg);
+}
+
 /* Parçacıklar sayfası */
 .notice-strip {
   background: var(--ls-warn-bg);
@@ -847,4 +852,9 @@ actionbar.selection-bar button.destructive-action {
 .scheme-dark {
   background-color: #111419;
   background-image: linear-gradient(to bottom, #0d1014 30%, #171b21 30%);
+}
+
+/* Anahtar panelinde kullanan hostlar (key_editor.rs). */
+.usage-chips {
+  margin: 6px 0;
 }

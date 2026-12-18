@@ -210,6 +210,16 @@ impl VaultData {
         self.credentials.retain(|c| !c.is_empty());
     }
 
+    /// Bu anahtarı kullanan hostlar (anahtar panelinde çip olarak).
+    /// Çözülemeyen kayıtlar atlanır.
+    pub fn key_users(&self, id: &KeyId) -> Vec<HostKey> {
+        self.credentials
+            .iter()
+            .filter(|c| c.key.as_ref() == Some(id))
+            .filter_map(|c| HostKey::from_token(&c.host))
+            .collect()
+    }
+
     /// Bu anahtarı kullanan host sayısı (silme onayında gösterilir).
     pub fn key_usage(&self, id: &KeyId) -> usize {
         self.credentials
@@ -384,6 +394,10 @@ mod tests {
         let host = HostKey::Saved(1);
         v.set_credential(&host, Some(Secret::new("p")), KeyId::new("aa").ok(), None);
         assert_eq!(v.key_usage(&KeyId::new("aa").unwrap()), 1);
+        assert_eq!(
+            v.key_users(&KeyId::new("aa").unwrap()),
+            std::slice::from_ref(&host)
+        );
         // Olmayan anahtar seçilemez.
         let other = HostKey::Saved(2);
         v.set_credential(&other, None, KeyId::new("cc").ok(), None);

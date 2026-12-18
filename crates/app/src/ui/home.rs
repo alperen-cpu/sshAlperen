@@ -32,6 +32,7 @@ use super::group_card::group_menu;
 use super::host_card::{action_item, actions, escape_mnemonic, tag_color_class};
 use super::host_editor::{EditTarget, HostEditor};
 use super::host_grid::{GridContent, HostGrid};
+use super::key_editor::HostNames;
 use super::keychain_page::KeychainPage;
 use super::snippets_page::SnippetsPage;
 use crate::model::ssh_keys::KeyTools;
@@ -306,7 +307,14 @@ impl HomePage {
         let _ = imp.vault.set(vault.clone());
         let _ = imp.settings.set(settings.clone());
 
-        let keychain = KeychainPage::new(vault, tools);
+        // Anahtar panelindeki "Kullanan hostlar" çipleri için host adları.
+        let weak = page.downgrade();
+        let host_names = HostNames::new(move |key| {
+            weak.upgrade()
+                .and_then(|page| page.item(key))
+                .map(|item| item.label)
+        });
+        let keychain = KeychainPage::new(vault, tools, host_names);
         keychain.connect_toast(glib::clone!(
             #[weak]
             page,

@@ -101,7 +101,7 @@ Tasarım tuvali: https://claude.ai/artifact/TyAL4L89BX3AVn2gdwbeKc (tüm ekranla
 
 - [x] A · Görsel temel: palet, başlık çubuğunda seçili sekme, beyaz içerik alanı, kenar çubuğunda yeşil seçim, etiket renkleri (addan türetilir; nokta ve çip), çizgili kartlar, amber grup klasörü, büyük harf bölüm başlıkları, yüzen toplu işlem şeridi, kenar çubuğunda kasa durumu + Tercihler, liste görünümünde son bağlantı
 - [x] B · Paneller: host paneli (alt başlıkta işletim sistemi ve kaynak, komut önizlemesi, kimlik doğrulama yöntem seçici Parola / Anahtarlık / Dosya, silinebilir etiket çipleri); Parçacıklar kenar çubuğunda sayfa oldu (liste + sağdan açılan düzenleme paneli, eski pencere kaldırıldı)
-- [ ] B' · Anahtar paneli rötuşu: etiketli kopyala düğmesi, kullanan hostlar çip olarak
+- [x] B' · Anahtar paneli: etiketli Kopyala düğmesi, kullanan hostlar adlarıyla çip (ilk üçü, kalanı "+N"); host panelinde seçili yöntem yeşil
 - [x] C · Bölme başlığında harf avatarı, adres ve YAYIN rozeti; yayın açıkken altta yüzen "Yayını kapat" şeridi; odak/bırakma vurgusu sistem renginden değil uygulamanın yeşilinden; SFTP'de paneller ve aktarımlar gri zemin üstünde kart; tercihlerde sol bölüm listesi (tıklayınca kayar, kaydırınca seçim izler), renk şeması görsel düğmeler, altta sürüm
 - [ ] Diyaloglar: tuvaldeki simgeli, sola hizalı başlık düzeni alınmadı; libadwaita'nın standart uyarı penceresi (AdwAlertDialog) kalıyor, yeni palet ona da uygulanıyor. Gerekirse özel diyalog bileşeniyle yapılır
 - [ ] Kart menüsünde "SFTP'de aç"
