@@ -34,7 +34,7 @@ const TILE_WIDTH: i32 = 200;
 /// Kartlar arası boşluk.
 const TILE_SPACING: i32 = 12;
 /// Satırın iki yanındaki boşlukların toplamı (`.card-row`).
-const ROW_PADDING: i32 = 56;
+const ROW_PADDING: i32 = 48;
 const MAX_COLUMNS: usize = 8;
 /// Fare tekerleği/ok tuşuyla bir adımda kayan mesafe.
 const SCROLL_STEP: f64 = 48.0;

@@ -14,6 +14,7 @@ mod key_editor;
 mod keychain_page;
 mod palette;
 mod preferences;
+mod search_layout;
 mod session_group;
 mod sftp_page;
 mod snippets_page;

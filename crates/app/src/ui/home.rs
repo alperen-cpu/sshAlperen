@@ -69,9 +69,11 @@ mod imp {
         #[template_child]
         pub search_entry: TemplateChild<gtk::SearchEntry>,
         #[template_child]
-        pub search_clamp: TemplateChild<adw::Clamp>,
+        pub search_holder: TemplateChild<gtk::Box>,
         #[template_child]
-        pub new_host_button: TemplateChild<adw::SplitButton>,
+        pub search_box: TemplateChild<gtk::Box>,
+        #[template_child]
+        pub new_host_button: TemplateChild<gtk::Box>,
         #[template_child]
         pub content_stack: TemplateChild<gtk::Stack>,
         #[template_child]
@@ -244,6 +246,18 @@ fn install_actions(klass: &mut <imp::HomePage as ObjectSubclass>::Class) {
     });
     klass.install_action(actions::NEW_GROUP, None, |page, _, _| {
         page.ask_new_group(None);
+    });
+    klass.install_action(actions::NEW_KEY, None, |page, _, _| {
+        page.show_keychain();
+        if let Some(keychain) = page.imp().keychain.get() {
+            let _ = keychain.activate_action("keychain.generate", None);
+        }
+    });
+    klass.install_action(actions::NEW_SNIPPET, None, |page, _, _| {
+        page.show_snippets();
+        if let Some(snippets) = page.imp().snippets.get() {
+            snippets.edit(0);
+        }
     });
     klass.install_action(actions::RENAME_GROUP, s, |page, _, p| {
         if let Some(group) = group_param(p) {
@@ -808,7 +822,7 @@ impl HomePage {
     fn build_content(&self) {
         let imp = self.imp();
         let side = imp.side_page.get();
-        imp.search_clamp.set_visible(side == SidePage::None);
+        imp.search_holder.set_visible(side == SidePage::None);
         imp.new_host_button.set_visible(side == SidePage::None);
         match side {
             SidePage::Keychain => {
@@ -1153,6 +1167,19 @@ impl HomePage {
 
     fn setup_search(&self) {
         let imp = self.imp();
+        imp.search_holder
+            .set_layout_manager(Some(super::search_layout::SearchLayout::default()));
+        // Kutunun boş yerine (simge, kısayol rozeti) tıklamak da yazmaya başlatır.
+        let click = gtk::GestureClick::new();
+        click.connect_released(glib::clone!(
+            #[weak(rename_to = entry)]
+            imp.search_entry,
+            move |_, _, _, _| {
+                entry.grab_focus();
+            }
+        ));
+        imp.search_box.add_controller(click);
+        let imp = self.imp();
         imp.search_entry.connect_search_changed(glib::clone!(
             #[weak(rename_to = page)]
             self,
@@ -1435,7 +1462,7 @@ fn nav_row(
         // Tuvaldeki gibi: ⋯ yalnızca üzerine gelinince görünür ve sayının
         // önünde durur; görünmezken yer kaplamaz.
         let button = gtk::MenuButton::builder()
-            .label("⋯")
+            .child(&gtk::Label::new(Some("⋯")))
             .menu_model(&menu)
             .tooltip_text("Etiket işlemleri")
             .valign(gtk::Align::Center)

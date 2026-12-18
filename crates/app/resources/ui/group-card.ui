@@ -12,11 +12,10 @@
     </style>
     <property name="child">
       <object class="GtkBox">
-        <property name="spacing">10</property>
+        <property name="spacing">12</property>
         <child>
           <object class="GtkImage">
-            <property name="icon-name">folder-symbolic</property>
-            <property name="pixel-size">19</property>
+            <property name="icon-name">sshalperen-folder-symbolic</property>
             <property name="valign">center</property>
             <style>
               <class name="host-avatar"/>
@@ -29,13 +28,12 @@
             <property name="orientation">vertical</property>
             <property name="valign">center</property>
             <property name="hexpand">true</property>
-            <property name="spacing">2</property>
             <child>
               <object class="GtkLabel" id="title_label">
                 <property name="xalign">0</property>
                 <property name="ellipsize">end</property>
                 <style>
-                  <class name="heading"/>
+                  <class name="card-title"/>
                 </style>
               </object>
             </child>
@@ -43,8 +41,7 @@
               <object class="GtkLabel" id="count_label">
                 <property name="xalign">0</property>
                 <style>
-                  <class name="dim-label"/>
-                  <class name="caption"/>
+                  <class name="card-count"/>
                 </style>
               </object>
             </child>
@@ -53,11 +50,14 @@
         <child>
           <object class="GtkMenuButton" id="menu_button">
             <property name="valign">center</property>
-            <property name="icon-name">view-more-symbolic</property>
+            <property name="child">
+              <object class="GtkLabel">
+                <property name="label">⋯</property>
+              </object>
+            </property>
             <property name="tooltip-text">Grup işlemleri</property>
             <style>
-              <class name="flat"/>
-              <class name="circular"/>
+              <class name="icon-button"/>
             </style>
           </object>
         </child>

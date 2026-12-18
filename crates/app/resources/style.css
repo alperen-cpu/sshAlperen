@@ -16,6 +16,7 @@
   --ls-surface-2: #f7f8fa;
   --ls-hover: #eceef2;
   --ls-side-hover: #e9ecf0;
+  --ls-chip-fg: #374151;
   --ls-banner-bg: #ecfdf5;
   --ls-banner-line: #a7f3d0;
   --ls-banner-fg: #065f46;
@@ -477,14 +478,14 @@ progressbar.update-progress > trough > progress {
   border-radius: 3px;
 }
 
-.tag-dot.tag-c0 { background-color: #dc2626; }
-.tag-dot.tag-c1 { background-color: #d97706; }
-.tag-dot.tag-c2 { background-color: #2563eb; }
-.tag-dot.tag-c3 { background-color: #7c3aed; }
-.tag-dot.tag-c4 { background-color: #0891b2; }
-.tag-dot.tag-c5 { background-color: #db2777; }
-.tag-dot.tag-c6 { background-color: #65a30d; }
-.tag-dot.tag-c7 { background-color: #475569; }
+.tag-dot.tag-c0, .chip-dot.tag-c0 { background-color: #dc2626; }
+.tag-dot.tag-c1, .chip-dot.tag-c1 { background-color: #d97706; }
+.tag-dot.tag-c2, .chip-dot.tag-c2 { background-color: #2563eb; }
+.tag-dot.tag-c3, .chip-dot.tag-c3 { background-color: #7c3aed; }
+.tag-dot.tag-c4, .chip-dot.tag-c4 { background-color: #0891b2; }
+.tag-dot.tag-c5, .chip-dot.tag-c5 { background-color: #db2777; }
+.tag-dot.tag-c6, .chip-dot.tag-c6 { background-color: #65a30d; }
+.tag-dot.tag-c7, .chip-dot.tag-c7 { background-color: #475569; }
 
 .tag-chip.tag-c0 { color: #b91c1c; background-color: alpha(#dc2626, 0.1); }
 .tag-chip.tag-c1 { color: #b45309; background-color: alpha(#d97706, 0.12); }
@@ -519,19 +520,116 @@ progressbar.update-progress > trough > progress {
 /* --- Üst çubuk: arama ve düğmeler --- */
 
 .home-topbar {
-  padding: 14px 24px 6px;
+  padding: 14px 24px 10px;
 }
 
-.pill-search {
-  min-height: 38px;
-  border-radius: 999px;
-  padding: 0 14px;
+/* Yalnızca simgeli küçük düğme (tuvalde .ic): 30 px, gri simge. */
+.icon-button,
+menubutton.icon-button > button {
+  min-width: 30px;
+  min-height: 30px;
+  padding: 0;
+  border-radius: 8px;
+  background: none;
+  box-shadow: none;
+  color: var(--ls-muted);
+  font-weight: 400;
+  -gtk-icon-size: 17px;
+}
+
+.icon-button:hover,
+menubutton.icon-button > button:hover {
+  background-color: var(--ls-hover);
+  color: var(--ls-fg);
+}
+
+.icon-button:checked:not(.plain-toggle) {
+  background-color: var(--ls-selected);
+  color: var(--ls-selected-fg);
+}
+
+.search-box {
+  /* Tuvalde 38 px + 1 px kenarlık. */
+  min-height: 40px;
+  padding: 0 13px 0 15px;
+  border-radius: 20px;
   background-color: var(--ls-bg);
-  box-shadow: 0 0 0 1px var(--ls-line);
+  box-shadow: inset 0 0 0 1px var(--ls-line);
+  color: var(--ls-muted);
 }
 
-.pill-search:focus-within {
-  box-shadow: 0 0 0 2px var(--ls-accent);
+.search-box:focus-within {
+  box-shadow: inset 0 0 0 2px var(--ls-accent);
+}
+
+entry.search-field,
+.search-field {
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+  border: none;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  outline: none;
+  color: var(--ls-fg);
+}
+
+.search-field > image {
+  color: var(--ls-muted);
+  -gtk-icon-size: 16px;
+  margin-right: 10px;
+}
+
+.search-field > text > placeholder {
+  color: var(--ls-muted);
+  opacity: 1;
+}
+
+/* Klavye kısayolu rozeti. */
+.kbd {
+  padding: 2px 6px;
+  border-radius: 5px;
+  background-color: var(--ls-bg);
+  box-shadow: inset 0 0 0 1px var(--ls-line);
+  font-family: "JetBrains Mono", monospace;
+  font-size: 11px;
+  color: var(--ls-muted);
+}
+
+/* "Yeni host ▾" bölünmüş düğmesi. */
+.new-split {
+  border-radius: 10px;
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.12);
+}
+
+.new-split > button,
+.new-split > menubutton > button {
+  min-height: 36px;
+  border-radius: 0;
+  background-color: var(--ls-accent);
+  color: var(--ls-accent-fg);
+  font-weight: 600;
+  box-shadow: none;
+}
+
+.new-split > button.new-main {
+  padding: 0 14px;
+  border-radius: 10px 0 0 10px;
+  -gtk-icon-size: 15px;
+}
+
+.new-split > menubutton.new-more > button {
+  min-width: 32px;
+  padding: 0;
+  border-radius: 0 10px 10px 0;
+  box-shadow: inset 1px 0 #0d9472;
+  font-weight: 400;
+}
+
+.new-split > button:hover,
+.new-split > menubutton > button:hover {
+  background-color: mix(var(--ls-accent), white, 0.1);
 }
 
 /* Vurgulu düğme yazısı: koyu temada açık yeşil üstünde koyu yazı. */
@@ -551,7 +649,43 @@ button.suggested-action {
 }
 
 .host-page-header {
-  padding: 10px 24px 8px;
+  padding: 8px 24px 6px;
+}
+
+.page-title {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--ls-fg);
+}
+
+.page-subtitle {
+  color: var(--ls-muted);
+}
+
+/* Izgara / liste seçimi: gri zeminde iki küçük düğme. */
+.view-switch {
+  padding: 4px;
+  border-radius: 10px;
+  background-color: var(--ls-bg);
+  box-shadow: inset 0 0 0 1px var(--ls-line);
+}
+
+.view-switch > button {
+  min-width: 30px;
+  min-height: 26px;
+  padding: 0;
+  border-radius: 7px;
+  background: none;
+  box-shadow: none;
+  color: var(--ls-muted);
+  font-weight: 400;
+}
+
+.view-switch > button:checked {
+  background-color: var(--ls-surface);
+  box-shadow: 0 1px 2px rgba(16, 24, 40, 0.12);
+  color: var(--ls-fg);
 }
 
 .shelf-title {
@@ -559,7 +693,6 @@ button.suggested-action {
   font-weight: 600;
   letter-spacing: 0.06em;
   color: var(--ls-muted);
-  margin-left: 2px;
 }
 
 /* Izgara satırları (host_grid.rs: RowsView). */
@@ -568,7 +701,7 @@ button.suggested-action {
 }
 
 .card-row.title-row {
-  padding: 10px 24px 8px;
+  padding: 8px 24px 10px;
 }
 
 flowbox.host-grid > flowboxchild {
@@ -578,30 +711,84 @@ flowbox.host-grid > flowboxchild {
 
 .host-tile {
   min-width: 176px;
-  padding: 12px 8px 12px 14px;
+  /* Alt boşluk tuvalde de 5 px: kart 128 px'e sabit, içerik taşar. */
+  padding: 12px 8px 5px 14px;
   border-radius: 14px;
   background-color: var(--ls-surface);
-  box-shadow: 0 1px 2px alpha(black, 0.04), 0 0 0 1px var(--ls-line);
+  box-shadow: inset 0 0 0 1px var(--ls-line), 0 1px 2px rgba(16, 24, 40, 0.05);
 }
 
 .host-tile.group-tile {
+  min-height: 58px;
+  padding: 0 8px 0 12px;
   background-color: var(--ls-surface-2);
 }
 
 .host-tile:hover,
 flowbox.host-grid > flowboxchild:hover .host-tile {
-  box-shadow: 0 4px 14px var(--ls-shadow), 0 0 0 1px var(--ls-accent);
+  box-shadow: inset 0 0 0 1px #cfd5dc, 0 4px 14px var(--ls-shadow);
 }
 
-.host-tile:focus-visible {
-  outline: 2px solid var(--ls-accent);
-  outline-offset: 1px;
+/* Odaktaki ya da menüsü açık kart: yeşil çerçeve ve hafif hale. */
+.host-tile:focus-visible,
+.host-tile.menu-open {
+  box-shadow: inset 0 0 0 1px var(--ls-accent), 0 0 0 3px alpha(var(--ls-accent), 0.15);
 }
 
 /* Seçim kipinde seçili kart. */
 .host-tile.selected {
   background-color: var(--ls-selected);
-  box-shadow: 0 0 0 2px var(--ls-accent);
+  box-shadow: inset 0 0 0 2px var(--ls-accent);
+}
+
+.card-title {
+  font-weight: 600;
+  color: var(--ls-fg);
+}
+
+.card-address {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 11.5px;
+  color: var(--ls-muted);
+}
+
+.card-count {
+  font-size: 12px;
+  color: var(--ls-muted);
+}
+
+/* Kart başlığındaki küçük düğmeler (★, ⋯): 26 px. */
+.card-icon,
+menubutton.card-icon > button {
+  min-width: 26px;
+  min-height: 26px;
+  padding: 0;
+  border-radius: 8px;
+  background: none;
+  box-shadow: none;
+  color: var(--ls-muted);
+  font-weight: 400;
+}
+
+.card-icon:hover,
+menubutton.card-icon > button:hover,
+menubutton.card-icon > button:checked {
+  background-color: #eef0f3;
+}
+
+.favorite-button {
+  color: #c3c8cf;
+}
+
+.favorite-button.is-favorite {
+  color: #b7791f;
+}
+
+.vault-lock {
+  min-width: 26px;
+  min-height: 26px;
+  color: var(--ls-accent);
+  -gtk-icon-size: 14px;
 }
 
 /* Erişilebilirlik noktası (ADR 0014). */
@@ -613,17 +800,18 @@ flowbox.host-grid > flowboxchild:hover .host-tile {
 
 .status-dot.up {
   background-color: #16a34a;
-  box-shadow: 0 0 0 2px alpha(#16a34a, 0.2);
+  box-shadow: 0 0 0 2px #dcfce7;
 }
 
 .status-dot.down {
-  background-color: var(--ls-error);
-  box-shadow: 0 0 0 2px alpha(#dc2626, 0.2);
+  background-color: #dc2626;
+  box-shadow: 0 0 0 2px #fee2e2;
 }
 
 /* Liste görünümü: kart tek satır (host_card.rs: set_list_layout). */
 .host-tile.list {
   min-width: 0;
+  min-height: 0;
   padding: 6px 6px 6px 10px;
   border-radius: 12px;
 }
@@ -631,7 +819,7 @@ flowbox.host-grid > flowboxchild:hover .host-tile {
 .host-tile.list .host-avatar {
   min-width: 32px;
   min-height: 32px;
-  border-radius: 11px;
+  border-radius: 9px;
 }
 
 /* Sürükle-bırak: sürüklenen kart soluk, bırakılabilecek yer vurgulu. */
@@ -647,21 +835,26 @@ button:drop(active) {
 }
 
 .host-avatar {
-  min-width: 38px;
-  min-height: 38px;
+  min-width: 36px;
+  min-height: 36px;
   border-radius: 10px;
   background-color: var(--ls-selected);
   color: var(--ls-accent-text);
 }
 
-/* Grup klasörü amber: hostlardan ayırt edilsin. */
-.host-avatar.group-avatar {
-  background-color: var(--ls-warn-bg);
-  color: var(--ls-warn-fg);
+/* Harf avatarı: zemin rengi .os-badge-* sınıfından. */
+.host-avatar.letter-avatar {
+  color: white;
+  font-weight: 700;
 }
 
-.favorite-button.is-favorite {
-  color: var(--ls-star);
+/* Grup klasörü amber: hostlardan ayırt edilsin. */
+.host-avatar.group-avatar {
+  min-width: 34px;
+  min-height: 34px;
+  background-color: var(--ls-warn-bg);
+  color: var(--ls-warn-fg);
+  -gtk-icon-size: 17px;
 }
 
 .tag-chip {
@@ -673,15 +866,31 @@ button:drop(active) {
   font-weight: 500;
 }
 
-.tag-chip.vault-chip {
-  padding: 2px 6px;
-  color: var(--ls-accent-text);
-}
-
 .tag-chip.group-chip {
   background-color: var(--ls-selected);
   color: var(--ls-selected-fg);
   font-weight: 600;
+}
+
+/* Kart etiketi: gri zemin, renkli kare nokta, koyu yazı (tuvaldeki gibi). */
+.card-tags {
+  min-height: 20px;
+}
+
+.tag-chip.card-chip {
+  min-height: 20px;
+  padding: 0 7px;
+  border-radius: 6px;
+  background-color: var(--ls-bg);
+  color: var(--ls-chip-fg);
+  font-size: 11.5px;
+  font-weight: 400;
+}
+
+.chip-dot {
+  min-width: 6px;
+  min-height: 6px;
+  border-radius: 2px;
 }
 
 /* Seçim kipinde toplu işlemler: içeriğin üstünde yüzen koyu şerit. */
@@ -710,73 +919,6 @@ actionbar.selection-bar button:hover {
 actionbar.selection-bar button.destructive-action {
   background-color: alpha(#f87171, 0.22);
   color: #fecaca;
-}
-
-/* İşletim sistemi simgeleri: marka rengi, açık zemin üstünde. Linux ve
-   Apple simgeleri vurgu rengini kullanır. */
-.host-avatar.os-ubuntu {
-  color: #e95420;
-  background-color: alpha(#e95420, 0.12);
-}
-
-.host-avatar.os-debian {
-  color: #d70a53;
-  background-color: alpha(#d70a53, 0.12);
-}
-
-.host-avatar.os-centos {
-  color: #9c2f8f;
-  background-color: alpha(#9c2f8f, 0.12);
-}
-
-.host-avatar.os-redhat {
-  color: #ee0000;
-  background-color: alpha(#ee0000, 0.12);
-}
-
-.host-avatar.os-rocky {
-  color: #10b981;
-  background-color: alpha(#10b981, 0.12);
-}
-
-.host-avatar.os-alma {
-  color: #0f62fe;
-  background-color: alpha(#0f62fe, 0.12);
-}
-
-.host-avatar.os-arch {
-  color: #1793d1;
-  background-color: alpha(#1793d1, 0.12);
-}
-
-.host-avatar.os-alpine {
-  color: #0d597f;
-  background-color: alpha(#0d597f, 0.12);
-}
-
-.host-avatar.os-fedora {
-  color: #3c6eb4;
-  background-color: alpha(#3c6eb4, 0.12);
-}
-
-.host-avatar.os-suse {
-  color: #30ba78;
-  background-color: alpha(#30ba78, 0.12);
-}
-
-.host-avatar.os-freebsd {
-  color: #ab2b28;
-  background-color: alpha(#ab2b28, 0.12);
-}
-
-.host-avatar.os-raspberry-pi {
-  color: #c51a4a;
-  background-color: alpha(#c51a4a, 0.12);
-}
-
-.host-avatar.os-windows {
-  color: #0078d4;
-  background-color: alpha(#0078d4, 0.12);
 }
 
 /* --- SFTP (ADR 0011) --- */
@@ -881,6 +1023,7 @@ actionbar.selection-bar button.destructive-action {
     --ls-surface-2: #1b2027;
     --ls-hover: #20252e;
     --ls-side-hover: #1d2229;
+    --ls-chip-fg: #cbd2db;
     --ls-banner-bg: #0f2a22;
     --ls-banner-line: #1f4d3f;
     --ls-banner-fg: #6ee7c0;

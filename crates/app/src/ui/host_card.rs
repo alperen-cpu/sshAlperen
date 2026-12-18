@@ -35,6 +35,9 @@ pub mod actions {
     pub const DELETE_HOST: &str = "home.delete-host";
     /// Parametresiz.
     pub const NEW_GROUP: &str = "home.new-group";
+    /// Parametresiz: Anahtarlık / Parçacıklar ekranına geçip yenisini açar.
+    pub const NEW_KEY: &str = "home.new-key";
+    pub const NEW_SNIPPET: &str = "home.new-snippet";
     pub const RENAME_GROUP: &str = "home.rename-group";
     pub const DELETE_GROUP: &str = "home.delete-group";
     /// Seçim kipi (parametresiz; seçili hostlara uygulanır).
@@ -66,7 +69,9 @@ mod imp {
         #[template_child]
         pub text_box: TemplateChild<gtk::Box>,
         #[template_child]
-        pub avatar_icon: TemplateChild<gtk::Image>,
+        pub avatar_label: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub vault_icon: TemplateChild<gtk::Image>,
         #[template_child]
         pub title_label: TemplateChild<gtk::Label>,
         #[template_child]
@@ -89,8 +94,8 @@ mod imp {
         pub menu_source: RefCell<Option<(HostItem, Vec<GroupName>)>>,
         /// Sürüklenirken taşınan host kimliği.
         pub token: RefCell<String>,
-        /// Simgeye eklenen işletim sistemi renk sınıfı (yeniden bağlarken kaldırılır).
-        pub os_class: RefCell<Option<String>>,
+        /// Avatara eklenen işletim sistemi renk sınıfı (yeniden bağlarken kaldırılır).
+        pub os_class: Cell<&'static str>,
         /// Etiket çipleri; ilk bağlamada kurulur, sonra yeniden kullanılır.
         pub chips: OnceCell<Chips>,
         /// Gösterilen erişilebilirlik durumu (`set_reach` aynıysa dokunmaz).
@@ -133,13 +138,25 @@ mod imp {
                     .and_then(|card| card.menu())
                     .map(|m| m.upcast())
             }));
-            // ⋮ menüsü de açılırken kurulur.
+            // ⋯ menüsü de açılırken kurulur.
             self.menu_button.set_create_popup_func(|button| {
                 let card = button
                     .ancestor(super::HostCard::static_type())
                     .and_downcast::<super::HostCard>();
                 button.set_menu_model(card.and_then(|c| c.menu()).as_ref());
             });
+            // Menü açıkken kart vurgulu kalır (tuvaldeki gibi).
+            self.menu_button.connect_active_notify(glib::clone!(
+                #[weak]
+                obj,
+                move |button| {
+                    if button.is_active() {
+                        obj.add_css_class("menu-open");
+                    } else {
+                        obj.remove_css_class("menu-open");
+                    }
+                }
+            ));
             attach_drag_source(&obj);
         }
 
@@ -176,13 +193,13 @@ impl HostCard {
         row.set_orientation(gtk::Orientation::Horizontal);
         row.set_spacing(14);
         // Simge başa, düğmeler sona.
-        imp.header_box.remove(&*imp.avatar_icon);
-        row.prepend(&*imp.avatar_icon);
+        imp.header_box.remove(&*imp.avatar_label);
+        row.prepend(&*imp.avatar_label);
         row.reorder_child_after(&*imp.last_label, Some(&*imp.tags_box));
         row.reorder_child_after(&*imp.header_box, Some(&*imp.last_label));
         imp.last_label.set_visible(true);
         for child in [
-            imp.avatar_icon.upcast_ref::<gtk::Widget>(),
+            imp.avatar_label.upcast_ref::<gtk::Widget>(),
             imp.text_box.upcast_ref(),
             imp.tags_box.upcast_ref(),
             imp.last_label.upcast_ref(),
@@ -229,52 +246,33 @@ impl HostCard {
             "{}\n{}{os_line}\n{source}",
             item.label, item.subtitle
         )));
-        let os = item.meta.os();
-        let icon = match (os, &item.key) {
-            (Some(os), _) => os_icon_name(os),
-            (None, HostKey::Config(_)) => "network-server-symbolic".to_string(),
-            (None, HostKey::Saved(_)) => "computer-symbolic".to_string(),
-        };
-        imp.avatar_icon.set_icon_name(Some(&icon));
-        if let Some(old) = imp.os_class.take() {
-            imp.avatar_icon.remove_css_class(&old);
+        let (letter, class) = os_badge(item.meta.os());
+        imp.avatar_label.set_label(letter);
+        let old = imp.os_class.replace(class);
+        if old != class {
+            if !old.is_empty() {
+                imp.avatar_label.remove_css_class(old);
+            }
+            imp.avatar_label.add_css_class(class);
         }
-        if let Some(os) = os {
-            let class = os_css_class(os);
-            imp.avatar_icon.add_css_class(&class);
-            imp.os_class.replace(Some(class));
-        }
+        // Kasada parola/anahtar varsa başlıkta kilit.
+        imp.vault_icon.set_visible(item.meta.vault);
 
         // Çipler yeniden kullanılır (kart kaydırırken sık bağlanır):
-        // grup çipi, kasa simgesi, en fazla MAX_TAGS etiket ve "+n".
+        // en fazla MAX_TAGS etiket ve "+n".
         let chips = imp.chips.get_or_init(|| Chips::new(&imp.tags_box));
-        // Grup adı ilk çip: ana ekranda hostun hangi grupta olduğu görünsün.
-        let group = item.meta.group();
-        chips.group.set_visible(group.is_some());
-        if let Some(group) = &group {
-            chips.group.set_label(group.as_str());
-        }
-        // Kasada parola/anahtar varsa küçük bir anahtar simgesi.
-        chips.vault.set_visible(item.meta.vault);
         let tags = item.meta.tags();
-        for (i, label) in chips.tags.iter().enumerate() {
+        for (i, chip) in chips.tags.iter().enumerate() {
             match tags.get(i) {
-                Some(tag) => {
-                    label.set_label(tag.as_str());
-                    for class in TAG_CLASSES {
-                        label.remove_css_class(class);
-                    }
-                    label.add_css_class(tag_color_class(tag.as_str()));
-                    label.set_visible(true);
-                }
-                None => label.set_visible(false),
+                Some(tag) => chip.set(tag.as_str()),
+                None => chip.root.set_visible(false),
             }
         }
         chips.more.set_visible(tags.len() > MAX_TAGS);
         if tags.len() > MAX_TAGS {
             chips.more.set_label(&format!("+{}", tags.len() - MAX_TAGS));
         }
-        let has_chips = group.is_some() || !tags.is_empty() || item.meta.vault;
+        let has_chips = !tags.is_empty();
         let list_mode = self.has_css_class("list");
         if list_mode {
             let text = item
@@ -288,12 +286,11 @@ impl HostCard {
         imp.tags_box.set_visible(has_chips || !list_mode);
 
         let favorite = item.meta.favorite;
-        let (icon, tooltip) = if favorite {
-            ("starred-symbolic", "Favorilerden çıkar")
+        let tooltip = if favorite {
+            "Favorilerden çıkar"
         } else {
-            ("non-starred-symbolic", "Favorilere ekle")
+            "Favorilere ekle"
         };
-        imp.favorite_button.set_icon_name(icon);
         imp.favorite_button.set_tooltip_text(Some(tooltip));
         // Hedef önce: kart hedefsiz bir eyleme bağlı kalmasın (GTK uyarır).
         imp.favorite_button
@@ -487,17 +484,10 @@ pub fn tag_color_class(tag: &str) -> &'static str {
     TAG_CLASSES[(hash as usize) % TAG_CLASSES.len()]
 }
 
-/// Simgenin rengi için CSS sınıfı (`style.css`: `.os-ubuntu` …).
-fn os_css_class(os: OsKind) -> String {
-    format!("os-{}", os.icon_slug())
-}
-
 /// Kartın çipleri: sıraları sabit, görünürlükleri bağlanan hosta göre.
 #[derive(Debug)]
 pub struct Chips {
-    group: gtk::Label,
-    vault: gtk::Image,
-    tags: Vec<gtk::Label>,
+    tags: Vec<TagChip>,
     more: gtk::Label,
     /// Izgarada çipi olmayan kartta yer tutar: tüm kartlar aynı yükseklikte
     /// kalsın (sanal ızgara satır yüksekliğini türe göre bilir).
@@ -506,34 +496,65 @@ pub struct Chips {
 
 impl Chips {
     fn new(container: &gtk::Box) -> Self {
-        let group = chip("");
-        group.add_css_class("group-chip");
-        let vault = gtk::Image::builder()
-            .icon_name("sshalperen-key-symbolic")
-            .pixel_size(12)
-            .tooltip_text("Parola ya da anahtar kasada")
-            .css_classes(["tag-chip", "vault-chip"])
-            .build();
-        let tags: Vec<gtk::Label> = (0..MAX_TAGS).map(|_| chip("")).collect();
+        let tags: Vec<TagChip> = (0..MAX_TAGS).map(|_| TagChip::new()).collect();
         let more = chip("");
         let spacer = chip(" ");
         spacer.set_opacity(0.0);
         spacer.set_can_target(false);
         spacer.set_accessible_role(gtk::AccessibleRole::Presentation);
         container.append(&spacer);
-        container.append(&group);
-        container.append(&vault);
         for tag in &tags {
-            container.append(tag);
+            container.append(&tag.root);
         }
         container.append(&more);
+        Self { tags, more, spacer }
+    }
+}
+
+/// Etiket çipi: gri zeminde renkli kare nokta ve ad (tuvaldeki gibi).
+#[derive(Debug)]
+struct TagChip {
+    root: gtk::Box,
+    dot: gtk::Box,
+    label: gtk::Label,
+    color: Cell<&'static str>,
+}
+
+impl TagChip {
+    fn new() -> Self {
+        let dot = gtk::Box::builder()
+            .valign(gtk::Align::Center)
+            .css_classes(["chip-dot"])
+            .build();
+        let label = gtk::Label::builder()
+            .ellipsize(gtk::pango::EllipsizeMode::End)
+            .max_width_chars(12)
+            .build();
+        let root = gtk::Box::builder()
+            .spacing(5)
+            .css_classes(["tag-chip", "card-chip"])
+            .build();
+        root.append(&dot);
+        root.append(&label);
         Self {
-            group,
-            vault,
-            tags,
-            more,
-            spacer,
+            root,
+            dot,
+            label,
+            color: Cell::new(""),
         }
+    }
+
+    fn set(&self, tag: &str) {
+        self.label.set_label(tag);
+        let class = tag_color_class(tag);
+        let old = self.color.replace(class);
+        if old != class {
+            if !old.is_empty() {
+                self.dot.remove_css_class(old);
+            }
+            self.dot.add_css_class(class);
+        }
+        self.root.set_visible(true);
     }
 }
 
@@ -542,7 +563,7 @@ fn chip(text: &str) -> gtk::Label {
         .label(text)
         .ellipsize(gtk::pango::EllipsizeMode::End)
         .max_width_chars(12)
-        .css_classes(["tag-chip"])
+        .css_classes(["tag-chip", "card-chip"])
         .build()
 }
 

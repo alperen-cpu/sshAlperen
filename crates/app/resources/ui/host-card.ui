@@ -16,21 +16,34 @@
         <property name="spacing">10</property>
         <child>
           <object class="GtkBox" id="header_box">
+            <property name="spacing">4</property>
             <child>
-              <!-- Boyut CSS'te (.host-avatar); simge genişlemez, kartı uzatmaz. -->
-              <object class="GtkImage" id="avatar_icon">
-                <property name="icon-name">network-server-symbolic</property>
-                <property name="pixel-size">21</property>
+              <!-- Harf avatarı: işletim sisteminin baş harfi, sisteme göre renk
+                   (host_card.rs: os_badge). Boyut CSS'te (.host-avatar). -->
+              <object class="GtkLabel" id="avatar_label">
                 <property name="halign">start</property>
                 <property name="valign">start</property>
                 <style>
                   <class name="host-avatar"/>
+                  <class name="letter-avatar"/>
                 </style>
               </object>
             </child>
             <child>
               <object class="GtkBox">
                 <property name="hexpand">true</property>
+              </object>
+            </child>
+            <child>
+              <!-- Parola ya da anahtar kasadaysa kilit. -->
+              <object class="GtkImage" id="vault_icon">
+                <property name="icon-name">sshalperen-lock-symbolic</property>
+                <property name="tooltip-text">Parola ya da anahtar kasada</property>
+                <property name="valign">start</property>
+                <property name="visible">false</property>
+                <style>
+                  <class name="vault-lock"/>
+                </style>
               </object>
             </child>
             <child>
@@ -48,10 +61,10 @@
             <child>
               <object class="GtkButton" id="favorite_button">
                 <property name="valign">start</property>
+                <property name="label">★</property>
                 <!-- Eylem adı bind() içinde, hedefle birlikte verilir. -->
                 <style>
-                  <class name="flat"/>
-                  <class name="circular"/>
+                  <class name="card-icon"/>
                   <class name="favorite-button"/>
                 </style>
               </object>
@@ -59,11 +72,14 @@
             <child>
               <object class="GtkMenuButton" id="menu_button">
                 <property name="valign">start</property>
-                <property name="icon-name">view-more-symbolic</property>
+                <property name="child">
+                  <object class="GtkLabel">
+                    <property name="label">⋯</property>
+                  </object>
+                </property>
                 <property name="tooltip-text">Diğer işlemler</property>
                 <style>
-                  <class name="flat"/>
-                  <class name="circular"/>
+                  <class name="card-icon"/>
                 </style>
               </object>
             </child>
@@ -72,10 +88,10 @@
         <child>
           <object class="GtkBox" id="text_box">
             <property name="orientation">vertical</property>
-            <property name="spacing">2</property>
+            <property name="spacing">3</property>
             <child>
               <object class="GtkBox">
-                <property name="spacing">6</property>
+                <property name="spacing">7</property>
                 <child>
                   <!-- Erişilebilirlik noktası (ADR 0014); bilinmiyorsa gizli. -->
                   <object class="GtkBox" id="status_dot">
@@ -92,7 +108,7 @@
                     <property name="hexpand">true</property>
                     <property name="ellipsize">end</property>
                     <style>
-                      <class name="heading"/>
+                      <class name="card-title"/>
                     </style>
                   </object>
                 </child>
@@ -103,9 +119,7 @@
                 <property name="xalign">0</property>
                 <property name="ellipsize">end</property>
                 <style>
-                  <class name="dim-label"/>
-                  <class name="caption"/>
-                  <class name="monospace"/>
+                  <class name="card-address"/>
                 </style>
               </object>
             </child>
@@ -115,6 +129,9 @@
           <!-- Etiket çipleri koddan doldurulur. -->
           <object class="GtkBox" id="tags_box">
             <property name="spacing">4</property>
+            <style>
+              <class name="card-tags"/>
+            </style>
           </object>
           </child>
           <child>

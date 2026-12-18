@@ -125,58 +125,104 @@
                 </style>
                 <child>
                   <object class="GtkBox">
-                    <property name="spacing">8</property>
+                    <property name="spacing">10</property>
                     <style>
                       <class name="home-topbar"/>
-                </style>
-                <child>
-                  <object class="GtkToggleButton">
-                    <property name="icon-name">sidebar-show-symbolic</property>
-                    <property name="tooltip-text">Kenar çubuğunu göster/gizle</property>
-                    <property name="valign">center</property>
-                    <property name="active" bind-source="split_view" bind-property="show-sidebar" bind-flags="sync-create|bidirectional"/>
-                    <style>
-                      <class name="flat"/>
-                      <class name="circular"/>
                     </style>
-                  </object>
-                </child>
-                <child>
-                  <object class="AdwClamp" id="search_clamp">
-                    <property name="maximum-size">640</property>
-                    <property name="hexpand">true</property>
-                    <property name="child">
-                      <object class="GtkSearchEntry" id="search_entry">
-                        <property name="placeholder-text">Host ara ya da user@host yaz  ·  Ctrl+Shift+K</property>
+                    <child>
+                      <object class="GtkToggleButton">
+                        <property name="icon-name">sshalperen-sidebar-symbolic</property>
+                        <property name="tooltip-text">Kenar çubuğunu göster/gizle</property>
+                        <property name="valign">center</property>
+                        <property name="active" bind-source="split_view" bind-property="show-sidebar" bind-flags="sync-create|bidirectional"/>
                         <style>
-                          <class name="pill-search"/>
+                          <class name="icon-button"/>
+                          <class name="plain-toggle"/>
                         </style>
                       </object>
-                    </property>
-                  </object>
-                </child>
-                <child>
-                  <!-- Termius gibi: ana düğme yeni host, açılır menüde yeni grup. -->
-                  <object class="AdwSplitButton" id="new_host_button">
-                    <property name="action-name">win.new-host</property>
-                    <property name="tooltip-text">Yeni host (Ctrl+Shift+N)</property>
-                    <property name="dropdown-tooltip">Diğer ekleme seçenekleri</property>
-                    <property name="menu-model">new_menu</property>
-                    <property name="valign">center</property>
-                    <style>
-                      <class name="suggested-action"/>
-                      <class name="new-split"/>
-                    </style>
-                    <property name="child">
-                      <object class="AdwButtonContent">
-                        <property name="icon-name">list-add-symbolic</property>
-                        <property name="label">Yeni host</property>
+                    </child>
+                    <child>
+                      <!-- Genişliği home.rs'te (search_layout): tuvaldeki gibi
+                           boş alanın yarısı, en çok 620 px; solda durur. -->
+                      <object class="GtkBox" id="search_holder">
+                        <property name="hexpand">true</property>
+                        <child>
+                          <object class="GtkBox" id="search_box">
+                            <property name="spacing">10</property>
+                            <style>
+                              <class name="search-box"/>
+                            </style>
+                            <child>
+                              <object class="GtkSearchEntry" id="search_entry">
+                                <property name="hexpand">true</property>
+                                <property name="placeholder-text">Host ara ya da user@host yaz</property>
+                                <style>
+                                  <class name="search-field"/>
+                                </style>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="GtkLabel">
+                                <property name="label">Ctrl+Shift+K</property>
+                                <property name="valign">center</property>
+                                <style>
+                                  <class name="kbd"/>
+                                </style>
+                              </object>
+                            </child>
+                          </object>
+                        </child>
                       </object>
-                    </property>
+                    </child>
+                    <child>
+                      <!-- Ana düğme yeni host; ▾ menüsünde yeni grup/anahtar/parçacık. -->
+                      <object class="GtkBox" id="new_host_button">
+                        <property name="valign">center</property>
+                        <style>
+                          <class name="new-split"/>
+                        </style>
+                        <child>
+                          <object class="GtkButton">
+                            <property name="action-name">win.new-host</property>
+                            <property name="tooltip-text">Yeni host (Ctrl+Shift+N)</property>
+                            <style>
+                              <class name="new-main"/>
+                            </style>
+                            <property name="child">
+                              <object class="GtkBox">
+                                <property name="spacing">7</property>
+                                <child>
+                                  <object class="GtkImage">
+                                    <property name="icon-name">sshalperen-plus-symbolic</property>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkLabel">
+                                    <property name="label">Yeni host</property>
+                                  </object>
+                                </child>
+                              </object>
+                            </property>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkMenuButton">
+                            <property name="child">
+                              <object class="GtkLabel">
+                                <property name="label">▾</property>
+                              </object>
+                            </property>
+                            <property name="tooltip-text">Diğer ekleme seçenekleri</property>
+                            <property name="menu-model">new_menu</property>
+                            <style>
+                              <class name="new-more"/>
+                            </style>
+                          </object>
+                        </child>
+                      </object>
+                    </child>
                   </object>
                 </child>
-              </object>
-            </child>
             <child>
               <object class="GtkStack" id="content_stack">
                 <property name="vexpand">true</property>
@@ -189,7 +235,7 @@
                         <child>
                           <!-- Başlık kaymaz; kartlar altında, ızgarada kayar. -->
                           <object class="GtkBox">
-                            <property name="spacing">10</property>
+                            <property name="spacing">8</property>
                             <style>
                               <class name="host-page-header"/>
                             </style>
@@ -210,12 +256,13 @@
                                 <property name="orientation">vertical</property>
                                 <property name="spacing">2</property>
                                 <property name="hexpand">true</property>
+                                <property name="valign">end</property>
                                 <child>
                                   <object class="GtkLabel" id="title_label">
                                     <property name="xalign">0</property>
                                     <property name="ellipsize">end</property>
                                     <style>
-                                      <class name="title-2"/>
+                                      <class name="page-title"/>
                                     </style>
                                   </object>
                                 </child>
@@ -223,7 +270,7 @@
                                   <object class="GtkLabel" id="count_label">
                                     <property name="xalign">0</property>
                                     <style>
-                                      <class name="dim-label"/>
+                                      <class name="page-subtitle"/>
                                     </style>
                                   </object>
                                 </child>
@@ -231,44 +278,48 @@
                             </child>
                             <child>
                               <object class="GtkMenuButton" id="group_menu_button">
-                                <property name="icon-name">view-more-symbolic</property>
+                                <property name="child">
+                                  <object class="GtkLabel">
+                                    <property name="label">⋯</property>
+                                  </object>
+                                </property>
                                 <property name="tooltip-text">Grup işlemleri</property>
-                                <property name="valign">center</property>
+                                <property name="valign">end</property>
                                 <property name="visible">false</property>
                                 <style>
-                                  <class name="flat"/>
-                                  <class name="circular"/>
+                                  <class name="icon-button"/>
                                 </style>
                               </object>
                             </child>
                             <child>
                               <!-- Seçim kipi: birden çok hostta toplu işlem. -->
                               <object class="GtkToggleButton" id="selection_button">
-                                <property name="icon-name">selection-mode-symbolic</property>
+                                <property name="icon-name">sshalperen-select-symbolic</property>
                                 <property name="tooltip-text">Birden çok host seç</property>
-                                <property name="valign">center</property>
+                                <property name="valign">end</property>
                                 <style>
-                                  <class name="flat"/>
+                                  <class name="icon-button"/>
                                 </style>
                               </object>
                             </child>
                             <child>
                               <!-- Görünüm: ızgara ya da liste (ayar: appearance.host_view). -->
                               <object class="GtkBox">
-                                <property name="valign">center</property>
+                                <property name="valign">end</property>
+                                <property name="spacing">2</property>
                                 <style>
-                                  <class name="linked"/>
+                                  <class name="view-switch"/>
                                 </style>
                                 <child>
                                   <object class="GtkToggleButton" id="grid_view_button">
-                                    <property name="icon-name">view-grid-symbolic</property>
+                                    <property name="label">▦</property>
                                     <property name="tooltip-text">Izgara görünümü</property>
                                     <property name="active">true</property>
                                   </object>
                                 </child>
                                 <child>
                                   <object class="GtkToggleButton" id="list_view_button">
-                                    <property name="icon-name">view-list-symbolic</property>
+                                    <property name="label">☰</property>
                                     <property name="tooltip-text">Liste görünümü</property>
                                     <property name="group">grid_view_button</property>
                                   </object>
@@ -334,7 +385,11 @@
                                 </child>
                                 <child type="end">
                                   <object class="GtkMenuButton" id="bulk_group_button">
-                                    <property name="label">Gruba taşı</property>
+                                    <property name="child">
+                                      <object class="GtkLabel">
+                                        <property name="label">Gruba taşı</property>
+                                      </object>
+                                    </property>
                                     <property name="always-show-arrow">true</property>
                                   </object>
                                 </child>
@@ -371,6 +426,14 @@
       <item>
         <attribute name="label">Yeni grup…</attribute>
         <attribute name="action">home.new-group</attribute>
+      </item>
+      <item>
+        <attribute name="label">Yeni anahtar</attribute>
+        <attribute name="action">home.new-key</attribute>
+      </item>
+      <item>
+        <attribute name="label">Yeni parçacık</attribute>
+        <attribute name="action">home.new-snippet</attribute>
       </item>
     </section>
   </menu>
