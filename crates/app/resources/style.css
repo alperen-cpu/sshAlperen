@@ -3368,6 +3368,17 @@ list.dialog-fields > row:last-child:focus-within {
   font-size: 12px;
 }
 
+/* "Bu aktarımdaki hepsine uygula" (SFTP çakışma sorusu). */
+checkbutton.dialog-check {
+  font-size: 12.5px;
+  color: var(--ls-path-fg);
+  padding: 0;
+}
+
+checkbutton.dialog-check > check {
+  margin-right: 8px;
+}
+
 /* ssh'nin sorusu: terminal gibi koyu kutu. */
 .dialog-terminal {
   padding: 10px 12px;

@@ -441,18 +441,25 @@ impl SftpPage {
                         existing.push(item.name.clone());
                     }
                 }
-                let items = if existing.is_empty() {
-                    items
-                } else {
-                    match page.ask_conflict(&existing).await {
+                // Çakışan her ad için sorulur; "hepsine uygula" seçilirse
+                // cevap kalanların hepsine geçer.
+                let mut skip: Vec<Vec<u8>> = Vec::new();
+                let mut pending = existing.as_slice();
+                while let Some(first) = pending.first() {
+                    let (answer, all) = page.ask_conflict(pending).await;
+                    let decided = if all { pending.len() } else { 1 };
+                    match answer {
                         Conflict::Cancel => return,
-                        Conflict::Overwrite => items,
-                        Conflict::Skip => items
-                            .into_iter()
-                            .filter(|i| !existing.contains(&i.name))
-                            .collect(),
+                        Conflict::Overwrite => {}
+                        Conflict::Skip if all => skip.extend_from_slice(pending),
+                        Conflict::Skip => skip.push(first.clone()),
                     }
-                };
+                    pending = &pending[decided..];
+                }
+                let items: Vec<Entry> = items
+                    .into_iter()
+                    .filter(|i| !skip.contains(&i.name))
+                    .collect();
                 if items.is_empty() {
                     return;
                 }
@@ -480,38 +487,54 @@ impl SftpPage {
         ));
     }
 
-    async fn ask_conflict(&self, existing: &[Vec<u8>]) -> Conflict {
-        let body = match existing {
+    /// Çakışma sorusu: `pending`in ilki için sorulur. Birden çok çakışma
+    /// varsa adlar listelenir ve "Bu aktarımdaki hepsine uygula" kutusu çıkar;
+    /// işaretliyse cevap kalanların hepsi içindir (ikinci değer).
+    async fn ask_conflict(&self, pending: &[Vec<u8>]) -> (Conflict, bool) {
+        let body = match pending {
             [one] => format!("Hedefte “{}” zaten var.", sftp::display_name(one)),
-            many => format!("Hedefte bu adlarla {} öğe zaten var.", many.len()),
+            [first, ..] => format!(
+                "Hedefte bu adlarla {} öğe zaten var; sıradaki “{}”.",
+                pending.len(),
+                sftp::display_name(first)
+            ),
+            [] => String::new(),
         };
-        // Tuvaldeki D: çakışan adlar eş aralıklı bir kutuda (en çok 6 ad).
-        const SHOWN: usize = 6;
-        let mut names: Vec<String> = existing
-            .iter()
-            .take(SHOWN)
-            .map(|n| sftp::display_name(n))
-            .collect();
-        if existing.len() > SHOWN {
-            names.push(format!("… ve {} öğe daha", existing.len() - SHOWN));
-        }
-        let list = gtk::Label::builder()
-            .label(names.join("\n"))
-            .xalign(0.0)
-            .ellipsize(gtk::pango::EllipsizeMode::Middle)
-            .css_classes(["dialog-box", "dialog-mono"])
-            .build();
         let dialog = ConfirmDialog::new("", Tone::Danger, "Üzerine yazılsın mı?", &body);
-        dialog.add_extra(&list);
+        let all = gtk::CheckButton::builder()
+            .label("Bu aktarımdaki hepsine uygula")
+            .css_classes(["dialog-check"])
+            .build();
+        if pending.len() > 1 {
+            // Tuvaldeki D: çakışan adlar eş aralıklı bir kutuda (en çok 6 ad).
+            const SHOWN: usize = 6;
+            let mut names: Vec<String> = pending
+                .iter()
+                .take(SHOWN)
+                .map(|n| sftp::display_name(n))
+                .collect();
+            if pending.len() > SHOWN {
+                names.push(format!("… ve {} öğe daha", pending.len() - SHOWN));
+            }
+            let list = gtk::Label::builder()
+                .label(names.join("\n"))
+                .xalign(0.0)
+                .ellipsize(gtk::pango::EllipsizeMode::Middle)
+                .css_classes(["dialog-box", "dialog-mono"])
+                .build();
+            dialog.add_extra(&list);
+            dialog.add_extra(&all);
+        }
         dialog.add_response("cancel", "Vazgeç", Look::Plain);
         dialog.add_response("skip", "Atla", Look::Plain);
         dialog.add_response("overwrite", "Üzerine yaz", Look::Danger);
         dialog.set_default_response("skip");
-        match dialog.choose(self).await.as_str() {
+        let answer = match dialog.choose(self).await.as_str() {
             "overwrite" => Conflict::Overwrite,
             "skip" => Conflict::Skip,
             _ => Conflict::Cancel,
-        }
+        };
+        (answer, all.is_active())
     }
 
     // --- Aktarım listesi ---
