@@ -37,3 +37,10 @@ anda çalıştırmak istiyor.
   görünür işaret zorunlu ve kapsam tek sekmedir.
 - `feed_child` ile gelen metin yeniden `commit` yaymadığı için yayın döngüye
   girmez.
+
+## Ek (2026-12-18): tüm sekmelere yaz
+☰ › "Tüm sekmelere yaz" (Ctrl+Alt+Shift+B) yazılanları ve parçacıkları tüm
+sekmelerdeki canlı oturumlara gönderir. Açıkken her bölme turuncu
+çerçeveli ve YAYIN rozetli; şerit "tüm sekmelerdeki N oturuma gidiyor"
+der, "Yayını kapat" ya da Ctrl+Shift+B kapatır. Canlı oturum ikiden aza
+inince kendiliğinden kapanır; açılışta her zaman kapalıdır (saklanmaz).

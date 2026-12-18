@@ -114,6 +114,11 @@ glib::wrapper! {
 impl SessionGroup {
     pub fn new(first: &TerminalPage) -> Self {
         let group: Self = glib::Object::new();
+        GROUPS.with(|g| {
+            let mut g = g.borrow_mut();
+            g.retain(|w| w.upgrade().is_some());
+            g.push(group.downgrade());
+        });
         group.add_css_class("session-group");
         group.set_child(Some(first));
         group.imp().focused.replace(first.downgrade());
@@ -306,7 +311,13 @@ impl SessionGroup {
         self.pages().is_empty()
     }
 
+    /// Bu sekmede yayın açık mı (sekmeninki ya da tüm sekmelere yayın)?
     pub fn is_broadcasting(&self) -> bool {
+        self.imp().broadcast.get() || broadcast_all()
+    }
+
+    /// Yalnızca bu sekmenin yayını.
+    pub fn is_tab_broadcasting(&self) -> bool {
         self.imp().broadcast.get()
     }
 
@@ -323,7 +334,12 @@ impl SessionGroup {
         if !self.is_broadcasting() {
             return;
         }
-        for page in self.pages() {
+        let pages = if broadcast_all() {
+            all_groups().iter().flat_map(Self::pages).collect()
+        } else {
+            self.pages()
+        };
+        for page in pages {
             if &page != source && page.is_live() {
                 page.feed_input(data);
             }
@@ -396,7 +412,7 @@ impl SessionGroup {
         if pages.len() < 2 {
             self.imp().broadcast.set(false);
         }
-        let broadcast = self.imp().broadcast.get();
+        let broadcast = self.is_broadcasting();
         let focused = self.focused();
         if pages.len() > 1 {
             self.add_css_class("is-split");
@@ -485,6 +501,31 @@ fn collect(widget: &gtk::Widget, out: &mut Vec<TerminalPage>) {
             .flatten()
         {
             collect(&child, out);
+        }
+    }
+}
+
+thread_local! {
+    /// Açık sekme grupları ("tüm sekmelere yaz" için).
+    static GROUPS: RefCell<Vec<glib::WeakRef<SessionGroup>>> = const { RefCell::new(Vec::new()) };
+    /// Tüm sekmelere yayın açık mı (ADR 0015 eki).
+    static ALL: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Açık sekme grupları.
+pub fn all_groups() -> Vec<SessionGroup> {
+    GROUPS.with(|g| g.borrow().iter().filter_map(glib::WeakRef::upgrade).collect())
+}
+
+pub fn broadcast_all() -> bool {
+    ALL.with(Cell::get)
+}
+
+/// Tüm sekmelere yayını açar/kapatır; çerçeveler her sekmede güncellenir.
+pub fn set_broadcast_all(on: bool) {
+    if ALL.with(|a| a.replace(on)) != on {
+        for group in all_groups() {
+            group.changed();
         }
     }
 }

@@ -2131,19 +2131,37 @@ impl Window {
     fn update_split_actions(&self) {
         let on_session = self.current_group().is_some();
         let split = self.current_group().is_some_and(|g| g.pages().len() > 1);
+        // Tüm sekmelere yayın: canlı oturum ikiden azsa kendiliğinden kapanır.
+        let live: usize = super::session_group::all_groups()
+            .iter()
+            .map(|g| g.pages().iter().filter(|p| p.is_live()).count())
+            .sum();
+        if live < 2 {
+            super::session_group::set_broadcast_all(false);
+        }
+        let all = super::session_group::broadcast_all();
         let broadcasting = self.current_group().is_some_and(|g| g.is_broadcasting());
         if let Some(action) = self
             .lookup_action(win::BROADCAST)
             .and_downcast::<gio::SimpleAction>()
         {
-            action.set_enabled(split);
+            action.set_enabled(split || all);
             action.set_state(&broadcasting.to_variant());
+        }
+        if let Some(action) = self
+            .lookup_action(win::BROADCAST_ALL)
+            .and_downcast::<gio::SimpleAction>()
+        {
+            action.set_enabled(live > 1);
+            action.set_state(&all.to_variant());
         }
         self.imp().broadcast_button.set_visible(broadcasting);
         let panes = self.current_group().map_or(0, |g| g.pages().len());
-        self.imp().broadcast_label.set_label(&format!(
-            "◉ Yazdıkların bu sekmedeki {panes} bölmeye gidiyor"
-        ));
+        self.imp().broadcast_label.set_label(&if all {
+            format!("◉ Yazdıkların tüm sekmelerdeki {live} oturuma gidiyor")
+        } else {
+            format!("◉ Yazdıkların bu sekmedeki {panes} bölmeye gidiyor")
+        });
         self.imp().broadcast_strip.set_visible(broadcasting);
         self.imp().snippets_button.set_sensitive(on_session);
         // Tek bölmede Alt+ok terminale gitsin (eylem kapalıyken kısayol yutulmaz).
@@ -2359,8 +2377,22 @@ impl Window {
             gio::ActionEntry::builder(win::BROADCAST)
                 .state(false.to_variant())
                 .activate(|w: &Self, _, _| {
+                    // Tüm sekmelere yayın açıksa bu düğme/kısayol onu kapatır.
+                    if super::session_group::broadcast_all() {
+                        super::session_group::set_broadcast_all(false);
+                    } else if let Some(group) = w.current_group() {
+                        group.set_broadcast(!group.is_tab_broadcasting());
+                        group.grab_focus();
+                    }
+                    w.update_split_actions();
+                })
+                .build(),
+            gio::ActionEntry::builder(win::BROADCAST_ALL)
+                .state(false.to_variant())
+                .activate(|w: &Self, _, _| {
+                    let on = !super::session_group::broadcast_all();
+                    super::session_group::set_broadcast_all(on);
                     if let Some(group) = w.current_group() {
-                        group.set_broadcast(!group.is_broadcasting());
                         group.grab_focus();
                     }
                     w.update_split_actions();
@@ -2388,7 +2420,8 @@ impl Window {
         self.imp().snippets_button.set_popover(Some(&popover));
     }
 
-    /// Parçacığı odaktaki bölmeye yazar; yayın açıksa sekmedeki tüm bölmelere.
+    /// Parçacığı odaktaki bölmeye yazar; yayın açıksa sekmedeki (ya da tüm
+    /// sekmelerdeki) bölmelere.
     fn send_snippet(&self, id: u32) {
         let Some(snippet) = self.ctx().snippets.get().get(id).cloned() else {
             return;
@@ -2397,7 +2430,12 @@ impl Window {
             self.toast("Parçacık için önce bir terminal sekmesi seç");
             return;
         };
-        let targets = if group.is_broadcasting() {
+        let targets = if super::session_group::broadcast_all() {
+            super::session_group::all_groups()
+                .iter()
+                .flat_map(SessionGroup::pages)
+                .collect()
+        } else if group.is_broadcasting() {
             group.pages()
         } else {
             vec![page.clone()]

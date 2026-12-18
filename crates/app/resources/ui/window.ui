@@ -289,6 +289,10 @@
         <attribute name="label">◉&#x2002;&#x2009;Tüm bölmelere yaz</attribute>
         <attribute name="action">win.broadcast</attribute>
       </item>
+      <item>
+        <attribute name="label">◎&#x2002;&#x2009;Tüm sekmelere yaz</attribute>
+        <attribute name="action">win.broadcast-all</attribute>
+      </item>
     </section>
     <section>
       <item>

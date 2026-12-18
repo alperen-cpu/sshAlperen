@@ -136,5 +136,5 @@ yumuşatma, alt piksel) GTK ile HTML arasında mümkün değil; geri kalanı ayn
 ## Faz 4: Gelişmiş
 
 - [x] Bölmelere yayın: bölünmüş sekmede yazılanlar tüm bölmelere (Ctrl+Shift+B; ADR 0015)
-- [ ] Sekmeler arası (birden çok sekmeye) aynı komutu gönderme
+- [x] Sekmeler arası (birden çok sekmeye) aynı komutu gönderme (☰ › Tüm sekmelere yaz, Ctrl+Alt+Shift+B; ADR 0015 eki)
 - [ ] Oturum kaydı (isteğe bağlı, yerel)

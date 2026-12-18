@@ -41,6 +41,8 @@ pub mod win {
     pub const MANAGE_SNIPPETS: &str = "manage-snippets";
     /// Seçili sekmede yazılanları tüm bölmelere gönderir (durumlu, `b`).
     pub const BROADCAST: &str = "broadcast";
+    /// Yazılanları tüm sekmelerdeki oturumlara gönderir (durumlu, `b`; ADR 0015 eki).
+    pub const BROADCAST_ALL: &str = "broadcast-all";
     /// Önceki açılışta açık olan oturumları yeniden açar (ADR 0016).
     pub const RESTORE_SESSIONS: &str = "restore-sessions";
     /// Klavye kısayolları penceresi (`SHORTCUTS`ten kurulur).
@@ -153,6 +155,12 @@ pub const SHORTCUTS: &[Shortcut] = &[
         accels: &["<Ctrl><Shift>b"],
         section: TERMINAL,
         title: "Tüm bölmelere yaz",
+    },
+    Shortcut {
+        action: win::BROADCAST_ALL,
+        accels: &["<Ctrl><Alt><Shift>b"],
+        section: TERMINAL,
+        title: "Tüm sekmelere yaz",
     },
     // GNOME standardı. Ctrl+, terminal programları için anlamlı bir tuş üretmez.
     Shortcut {
