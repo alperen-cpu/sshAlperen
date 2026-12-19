@@ -25,6 +25,7 @@ pub mod session_log;
 pub mod settings;
 pub mod sftp;
 pub mod snippet;
+pub mod snippet_presets;
 pub mod update;
 pub mod validate;
 pub mod vault;

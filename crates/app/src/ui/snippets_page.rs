@@ -15,6 +15,7 @@ use gtk::{gio, glib};
 use super::dialogs;
 use super::host_card::action_item;
 use super::menus::{self, label};
+use super::snippet_presets_dialog::SnippetPresetsDialog;
 use crate::model::SnippetService;
 
 const EDIT: &str = "snippets.edit";
@@ -32,6 +33,8 @@ mod imp {
         pub count_label: TemplateChild<gtk::Label>,
         #[template_child]
         pub add_button: TemplateChild<gtk::Button>,
+        #[template_child]
+        pub add_menu_button: TemplateChild<gtk::MenuButton>,
         #[template_child]
         pub list_stack: TemplateChild<gtk::Stack>,
         #[template_child]
@@ -70,6 +73,11 @@ mod imp {
                 if let Some(id) = v.and_then(|v| v.get::<u32>()) {
                     page.edit(id);
                 }
+            });
+            // "+ Yeni parçacık ▾" menüsü ve boş durum düğmesi.
+            klass.install_action("snippets.new", None, |page, _, _| page.edit(0));
+            klass.install_action("snippets.presets", None, |page, _, _| {
+                page.open_presets();
             });
             klass.install_action(
                 super::DELETE,
@@ -115,6 +123,7 @@ impl SnippetsPage {
             page,
             move |_| page.edit(0)
         ));
+        menus::style_button(&imp.add_menu_button);
         imp.save_button.connect_clicked(glib::clone!(
             #[weak]
             page,
@@ -165,6 +174,14 @@ impl SnippetsPage {
 
     fn service(&self) -> &SnippetService {
         self.imp().service.get().expect("new() servisi ayarlar")
+    }
+
+    /// Hazır parçacıklar penceresi; seçilenler kütüphaneye eklenir.
+    fn open_presets(&self) {
+        let Some(service) = self.imp().service.get() else {
+            return;
+        };
+        SnippetPresetsDialog::new(service).present(Some(self));
     }
 
     /// Kenar çubuğundaki sayı için.

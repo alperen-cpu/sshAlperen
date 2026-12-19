@@ -1,0 +1,82 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Hazır parçacıklar: kategori kategori sık kullanılan komutlar, seçilenler
+     kütüphaneye eklenir. Satırlar koddan kurulur.
+     Davranış: src/ui/snippet_presets_dialog.rs -->
+<interface>
+  <requires lib="gtk" version="4.0"/>
+  <requires lib="libadwaita" version="1.0"/>
+  <template class="SshAlperenSnippetPresetsDialog" parent="AdwDialog">
+    <property name="title">Hazır parçacıklar</property>
+    <property name="content-width">600</property>
+    <property name="content-height">640</property>
+    <property name="default-widget">add_button</property>
+    <style>
+      <class name="ls-dialog"/>
+    </style>
+    <property name="child">
+      <object class="GtkBox">
+        <property name="orientation">vertical</property>
+        <property name="spacing">12</property>
+        <style>
+          <class name="name-dialog"/>
+          <class name="presets-dialog"/>
+        </style>
+        <child>
+          <object class="GtkLabel">
+            <property name="label">Hazır parçacıklar</property>
+            <property name="xalign">0</property>
+            <style>
+              <class name="dialog-heading"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkLabel">
+            <property name="label">Sistem, ağ ve DevOps işlerinde sık kullanılan komutlar. Yalnızca salt okunur olanlar hemen çalışır; BÜYÜK HARFLİ yer tutucuları (HEDEF, SERVIS, POD…) terminalde düzenleyip Enter'a sen basarsın.</property>
+            <property name="xalign">0</property>
+            <property name="wrap">true</property>
+            <style>
+              <class name="dialog-body"/>
+            </style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkScrolledWindow">
+            <property name="vexpand">true</property>
+            <property name="hscrollbar-policy">never</property>
+            <property name="child">
+              <object class="GtkBox" id="groups_box">
+                <property name="orientation">vertical</property>
+                <property name="spacing">18</property>
+                <property name="margin-end">12</property>
+              </object>
+            </property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkBox">
+            <property name="homogeneous">true</property>
+            <property name="spacing">8</property>
+            <child>
+              <object class="GtkButton" id="cancel_button">
+                <property name="label">Vazgeç</property>
+                <style>
+                  <class name="dialog-button"/>
+                </style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="add_button">
+                <property name="label">Ekle</property>
+                <style>
+                  <class name="dialog-button"/>
+                  <class name="primary"/>
+                </style>
+              </object>
+            </child>
+          </object>
+        </child>
+      </object>
+    </property>
+  </template>
+</interface>

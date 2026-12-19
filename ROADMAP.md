@@ -90,6 +90,7 @@ iş "ileride" diye koda yarım bırakılmaz; buraya yazılır.
 - [x] SFTP: terminal oturumuyla bağlantı paylaşımı (aynı tercih; ADR 0023)
 - [x] Kayıtlı port yönlendirme kuralları (L/R/D): host panelinde, terminal oturumunda `-L/-R/-D` (ADR 0022)
 - [x] Komut parçacıkları: başlıktaki menü (Ctrl+Shift+S), yönetim penceresi; kaçış dizisi içeremez (ADR 0015)
+- [x] Hazır parçacıklar: sistem, ağ, Docker, Kubernetes, web sunucusu ve paket komutlarından seçip ekleme; değiştiren ya da yer tutuculu komutlar yalnızca yazılır (ADR 0015 eki)
 
 ## Görsel kimlik (Faz 3 sonrası)
 

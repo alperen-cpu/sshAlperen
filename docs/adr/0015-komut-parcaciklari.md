@@ -44,3 +44,16 @@ sekmelerdeki canlı oturumlara gönderir. Açıkken her bölme turuncu
 çerçeveli ve YAYIN rozetli; şerit "tüm sekmelerdeki N oturuma gidiyor"
 der, "Yayını kapat" ya da Ctrl+Shift+B kapatır. Canlı oturum ikiden aza
 inince kendiliğinden kapanır; açılışta her zaman kapalıdır (saklanmaz).
+
+## Ek (2026-12-19): hazır parçacıklar
+Parçacıklar › "+ Yeni parçacık ▾" › "Hazır parçacıklar…" (boş durumda da
+düğme) sistem, ağ, servis/günlük, Docker, Kubernetes, web sunucusu ve
+paket/güvenlik komutlarından oluşan bir katalog gösterir
+(`domain::snippet_presets`). Seçilenler sıradan parçacık olarak kütüphaneye
+eklenir (`SnippetLibrary::add_all`: aynı komut iki kez eklenmez, üst sınır
+aşılmaz); kütüphanede olanlar "eklendi" diye soluk görünür.
+- Yalnızca **salt okunur** ve yer tutucusuz komutlar "hemen çalıştır"dır.
+  Bir şeyi değiştiren (yeniden başlatma, temizlik, yükseltme) ya da BÜYÜK
+  HARFLİ yer tutucu içeren (`HEDEF`, `SERVIS`, `POD`…) komutlar yalnızca
+  yazılır; kullanıcı düzenleyip Enter'a kendisi basar. Kural testle korunur.
+- Katalog uygulamayla gelir, ağdan indirilmez; parola ya da anahtar içermez.

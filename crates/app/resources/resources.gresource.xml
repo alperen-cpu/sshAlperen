@@ -16,6 +16,7 @@
     <file compressed="true" preprocess="xml-stripblanks">ui/sftp-page.ui</file>
     <file compressed="true" preprocess="xml-stripblanks">ui/snippets-page.ui</file>
     <file compressed="true" preprocess="xml-stripblanks">ui/snippets-popover.ui</file>
+    <file compressed="true" preprocess="xml-stripblanks">ui/snippet-presets-dialog.ui</file>
     <file compressed="true" preprocess="xml-stripblanks">ui/tab-strip.ui</file>
     <file compressed="true" preprocess="xml-stripblanks">ui/update-banner.ui</file>
     <file compressed="true" preprocess="xml-stripblanks">ui/name-dialog.ui</file>

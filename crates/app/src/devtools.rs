@@ -188,6 +188,14 @@ fn run_actions(window: &gtk::Window, actions: &str) {
             }
             continue;
         }
+        // `snippet-presets`: Parçacıklar sayfasının hazır parçacıklar penceresi
+        // (eylem sayfadadır; sayfanın listesinden yukarı doğru aranır).
+        if action == "snippet-presets" {
+            if let Some(list) = find_widget(window.upcast_ref(), "snippet-list") {
+                let _ = list.activate_action("snippets.presets", None);
+            }
+            continue;
+        }
         // `toast=tür`: örnek bildirim (görüntü için).
         if action == "toast" {
             if let Some(win) = window.downcast_ref::<crate::ui::Window>() {

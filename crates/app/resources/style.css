@@ -3518,3 +3518,19 @@ menubutton.header-more > button {
   min-height: 0;
   -gtk-icon-source: none;
 }
+
+/* Hazır parçacıklar penceresi. */
+.presets-dialog row.preset-row .subtitle {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 11.5px;
+}
+
+.added-chip {
+  min-height: 20px;
+  padding: 0 7px;
+  border-radius: 6px;
+  background-color: var(--ls-line);
+  color: var(--ls-muted);
+  font-size: 11.5px;
+  font-weight: 600;
+}

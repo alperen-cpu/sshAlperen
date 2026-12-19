@@ -158,6 +158,28 @@ impl SnippetLibrary {
         Some(id)
     }
 
+    /// Bu komut kütüphanede var mı (hazır parçacıklar iki kez eklenmesin).
+    pub fn has_command(&self, command: &str) -> bool {
+        let command = command.trim_end();
+        self.snippets.iter().any(|s| s.command == command)
+    }
+
+    /// Birden çok parçacık ekler; aynı komutu taşıyanları ve sınırı aşanları
+    /// atlar. Eklenen sayısını döner.
+    pub fn add_all(&mut self, drafts: impl IntoIterator<Item = SnippetDraft>) -> usize {
+        let mut added = 0;
+        for draft in drafts {
+            if self.has_command(&draft.command) {
+                continue;
+            }
+            if self.add(draft).is_none() {
+                break;
+            }
+            added += 1;
+        }
+        added
+    }
+
     pub fn update(&mut self, id: u32, draft: SnippetDraft) {
         if let Some(s) = self.snippets.iter_mut().find(|s| s.id == id) {
             s.name = draft.name;
@@ -189,6 +211,19 @@ impl SnippetLibrary {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn add_all_skips_existing_commands() {
+        let mut lib = SnippetLibrary::default();
+        lib.add(SnippetDraft::new("Disk", "df -h", true).unwrap());
+        let added = lib.add_all([
+            SnippetDraft::new("Disk 2", "df -h  ", true).unwrap(),
+            SnippetDraft::new("Bellek", "free -h", true).unwrap(),
+        ]);
+        assert_eq!(added, 1);
+        assert_eq!(lib.snippets().len(), 2);
+        assert!(lib.has_command("free -h"));
+    }
 
     #[test]
     fn draft_rejects_escape_sequences_and_empty_values() {

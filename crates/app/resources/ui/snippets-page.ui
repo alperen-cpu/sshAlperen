@@ -78,7 +78,20 @@
                                 <property name="tooltip-text">Yeni parçacık</property>
                                 <style>
                                   <class name="new-main"/>
-                                  <class name="new-only"/>
+                                </style>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="GtkMenuButton" id="add_menu_button">
+                                <property name="child">
+                                  <object class="GtkLabel">
+                                    <property name="label">▾</property>
+                                  </object>
+                                </property>
+                                <property name="tooltip-text">Hazır parçacıklar</property>
+                                <property name="menu-model">add_menu</property>
+                                <style>
+                                  <class name="new-more"/>
                                 </style>
                               </object>
                             </child>
@@ -133,6 +146,18 @@
                                     <property name="max-width-chars">52</property>
                                     <style>
                                       <class name="empty-description"/>
+                                    </style>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkButton">
+                                    <property name="label">Hazır parçacıklardan seç…</property>
+                                    <property name="action-name">snippets.presets</property>
+                                    <property name="halign">center</property>
+                                    <property name="margin-top">8</property>
+                                    <style>
+                                      <class name="state-button"/>
+                                      <class name="primary"/>
                                     </style>
                                   </object>
                                 </child>
@@ -319,4 +344,16 @@
       </object>
     </property>
   </template>
+  <menu id="add_menu">
+    <section>
+      <item>
+        <attribute name="label">+&#x2002;&#x2009;Yeni parçacık</attribute>
+        <attribute name="action">snippets.new</attribute>
+      </item>
+      <item>
+        <attribute name="label">⟩_&#x2002;&#x2009;Hazır parçacıklar…</attribute>
+        <attribute name="action">snippets.presets</attribute>
+      </item>
+    </section>
+  </menu>
 </interface>

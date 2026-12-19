@@ -21,6 +21,7 @@ mod preferences;
 mod search_layout;
 mod session_group;
 mod sftp_page;
+mod snippet_presets_dialog;
 mod snippets_page;
 mod snippets_popover;
 mod tab_strip;
@@ -37,5 +38,6 @@ pub(crate) fn load_hidden_templates() {
     let _ = gtk::glib::Object::new::<key_editor::KeyEditor>();
     let _ = gtk::glib::Object::new::<snippets_page::SnippetsPage>();
     let _ = gtk::glib::Object::new::<name_dialog::NameDialog>();
+    let _ = gtk::glib::Object::new::<snippet_presets_dialog::SnippetPresetsDialog>();
     tracing::info!("gizli şablonlar yüklendi");
 }
