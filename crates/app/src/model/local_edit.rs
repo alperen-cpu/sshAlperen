@@ -286,7 +286,13 @@ mod tests {
     use super::*;
     use crate::model::sftp::SftpClient;
 
+    /// `schedule_check` `timeout_add_local_once` kullanır; bu, varsayılan ana
+    /// bağlamı ister. Onu tutan testlerle (askpass, ssh_keys) aynı anda
+    /// koşmasın.
     fn block_on<F: std::future::Future>(f: F) -> F::Output {
+        let _guard = crate::model::MAIN_CONTEXT_LOCK
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let ctx = glib::MainContext::new();
         ctx.with_thread_default(|| ctx.block_on(f))
             .expect("ana bağlam alınamadı")
