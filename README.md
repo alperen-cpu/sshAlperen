@@ -19,7 +19,8 @@ yazıldı; Termius'un düzenini GNOME masaüstüne taşır.
   kenarına sürükleyerek bölme (önizlemeli), bölmeyi sürükleyip yeniden ayrı
   sekme yapma. Bağlantı koparsa Enter ile yeniden bağlanma. Terminalde
   bul (Ctrl+Shift+F), yazıyı büyüt/küçült (Ctrl+artı/eksi, Ctrl+0).
-  Birden çok satır yapıştırılmadan önce metin gösterilip onay istenir. İstenirse aynı
+  Birden çok satır yapıştırılmadan önce metin gösterilip onay istenir;
+  çıktıdaki web adresleri Ctrl+tıkla açılır. İstenirse aynı
   hosta açılan sekmeler ve SFTP tek bağlantıyı paylaşır (tercihlerde).
   Her ssh oturumunun ekran dökümü saatleriyle kaydedilir (hangi sunucu,
   ne zaman, ne çalıştırıldı, ne çıktı verdi; tercihlerden kapatılabilir);

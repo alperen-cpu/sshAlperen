@@ -258,6 +258,59 @@ mod imp {
                 }
             ));
             term.add_controller(right_click);
+            // Web adresleri: üzerine gelince el imleci, Ctrl+tıkla tarayıcıda
+            // açılır (yalnızca http/https; `domain::terminal_links`).
+            match vte4::Regex::for_match(
+                domain::terminal_links::URL_PATTERN,
+                domain::terminal_search::PCRE2_MULTILINE | domain::terminal_search::PCRE2_CASELESS,
+            ) {
+                Ok(regex) => {
+                    let tag = term.match_add_regex(&regex, 0);
+                    term.match_set_cursor_name(tag, "pointer");
+                }
+                Err(e) => tracing::warn!("adres ifadesi kurulamadı: {e}"),
+            }
+            let link_click = gtk::GestureClick::builder()
+                .button(gtk::gdk::BUTTON_PRIMARY)
+                .propagation_phase(gtk::PropagationPhase::Capture)
+                .build();
+            link_click.connect_pressed(glib::clone!(
+                #[weak]
+                obj,
+                move |gesture, _, x, y| {
+                    let ctrl = gesture
+                        .current_event_state()
+                        .contains(gdk::ModifierType::CONTROL_MASK);
+                    if !ctrl {
+                        return;
+                    }
+                    let (found, _) = obj.imp().terminal.check_match_at(x, y);
+                    let Some(url) = found
+                        .as_deref()
+                        .and_then(domain::terminal_links::safe_url)
+                        .map(str::to_owned)
+                    else {
+                        return;
+                    };
+                    gesture.set_state(gtk::EventSequenceState::Claimed);
+                    obj.open_url(&url);
+                }
+            ));
+            term.add_controller(link_click);
+            term.set_has_tooltip(true);
+            term.connect_query_tooltip(|term, x, y, _, tooltip| {
+                let (found, _) = term.check_match_at(f64::from(x), f64::from(y));
+                if found
+                    .as_deref()
+                    .and_then(domain::terminal_links::safe_url)
+                    .is_some()
+                {
+                    tooltip.set_text(Some("Ctrl+tıkla: tarayıcıda aç"));
+                    true
+                } else {
+                    false
+                }
+            });
             // Shift+Insert de aynı yoldan (VTE kendisi sormadan yapıştırırdı).
             let insert = gtk::EventControllerKey::new();
             insert.set_propagation_phase(gtk::PropagationPhase::Capture);
@@ -1219,6 +1272,16 @@ impl TerminalPage {
                 }
             ),
         );
+    }
+
+    /// Web adresini sistemin tarayıcısında açar (adres `safe_url`den geçmiş).
+    fn open_url(&self, url: &str) {
+        let root = self.root().and_downcast::<gtk::Window>();
+        gtk::UriLauncher::new(url).launch(root.as_ref(), gio::Cancellable::NONE, |result| {
+            if let Err(e) = result {
+                tracing::warn!("adres açılamadı: {e}");
+            }
+        });
     }
 
     /// Onay penceresi (ekran görüntüsünde `dialog-demo=paste` de açar).
