@@ -21,6 +21,8 @@ yazıldı; Termius'un düzenini GNOME masaüstüne taşır.
   sekme yapma. Bağlantı koparsa Enter ile yeniden bağlanma. Terminalde
   bul (Ctrl+Shift+F), yazıyı büyüt/küçült (Ctrl+artı/eksi, Ctrl+0).
   Sekmeye çift tıklayıp ad verilir ("canlı db" gibi); sağ tık menüsü.
+  Arka plandaki sekmede yeni çıktı varsa mavi nokta; zil (`tput bel`)
+  çalarsa pencere arkadayken masaüstü bildirimi.
   Birden çok satır yapıştırılmadan önce metin gösterilip onay istenir;
   çıktıdaki web adresleri Ctrl+tıkla açılır. İstenirse aynı
   hosta açılan sekmeler ve SFTP tek bağlantıyı paylaşır (tercihlerde).

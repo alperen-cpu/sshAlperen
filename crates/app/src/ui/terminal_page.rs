@@ -170,6 +170,9 @@ mod imp {
                     // Başlık şeridindeki düğmeler.
                     Signal::builder("detach-requested").build(),
                     Signal::builder("close-requested").build(),
+                    // Ekrana yeni çıktı geldi; zil çaldı (arka plan sekmesi işareti).
+                    Signal::builder("activity").build(),
+                    Signal::builder("bell").build(),
                 ]
             })
         }
@@ -216,7 +219,14 @@ mod imp {
                         imp.connecting.set_visible(false);
                     }
                     obj.record_completed_lines(false);
+                    obj.emit_by_name::<()>("activity", &[]);
                 }
+            ));
+
+            term.connect_bell(glib::clone!(
+                #[weak]
+                obj,
+                move |_| obj.emit_by_name::<()>("bell", &[])
             ));
 
             // Seçilen metin panoya kopyalanır (sürükleme bitince, bir kez).
@@ -1347,6 +1357,24 @@ impl TerminalPage {
             }
         ));
         dialog.present(Some(self));
+    }
+
+    /// Ekrana yeni çıktı geldi (her değişiklikte; dinleyen ucuz tutmalı).
+    pub fn connect_activity<F: Fn(&Self) + 'static>(&self, f: F) -> glib::SignalHandlerId {
+        self.connect_closure(
+            "activity",
+            false,
+            glib::closure_local!(move |page: &Self| f(page)),
+        )
+    }
+
+    /// Terminal zili (`\a`, ör. `uzun_komut; tput bel`).
+    pub fn connect_bell<F: Fn(&Self) + 'static>(&self, f: F) -> glib::SignalHandlerId {
+        self.connect_closure(
+            "bell",
+            false,
+            glib::closure_local!(move |page: &Self| f(page)),
+        )
     }
 
     pub fn connect_state_changed<F: Fn(&Self) + 'static>(&self, f: F) -> glib::SignalHandlerId {

@@ -765,6 +765,11 @@ impl Window {
         imp.tab_strip.set_inactive(false);
         if let Some(page) = imp.tab_view.selected_page() {
             page.child().grab_focus();
+            // Hostlar ekranındayken gelen çıktının işareti, sekme görülünce kalkar.
+            if page.needs_attention() {
+                page.set_needs_attention(false);
+                imp.tab_strip.refresh();
+            }
         }
         self.update_split_actions();
     }
@@ -1907,6 +1912,16 @@ impl Window {
             self,
             move |page| win.on_session_state_changed(page)
         ));
+        page.connect_activity(glib::clone!(
+            #[weak(rename_to = win)]
+            self,
+            move |page| win.mark_attention(page, false)
+        ));
+        page.connect_bell(glib::clone!(
+            #[weak(rename_to = win)]
+            self,
+            move |page| win.mark_attention(page, true)
+        ));
         let tab_view = &self.imp().tab_view;
         let group = match placement {
             // Sekme bu arada kapandıysa yeni sekmede açılır.
@@ -1934,6 +1949,35 @@ impl Window {
         page.grab_focus();
         self.schedule_os_probe(&page, control.map(|c| c.path().clone()));
         group
+    }
+
+    /// Görünmeyen sekmede çıktı geldi ya da zil çaldı: sekmede mavi nokta
+    /// (seçilince kalkar). Zil çaldığında pencere arkadaysa masaüstü
+    /// bildirimi de gönderilir (içerik değil, yalnızca sekmenin adı).
+    fn mark_attention(&self, page: &TerminalPage, bell: bool) {
+        let Some(tab) = Self::group_of(page).and_then(|g| self.tab_of(&g)) else {
+            return;
+        };
+        let visible =
+            self.showing_tabs() && self.imp().tab_view.selected_page().as_ref() == Some(&tab);
+        if bell && !self.is_active() {
+            self.notify_bell(page);
+        }
+        if visible || tab.needs_attention() {
+            return;
+        }
+        tab.set_needs_attention(true);
+        self.imp().tab_strip.refresh();
+    }
+
+    fn notify_bell(&self, page: &TerminalPage) {
+        let Some(app) = self.application() else {
+            return;
+        };
+        let notification = gio::Notification::new(&page.display_title());
+        notification.set_body(Some("Terminalde zil çaldı (komut bitmiş olabilir)."));
+        // Tıklanınca pencere öne gelir (uygulamanın varsayılan eylemi).
+        app.send_notification(Some("sshalperen-bell"), &notification);
     }
 
     /// Sekmenin başlığı, simgesi ve durum işareti odaktaki oturumdan gelir;
@@ -2010,6 +2054,8 @@ impl Window {
         let (letter, color_class, icon) = self.page_badge(&page);
         let (dot_class, dot_tooltip) = if pages.iter().any(|p| p.state().is_finished()) {
             ("closed", "Bağlantı kapalı. Yeniden bağlanmak için Enter")
+        } else if tab.needs_attention() {
+            ("activity", "Yeni çıktı var")
         } else if local {
             ("local", "Yerel kabuk")
         } else {

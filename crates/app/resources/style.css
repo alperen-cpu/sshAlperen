@@ -209,6 +209,7 @@ tooltip {
 .tab-dot.live { background-color: #16a34a; }
 .tab-dot.local { background-color: #94a3b8; }
 .tab-dot.closed { background-color: #dc2626; }
+.tab-dot.activity { background-color: #3b82f6; box-shadow: 0 0 0 2px rgba(59, 130, 246, 0.25); }
 
 .tab-close {
   min-width: 22px;
