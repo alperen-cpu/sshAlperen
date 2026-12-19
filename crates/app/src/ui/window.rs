@@ -675,6 +675,15 @@ impl Window {
             "unlock" => vault_ui::show_sample(self, &vault, false),
             "create" => vault_ui::show_sample(self, &vault, true),
             "change" => vault_ui::change_password(self, &vault, || {}),
+            "paste" => {
+                if let Some(page) = self.current_session() {
+                    page.ask_paste(
+                        "sudo systemctl stop nginx\nrm -rf /var/www/eski-surum\n\
+                         sudo systemctl start nginx\n"
+                            .into(),
+                    );
+                }
+            }
             "install" => {
                 if let Ok(id) = domain::vault::KeyId::new("0a01") {
                     self.ask_install_key(id);

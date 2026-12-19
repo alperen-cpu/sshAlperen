@@ -188,6 +188,9 @@ pub struct TerminalSettings {
     /// Pango yazı tipi tanımı, ör. `"JetBrains Mono 11"`. Yoksa sistem eş aralıklı yazı tipi.
     pub font: Option<String>,
     pub scrollback_lines: u32,
+    /// Birden çok satırlı metin yapıştırılmadan önce sorulur
+    /// (`domain::paste`); her satır komut olarak çalışabilir.
+    pub confirm_multiline_paste: bool,
 }
 
 impl TerminalSettings {
@@ -199,6 +202,7 @@ impl Default for TerminalSettings {
         Self {
             font: None,
             scrollback_lines: 10_000,
+            confirm_multiline_paste: true,
         }
     }
 }

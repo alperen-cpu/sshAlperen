@@ -73,6 +73,8 @@ mod imp {
         #[template_child]
         pub auto_lock_row: TemplateChild<adw::ComboRow>,
         #[template_child]
+        pub confirm_paste_row: TemplateChild<adw::SwitchRow>,
+        #[template_child]
         pub session_log_row: TemplateChild<adw::SwitchRow>,
         #[template_child]
         pub session_log_keep_row: TemplateChild<adw::ComboRow>,
@@ -461,6 +463,8 @@ impl PreferencesDialog {
             .unwrap_or(0);
         imp.auto_lock_row
             .set_selected(u32::try_from(auto_lock).unwrap_or(0));
+        imp.confirm_paste_row
+            .set_active(settings.terminal.confirm_multiline_paste);
         imp.session_log_row.set_active(settings.session_log.enabled);
         let keep = SessionLogSettings::CHOICES
             .iter()
@@ -556,6 +560,16 @@ impl PreferencesDialog {
                 }
             ));
 
+        imp.confirm_paste_row.connect_active_notify(glib::clone!(
+            #[weak(rename_to = dialog)]
+            self,
+            move |row| {
+                let on = row.is_active();
+                dialog
+                    .service()
+                    .update(|s| s.terminal.confirm_multiline_paste = on);
+            }
+        ));
         imp.session_log_row.connect_active_notify(glib::clone!(
             #[weak(rename_to = dialog)]
             self,

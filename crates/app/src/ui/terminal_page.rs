@@ -139,6 +139,8 @@ mod imp {
         pub find: gtk::Revealer,
         pub find_entry: gtk::SearchEntry,
         pub find_status: gtk::Label,
+        /// Çok satırlı yapıştırmada sorulsun mu (tercih).
+        pub confirm_paste: Cell<bool>,
     }
 
     impl std::fmt::Debug for TerminalPage {
@@ -248,14 +250,35 @@ mod imp {
                 .build();
             right_click.connect_pressed(glib::clone!(
                 #[weak]
-                term,
+                obj,
                 move |gesture, _, _, _| {
                     gesture.set_state(gtk::EventSequenceState::Claimed);
-                    term.grab_focus();
-                    TerminalExt::paste_clipboard(&term);
+                    obj.imp().terminal.grab_focus();
+                    obj.paste();
                 }
             ));
             term.add_controller(right_click);
+            // Shift+Insert de aynı yoldan (VTE kendisi sormadan yapıştırırdı).
+            let insert = gtk::EventControllerKey::new();
+            insert.set_propagation_phase(gtk::PropagationPhase::Capture);
+            insert.connect_key_pressed(glib::clone!(
+                #[weak]
+                obj,
+                #[upgrade_or]
+                glib::Propagation::Proceed,
+                move |_, key, _, state| {
+                    let mods = state & gtk::accelerator_get_default_mod_mask();
+                    if matches!(key, gdk::Key::Insert | gdk::Key::KP_Insert)
+                        && mods == gdk::ModifierType::SHIFT_MASK
+                    {
+                        obj.paste();
+                        glib::Propagation::Stop
+                    } else {
+                        glib::Propagation::Proceed
+                    }
+                }
+            ));
+            term.add_controller(insert);
 
             // Yayın açıksa yazılanlar gruptaki diğer bölmelere de gider.
             // `commit` yalnızca kullanıcı girdisinde (tuş, yapıştırma) yayılır;
@@ -1021,6 +1044,9 @@ impl TerminalPage {
             .as_deref()
             .map(pango::FontDescription::from_string);
         term.set_font(font.as_ref());
+        self.imp()
+            .confirm_paste
+            .set(settings.confirm_multiline_paste);
     }
 
     /// Sürece eklenecek ortam değişkenleri (başlatmadan önce).
@@ -1167,8 +1193,73 @@ impl TerminalPage {
         }
     }
 
+    /// Panodakini yapıştırır. Birden çok satırlıysa (her satır komut
+    /// olarak çalışabilir) önce özetini gösterip sorar (`domain::paste`).
     pub fn paste(&self) {
-        TerminalExt::paste_clipboard(&self.imp().terminal);
+        let clipboard = self.imp().terminal.clipboard();
+        clipboard.read_text_async(
+            gio::Cancellable::NONE,
+            glib::clone!(
+                #[weak(rename_to = page)]
+                self,
+                move |result| {
+                    let text = match result {
+                        Ok(Some(text)) if !text.is_empty() => text.to_string(),
+                        Ok(_) => return,
+                        Err(e) => {
+                            tracing::debug!("pano okunamadı: {e}");
+                            return;
+                        }
+                    };
+                    if page.imp().confirm_paste.get() && domain::paste::needs_confirm(&text) {
+                        page.ask_paste(text);
+                    } else {
+                        page.imp().terminal.paste_text(&text);
+                    }
+                }
+            ),
+        );
+    }
+
+    /// Onay penceresi (ekran görüntüsünde `dialog-demo=paste` de açar).
+    pub fn ask_paste(&self, text: String) {
+        use super::confirm_dialog::{ConfirmDialog, Look, Tone};
+        let preview = domain::paste::preview(&text);
+        let target = self.title();
+        let dialog = ConfirmDialog::new(
+            "⚠",
+            Tone::Warn,
+            &format!("{} satır yapıştırılsın mı?", preview.lines),
+            &format!(
+                "“{target}” oturumuna yapıştırılacak. Her satır komut olarak hemen \
+                 çalışabilir; metni kontrol et."
+            ),
+        );
+        dialog.add_extra(
+            &gtk::Label::builder()
+                .label(&preview.text)
+                .xalign(0.0)
+                .wrap(true)
+                .wrap_mode(pango::WrapMode::Char)
+                .css_classes(["dialog-box", "dialog-mono"])
+                .build(),
+        );
+        dialog.set_note("Bu soru Tercihler › Terminal'den kapatılabilir.");
+        dialog.add_response("cancel", "Vazgeç", Look::Plain);
+        dialog.add_response("paste", "Yapıştır", Look::Primary);
+        dialog.set_default_response("paste");
+        dialog.set_close_response("cancel");
+        dialog.connect_response(glib::clone!(
+            #[weak(rename_to = page)]
+            self,
+            move |_, response| {
+                if response == "paste" {
+                    page.imp().terminal.paste_text(&text);
+                }
+                page.imp().terminal.grab_focus();
+            }
+        ));
+        dialog.present(Some(self));
     }
 
     pub fn connect_state_changed<F: Fn(&Self) + 'static>(&self, f: F) -> glib::SignalHandlerId {

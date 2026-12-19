@@ -18,6 +18,7 @@ pub mod keygen;
 pub mod layout;
 pub mod library;
 pub mod os;
+pub mod paste;
 pub mod reach;
 pub mod restore;
 pub mod session;

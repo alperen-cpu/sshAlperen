@@ -296,6 +296,12 @@
                               </object>
                             </child>
                             <child>
+                              <object class="AdwSwitchRow" id="confirm_paste_row">
+                                <property name="title">Çok satırlı yapıştırmada sor</property>
+                                <property name="subtitle">Birden çok satır yapıştırılmadan önce metin gösterilir; her satır komut olarak hemen çalışabilir.</property>
+                              </object>
+                            </child>
+                            <child>
                               <object class="AdwSwitchRow" id="session_log_row">
                                 <property name="title">Oturumları kaydet</property>
                                 <property name="subtitle">Her ssh oturumunda hangi sunucuya ne zaman bağlanıldığı ve ekrana düşen her satır saatiyle dosyaya yazılır. Ekranda görünen gizli bilgi de kayda girer; ekranda görünmeyen parola yazımı girmez.</property>
