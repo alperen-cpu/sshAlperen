@@ -16,6 +16,7 @@ pub struct Settings {
     pub updates: UpdateSettings,
     pub hosts: HostSettings,
     pub vault: VaultSettings,
+    pub session_log: SessionLogSettings,
 }
 
 impl Settings {
@@ -33,6 +34,7 @@ impl Settings {
             .map(|f| f.trim().to_string())
             .filter(|f| !f.is_empty() && f.len() <= 200 && !f.chars().any(char::is_control));
         self.vault.auto_lock_minutes = VaultSettings::nearest_choice(self.vault.auto_lock_minutes);
+        self.session_log.keep_days = SessionLogSettings::nearest_choice(self.session_log.keep_days);
         self
     }
 }
@@ -46,6 +48,40 @@ impl Default for Settings {
             updates: UpdateSettings::default(),
             hosts: HostSettings::default(),
             vault: VaultSettings::default(),
+            session_log: SessionLogSettings::default(),
+        }
+    }
+}
+
+/// Otomatik oturum kayıtları (ADR 0024).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SessionLogSettings {
+    /// Her ssh oturumunun ekran dökümü dosyaya yazılır. Varsayılan kapalı:
+    /// ekranda görünen gizli bilgi de kayda girer.
+    pub enabled: bool,
+    /// Bu kadar günden eski kayıtlar açılışta silinir.
+    pub keep_days: u32,
+}
+
+impl SessionLogSettings {
+    /// Tercihlerdeki seçenekler (gün).
+    pub const CHOICES: [u32; 4] = [7, 30, 90, 365];
+
+    /// En yakın seçenek (dosyadaki değer elle değiştirilmiş olabilir).
+    pub fn nearest_choice(days: u32) -> u32 {
+        Self::CHOICES
+            .into_iter()
+            .min_by_key(|c| c.abs_diff(days))
+            .unwrap_or(30)
+    }
+}
+
+impl Default for SessionLogSettings {
+    fn default() -> Self {
+        Self {
+            enabled: false,
+            keep_days: 30,
         }
     }
 }
@@ -190,6 +226,16 @@ mod tests {
         );
         let s: Settings = toml::from_str("[vault]\nauto_lock_minutes = 2\n").unwrap();
         assert_eq!(s.sanitized().vault.auto_lock(), None);
+    }
+
+    #[test]
+    fn session_log_is_off_by_default_and_snaps_to_choices() {
+        assert!(!Settings::default().session_log.enabled);
+        let s: Settings =
+            toml::from_str("[session_log]\nenabled = true\nkeep_days = 100\n").unwrap();
+        let s = s.sanitized();
+        assert!(s.session_log.enabled);
+        assert_eq!(s.session_log.keep_days, 90);
     }
 
     #[test]

@@ -140,3 +140,4 @@ yumuşatma, alt piksel) GTK ile HTML arasında mümkün değil; geri kalanı ayn
 - [x] Sekmeler arası (birden çok sekmeye) aynı komutu gönderme (☰ › Tüm sekmelere yaz, Ctrl+Alt+Shift+B; ADR 0015 eki)
 - [x] Oturum kaydı (isteğe bağlı, yerel): ☰ › Oturum çıktısını kaydet… (geçmiş + ekran, düz metin, 0600; ADR 0021)
 - [x] Sürekli, zaman damgalı oturum kaydı (`script` gibi; kullanıcı açar, sekmede ⏺; ADR 0021 eki)
+- [x] Otomatik oturum kayıtları: her ssh oturumunun ekran dökümü, saatli; tercihle açılır, saklama süresi (ADR 0024)

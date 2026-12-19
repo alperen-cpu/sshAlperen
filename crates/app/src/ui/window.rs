@@ -1852,6 +1852,9 @@ impl Window {
             ctx.library.update(|lib| lib.mark_used(&key, now));
         }
         let page = TerminalPage::new(spec, command, &ctx.settings.get().terminal);
+        if ctx.settings.get().session_log.enabled {
+            start_session_log(&page);
+        }
         page.set_env(secrets.env);
         if let Some(token) = secrets.token {
             let ctx = Rc::clone(self.imp().context.get().expect("new() bağlamı kurar"));
@@ -2959,4 +2962,33 @@ fn output_file_name(page: &TerminalPage, ext: &str) -> String {
         })
         .collect();
     format!("{name}-{stamp}.{ext}")
+}
+
+/// Otomatik oturum kaydını açar (ADR 0024): yalnızca ssh oturumlarında.
+/// Dosya açılamazsa oturum yine başlar, yalnızca günlüğe uyarı düşer.
+fn start_session_log(page: &TerminalPage) {
+    let Some(spec) = page.spec() else {
+        return;
+    };
+    if matches!(spec, SessionSpec::LocalShell) {
+        return;
+    }
+    let now = glib::DateTime::now_local().ok();
+    let format = |f: &str| {
+        now.as_ref()
+            .and_then(|d| d.format(f).ok())
+            .map(|d| d.to_string())
+            .unwrap_or_default()
+    };
+    let title = page.title();
+    let name = domain::session_log::file_name(&format("%Y-%m-%d_%H%M%S"), &title);
+    match store::session_logs::create(&name) {
+        Ok((file, path)) => {
+            let address = spec.subtitle().unwrap_or_else(|| title.clone());
+            let header =
+                domain::session_log::header(&title, &address, &format("%Y-%m-%d %H:%M:%S"));
+            page.start_session_log(file, path.display().to_string(), &header);
+        }
+        Err(e) => tracing::warn!("oturum kaydı açılamadı: {e}"),
+    }
 }

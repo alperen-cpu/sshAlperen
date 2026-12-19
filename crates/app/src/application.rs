@@ -63,6 +63,14 @@ pub fn run() -> glib::ExitCode {
             crate::model::connection_share::close_all();
             store::runtime::cleanup();
         });
+        // Saklama süresi dolan oturum kayıtları (ADR 0024); ayar kapalıysa da
+        // eskiden kalanlar temizlenir.
+        let keep_days = ctx.settings.get().session_log.keep_days;
+        glib::idle_add_local_once(move || match store::session_logs::prune(keep_days) {
+            Ok(0) => {}
+            Ok(n) => tracing::info!(silinen = n, "eski oturum kayıtları silindi"),
+            Err(e) => tracing::warn!("oturum kayıtları temizlenemedi: {e}"),
+        });
         let window = Window::new(app, ctx);
         if DEVEL {
             // libadwaita'nın çizgili başlık çubuğu: geliştirme sürümü olduğu belli olsun.

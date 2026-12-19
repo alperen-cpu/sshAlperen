@@ -109,6 +109,20 @@ pub fn create_private_new(path: &Path, contents: &[u8]) -> Result<(), StoreError
         .map_err(|e| StoreError::io(path, e))
 }
 
+/// Yeni bir dosyayı `0600` izinle oluşturur ve yazmak için açık döner
+/// (`O_EXCL`, sembolik bağ izlenmez). Uzun süre eklenerek yazılan dosyalar
+/// için: oturum kaydı. Dizin [`ensure_private_dir`] ile hazırlanmış olmalı.
+pub fn create_private_writer(path: &Path) -> Result<File, StoreError> {
+    use std::os::unix::fs::OpenOptionsExt;
+    fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .custom_flags(rustix::fs::OFlags::NOFOLLOW.bits() as i32)
+        .open(path)
+        .map_err(|e| StoreError::io(path, e))
+}
+
 /// Dosyayı siler; zaten yoksa hata saymaz.
 pub fn remove_private(path: &Path) -> Result<(), StoreError> {
     match fs::remove_file(path) {

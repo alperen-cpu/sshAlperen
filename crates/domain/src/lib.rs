@@ -21,6 +21,7 @@ pub mod os;
 pub mod reach;
 pub mod restore;
 pub mod session;
+pub mod session_log;
 pub mod settings;
 pub mod sftp;
 pub mod snippet;

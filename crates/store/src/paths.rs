@@ -26,6 +26,23 @@ fn resolve_config_dir(xdg: Option<&Path>, home: Option<&Path>) -> Result<PathBuf
     Ok(base.join(APP_DIR))
 }
 
+/// `$XDG_DATA_HOME/sshalperen`, yoksa `~/.local/share/sshalperen`
+/// (oturum kayıtları gibi biriken veriler; ayarlar değil).
+pub fn data_dir() -> Result<PathBuf, StoreError> {
+    let xdg = std::env::var_os("XDG_DATA_HOME")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute());
+    let base = match xdg {
+        Some(x) => x,
+        None => std::env::var_os("HOME")
+            .map(PathBuf::from)
+            .filter(|p| p.is_absolute())
+            .ok_or(StoreError::NoHome)?
+            .join(".local/share"),
+    };
+    Ok(base.join(APP_DIR))
+}
+
 /// Oturum süresince yaşayan dosyalar (ssh bağlantı paylaşım soketleri):
 /// `$XDG_RUNTIME_DIR/sshalperen`. Değişken yoksa ya da göreliyse `None`;
 /// `/tmp` gibi paylaşılan bir dizine düşülmez.

@@ -1,0 +1,36 @@
+# ADR 0024: Otomatik oturum kayıtları
+
+- Durum: Kabul edildi
+- Tarih: 2026-12-19
+- İlgili: ADR 0021 (oturum çıktısını kaydetme), SECURITY ilke 6.
+
+## Bağlam
+Kullanıcı, hangi sunucuya ne zaman bağlandığını, ne çalıştırdığını ve ne
+sonuç aldığını sonradan görebilmek istiyor (bir tür ekran dökümü). ADR 0021
+yalnızca kullanıcının o an başlattığı kaydı kapsıyordu.
+
+## Karar
+- Tercihler › Terminal › "Oturumları kaydet", **varsayılan kapalı**.
+  Açıksa her **ssh** oturumu (yerel kabuk değil) kendi dosyasına yazılır.
+- Yer: `$XDG_DATA_HOME/sshalperen/oturum-kayitlari/` (`0700`), dosya
+  `<YYYY-AA-GG_SSDDss>_<oturum>.log` (`0600`, `O_EXCL`, sembolik bağ
+  izlenmez; `store::session_logs`, `secure_fs::create_private_writer`).
+  Ad yalnızca güvenli karakterlerden oluşur (`domain::session_log`).
+- İçerik: başlık (oturum, hedef `user@host`, başlangıç), sonra ekrana düşen
+  her tamamlanmış satır `[SS:DD:ss] metin`, olaylar `# SS:DD:ss …`
+  (bağlantı bitti ve çıkış kodu, yeniden bağlanılıyor, oturum kapatıldı).
+  Satırlar ADR 0021 ekindeki gibi VTE'nin ekran metninden okunur: kaçış
+  dizisi yok; ekranda görünmeyen parola yazımı kayda girmez.
+- Dosya başına en çok 64 MB; aşılınca not düşülüp kayıt durur.
+- Saklama: 7 / 30 / 90 / 365 gün (varsayılan 30); açılışta daha eski
+  kayıtlar silinir. Temizlik yalnızca uygulamanın adlandırdığı düz dosyalara
+  dokunur. Ayar kapatılsa da eskiden kalanlar süresi dolunca silinir.
+- Tercihlerde "Kayıt klasörü › Aç": dosya yöneticisinde açar.
+- Tracing günlükleri yine terminal içeriği görmez.
+
+## Sonuçlar
+- Kayıtlar şifresiz düz metindir: ekranda görünen her şey (ör. `cat` ile
+  basılmış bir parola dosyası) diske yazılır. Bu yüzden varsayılan kapalı
+  ve tercihte açıkça yazıyor; dosyalar yalnızca kullanıcıya açık.
+- Uzun satırlar ekran genişliğinde bölünmüş görünür; tam ekran programlar
+  (vim, top) yalnızca kaydırılan satırlarıyla görünür.

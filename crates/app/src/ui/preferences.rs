@@ -10,7 +10,7 @@ use std::cell::OnceCell;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
-use domain::settings::{ColorScheme, TerminalSettings, VaultSettings};
+use domain::settings::{ColorScheme, SessionLogSettings, TerminalSettings, VaultSettings};
 use gtk::{glib, pango};
 
 use super::vault_ui;
@@ -72,6 +72,12 @@ mod imp {
         pub vault_restore_button: TemplateChild<gtk::Button>,
         #[template_child]
         pub auto_lock_row: TemplateChild<adw::ComboRow>,
+        #[template_child]
+        pub session_log_row: TemplateChild<adw::SwitchRow>,
+        #[template_child]
+        pub session_log_keep_row: TemplateChild<adw::ComboRow>,
+        #[template_child]
+        pub session_log_open_button: TemplateChild<gtk::Button>,
         #[template_child]
         pub scheme_system: TemplateChild<gtk::ToggleButton>,
         #[template_child]
@@ -455,6 +461,43 @@ impl PreferencesDialog {
             .unwrap_or(0);
         imp.auto_lock_row
             .set_selected(u32::try_from(auto_lock).unwrap_or(0));
+        imp.session_log_row.set_active(settings.session_log.enabled);
+        let keep = SessionLogSettings::CHOICES
+            .iter()
+            .position(|d| *d == settings.session_log.keep_days)
+            .unwrap_or(1);
+        imp.session_log_keep_row
+            .set_selected(u32::try_from(keep).unwrap_or(1));
+        imp.session_log_row
+            .bind_property("active", &*imp.session_log_keep_row, "sensitive")
+            .sync_create()
+            .build();
+    }
+
+    /// Kayıt klasörünü dosya yöneticisinde açar (yoksa oluşturur, `0700`).
+    fn open_session_logs(&self) {
+        let dir = match store::session_logs::dir() {
+            Ok(dir) => dir,
+            Err(e) => {
+                tracing::warn!("kayıt klasörü bulunamadı: {e}");
+                return;
+            }
+        };
+        if let Err(e) = store::secure_fs::ensure_private_dir(&dir) {
+            tracing::warn!("kayıt klasörü hazırlanamadı: {e}");
+            return;
+        }
+        let file = gtk::gio::File::for_path(&dir);
+        let root = self.root().and_downcast::<gtk::Window>();
+        gtk::FileLauncher::new(Some(&file)).launch(
+            root.as_ref(),
+            gtk::gio::Cancellable::NONE,
+            |result| {
+                if let Err(e) = result {
+                    tracing::warn!("kayıt klasörü açılamadı: {e}");
+                }
+            },
+        );
     }
 
     fn connect_handlers(&self) {
@@ -512,6 +555,32 @@ impl PreferencesDialog {
                     dialog.service().update(|s| s.hosts.share_connections = on);
                 }
             ));
+
+        imp.session_log_row.connect_active_notify(glib::clone!(
+            #[weak(rename_to = dialog)]
+            self,
+            move |row| {
+                let on = row.is_active();
+                dialog.service().update(|s| s.session_log.enabled = on);
+            }
+        ));
+        imp.session_log_keep_row
+            .connect_selected_notify(glib::clone!(
+                #[weak(rename_to = dialog)]
+                self,
+                move |row| {
+                    let days = usize::try_from(row.selected())
+                        .ok()
+                        .and_then(|i| SessionLogSettings::CHOICES.get(i).copied())
+                        .unwrap_or(30);
+                    dialog.service().update(|s| s.session_log.keep_days = days);
+                }
+            ));
+        imp.session_log_open_button.connect_clicked(glib::clone!(
+            #[weak(rename_to = dialog)]
+            self,
+            move |_| dialog.open_session_logs()
+        ));
 
         imp.auto_lock_row.connect_selected_notify(glib::clone!(
             #[weak(rename_to = dialog)]

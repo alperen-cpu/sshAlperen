@@ -295,6 +295,40 @@
                                 </child>
                               </object>
                             </child>
+                            <child>
+                              <object class="AdwSwitchRow" id="session_log_row">
+                                <property name="title">Oturumları kaydet</property>
+                                <property name="subtitle">Her ssh oturumunda hangi sunucuya ne zaman bağlanıldığı ve ekrana düşen her satır saatiyle dosyaya yazılır. Ekranda görünen gizli bilgi de kayda girer; ekranda görünmeyen parola yazımı girmez.</property>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="AdwComboRow" id="session_log_keep_row">
+                                <property name="title">Kayıtları sakla</property>
+                                <property name="subtitle">Daha eski kayıtlar açılışta silinir</property>
+                                <property name="model">
+                                  <object class="GtkStringList">
+                                    <items>
+                                      <item>7 gün</item>
+                                      <item>30 gün</item>
+                                      <item>90 gün</item>
+                                      <item>1 yıl</item>
+                                    </items>
+                                  </object>
+                                </property>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="AdwActionRow" id="session_log_folder_row">
+                                <property name="title">Kayıt klasörü</property>
+                                <property name="subtitle">~/.local/share/sshalperen/oturum-kayitlari</property>
+                                <child>
+                                  <object class="GtkButton" id="session_log_open_button">
+                                    <property name="label">Aç</property>
+                                    <property name="valign">center</property>
+                                  </object>
+                                </child>
+                              </object>
+                            </child>
                           </object>
                         </child>
 
