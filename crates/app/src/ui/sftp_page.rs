@@ -241,6 +241,11 @@ impl SftpPage {
             }
             return;
         }
+        // `filter:metin`: sol panelde süzgeç (görüntü için).
+        if let Some(text) = kind.strip_prefix("filter:") {
+            left.show_sample_filter(text);
+            return;
+        }
         if kind == "connecting" || kind == "error" {
             left.show_sample_state("connecting");
             right.show_sample_state("error");

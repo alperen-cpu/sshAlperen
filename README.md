@@ -36,7 +36,8 @@ yazıldı; Termius'un düzenini GNOME masaüstüne taşır.
   işleri için hazır komutlar da aynı menüde hazırdır. `{{hedef}}` gibi
   değişkenler seçilince sorulur.
 - **SFTP:** iki panelli dosya aktarımı; yerel bilgisayar ya da herhangi bir
-  host, sürükle-bırak (dosya yöneticisinden de), aktarım listesi.
+  host, sürükle-bırak (dosya yöneticisinden de), aktarım listesi;
+  klasörde süzme (Ctrl+F, `*.log` gibi kalıplar).
 - **Kasa ve anahtarlık:** parolalar ve SSH anahtarları ana parolayla
   şifrelenmiş kasada; Ed25519 anahtar üretme, dosyadan ya da metinden içe
   aktarma. Ana parola istenirse GNOME Anahtarlığı'nda hatırlanır.

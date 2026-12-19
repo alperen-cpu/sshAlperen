@@ -282,7 +282,8 @@ fn run_actions(window: &gtk::Window, actions: &str) {
             }
             continue;
         }
-        // `sftp-demo=menu|drop|transfers|error|conflict`: SFTP'de sağ tık menüsü ya da bırakma hedefi.
+        // `sftp-demo=menu|drop|transfers|error|conflict|filter:metin`: SFTP'de sağ tık menüsü,
+        // bırakma hedefi ya da sol panelde süzgeç.
         if action == "sftp-demo" {
             if let Some(win) = window.downcast_ref::<crate::ui::Window>() {
                 win.show_sample_sftp(param.as_ref().and_then(|p| p.str()).unwrap_or(""));

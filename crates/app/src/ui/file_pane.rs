@@ -20,6 +20,7 @@ use std::sync::OnceLock;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
+use domain::name_filter::NameFilter;
 use domain::sftp;
 use domain::{HostItem, Reachability, SessionSpec};
 use gtk::glib::subclass::Signal;
@@ -71,6 +72,10 @@ mod imp {
         pub location_label: TemplateChild<gtk::Label>,
         #[template_child]
         pub hidden_toggle: TemplateChild<gtk::ToggleButton>,
+        #[template_child]
+        pub filter_toggle: TemplateChild<gtk::ToggleButton>,
+        #[template_child]
+        pub filter_entry: TemplateChild<gtk::SearchEntry>,
         #[template_child]
         pub path_entry: TemplateChild<gtk::Entry>,
         #[template_child]
@@ -169,6 +174,8 @@ mod imp {
                 gdk::ModifierType::CONTROL_MASK,
                 "pane.toggle-hidden",
             );
+            klass.install_action("pane.filter", None, |p, _, _| p.show_filter());
+            klass.add_binding_action(gdk::Key::f, gdk::ModifierType::CONTROL_MASK, "pane.filter");
         }
 
         fn instance_init(obj: &glib::subclass::InitializingObject<Self>) {
@@ -212,6 +219,7 @@ mod imp {
                 obj,
                 move |_| obj.populate()
             ));
+            obj.setup_filter();
             // Yer seçilirken yol çubuğu yok (tuvaldeki A).
             let path_stack = self.path_stack.get();
             let sync = move |stack: &gtk::Stack| {
@@ -687,6 +695,9 @@ impl FilePane {
                 match result {
                     Ok(entries) => {
                         let changed_dir = *imp.dir.borrow() != dir;
+                        if changed_dir {
+                            pane.reset_filter();
+                        }
                         imp.path_entry.set_text(&sftp::display_name(&dir));
                         imp.dir.replace(dir);
                         pane.rebuild_crumbs();
@@ -1211,18 +1222,102 @@ impl FilePane {
         menu.popup();
     }
 
-    /// Listeyi süzer (gizli dosyalar) ve sıralar: önce dizinler, sonra seçili sütun.
+    // --- Süzgeç ---
+
+    fn setup_filter(&self) {
+        let imp = self.imp();
+        imp.filter_toggle.connect_toggled(glib::clone!(
+            #[weak(rename_to = pane)]
+            self,
+            move |toggle| {
+                let imp = pane.imp();
+                if toggle.is_active() {
+                    imp.filter_entry.grab_focus();
+                } else {
+                    let had_text = !imp.filter_entry.text().is_empty();
+                    imp.filter_entry.set_text("");
+                    if had_text {
+                        pane.populate();
+                    }
+                    if imp.filter_entry.has_focus() {
+                        imp.column_view.grab_focus();
+                    }
+                }
+            }
+        ));
+        imp.filter_entry.connect_search_changed(glib::clone!(
+            #[weak(rename_to = pane)]
+            self,
+            move |_| pane.populate()
+        ));
+        // Esc: süzgeci kapatır, listeye döner.
+        imp.filter_entry.connect_stop_search(glib::clone!(
+            #[weak(rename_to = pane)]
+            self,
+            move |_| {
+                let imp = pane.imp();
+                imp.filter_toggle.set_active(false);
+                imp.column_view.grab_focus();
+            }
+        ));
+        // Enter ya da ↓: ilk eşleşmeye geç.
+        imp.filter_entry.connect_activate(glib::clone!(
+            #[weak(rename_to = pane)]
+            self,
+            move |_| pane.focus_first_match()
+        ));
+        let keys = gtk::EventControllerKey::new();
+        keys.connect_key_pressed(glib::clone!(
+            #[weak(rename_to = pane)]
+            self,
+            #[upgrade_or]
+            glib::Propagation::Proceed,
+            move |_, key, _, _| {
+                if key == gdk::Key::Down {
+                    pane.focus_first_match();
+                    glib::Propagation::Stop
+                } else {
+                    glib::Propagation::Proceed
+                }
+            }
+        ));
+        imp.filter_entry.add_controller(keys);
+    }
+
+    fn show_filter(&self) {
+        let imp = self.imp();
+        imp.filter_toggle.set_active(true);
+        imp.filter_entry.grab_focus();
+    }
+
+    fn focus_first_match(&self) {
+        let imp = self.imp();
+        if imp.model.get().is_some_and(|m| m.n_items() > 0) {
+            self.select_position(0);
+            imp.column_view.grab_focus();
+        }
+    }
+
+    /// Klasör değişince süzgeç kapanır (eski klasörün süzgeci kafa karıştırır).
+    fn reset_filter(&self) {
+        self.imp().filter_toggle.set_active(false);
+    }
+
+    /// Listeyi süzer (gizli dosyalar, süzgeç) ve sıralar: önce dizinler,
+    /// sonra seçili sütun.
     fn populate(&self) {
         let imp = self.imp();
         let Some(model) = imp.model.get() else {
             return;
         };
         let show_hidden = imp.hidden_toggle.is_active();
+        let filter = NameFilter::new(&imp.filter_entry.text());
         let mut entries: Vec<Entry> = imp
             .entries
             .borrow()
             .iter()
             .filter(|e| show_hidden || !e.name.starts_with(b"."))
+            .filter(|e| filter.as_ref().is_none_or(|f| f.matches(&e.display_name())))
             .cloned()
             .collect();
         let (column, ascending) = imp.sort.get();
@@ -1259,14 +1354,31 @@ impl FilePane {
             .collect();
         let dirs = shown.iter().filter(|e| e.kind == EntryKind::Dir).count();
         let files = shown.len() - dirs;
-        let hidden = imp.entries.borrow().len() - shown.len();
+        let (total, dotfiles) = {
+            let entries = imp.entries.borrow();
+            let dot = entries.iter().filter(|e| e.name.starts_with(b".")).count();
+            (entries.len(), dot)
+        };
+        let hidden = if imp.hidden_toggle.is_active() {
+            0
+        } else {
+            dotfiles
+        };
+        let filtered = total.saturating_sub(hidden + shown.len());
         let selected = self.selected_entries().len();
         let mut text = format!("{dirs} klasör, {files} dosya");
         if selected > 0 {
             text.push_str(&format!(" · {selected} seçili"));
         }
+        let mut notes = Vec::new();
         if hidden > 0 {
-            text.push_str(&format!(" ({hidden} gizli)"));
+            notes.push(format!("{hidden} gizli"));
+        }
+        if filtered > 0 {
+            notes.push(format!("{filtered} süzgeç dışında"));
+        }
+        if !notes.is_empty() {
+            text.push_str(&format!(" ({})", notes.join(", ")));
         }
         imp.status_label.set_label(&text);
     }
@@ -1562,6 +1674,13 @@ impl FilePane {
             let y = 28.0 + 32.0 * (*first as f64 + 1.0);
             self.popup_menu(self.imp().files_scroll.upcast_ref(), 200.0, y);
         }
+    }
+
+    /// Ekran görüntüsü için: süzgeç açık ve dolu.
+    pub(crate) fn show_sample_filter(&self, text: &str) {
+        self.show_filter();
+        self.imp().filter_entry.set_text(text);
+        self.populate();
     }
 
     /// Ekran görüntüsü için: bağlanıyor ya da açılamadı ekranı.

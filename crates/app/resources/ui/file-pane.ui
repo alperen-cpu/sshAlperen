@@ -122,6 +122,16 @@
                 </style>
               </object>
             </child>
+            <child>
+              <object class="GtkToggleButton" id="filter_toggle">
+                <property name="icon-name">edit-find-symbolic</property>
+                <property name="tooltip-text">Bu klasörde süz (Ctrl+F)</property>
+                <property name="valign">center</property>
+                <style>
+                  <class name="pane-tool"/>
+                </style>
+              </object>
+            </child>
           </object>
         </child>
         <child>
@@ -166,6 +176,23 @@
                 </property>
               </object>
             </child>
+          </object>
+        </child>
+        <child>
+          <!-- Süzgeç: ad içinde geçen ya da `*.log` gibi kalıp
+               (domain::name_filter). Esc kapatır; klasör değişince temizlenir. -->
+          <object class="GtkRevealer" id="filter_revealer">
+            <property name="transition-type">slide-down</property>
+            <property name="reveal-child" bind-source="filter_toggle" bind-property="active" bind-flags="sync-create"/>
+            <property name="child">
+              <object class="GtkSearchEntry" id="filter_entry">
+                <property name="placeholder-text">Bu klasörde süz (ör. nginx, *.log)</property>
+                <property name="search-delay">80</property>
+                <style>
+                  <class name="pane-filter"/>
+                </style>
+              </object>
+            </property>
           </object>
         </child>
         <child>

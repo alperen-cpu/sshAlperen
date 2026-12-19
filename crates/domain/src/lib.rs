@@ -18,6 +18,7 @@ pub mod host_transfer;
 pub mod keygen;
 pub mod layout;
 pub mod library;
+pub mod name_filter;
 pub mod os;
 pub mod paste;
 pub mod reach;

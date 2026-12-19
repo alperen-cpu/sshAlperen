@@ -1375,6 +1375,20 @@ button.pane-tool:checked {
   box-shadow: inset 0 0 0 2px var(--ls-accent);
 }
 
+/* Dosya süzgeci: yol çubuğunun altında, aynı görünüm. */
+.pane-filter {
+  margin: 0 8px 8px;
+  min-height: 30px;
+  border-radius: 8px;
+  box-shadow: inset 0 0 0 1px var(--ls-control-line);
+  background-color: var(--ls-surface);
+  font-size: 12px;
+}
+
+.pane-filter:focus-within {
+  box-shadow: inset 0 0 0 2px var(--ls-accent);
+}
+
 button.crumb {
   min-height: 0;
   min-width: 0;
