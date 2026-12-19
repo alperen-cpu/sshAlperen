@@ -249,6 +249,11 @@ fn install_actions(klass: &mut <imp::HomePage as ObjectSubclass>::Class) {
             page.edit_host(Some(key));
         }
     });
+    klass.install_action(actions::DUPLICATE, s, |page, _, p| {
+        if let Some(key) = key_param(p) {
+            page.duplicate_host(&key);
+        }
+    });
     klass.install_action(actions::COPY_CONFIG, s, |page, _, p| {
         let Some(HostKey::Saved(id)) = key_param(p) else {
             return;
@@ -1507,9 +1512,38 @@ impl HomePage {
         self.open_editor(target);
     }
 
+    /// "Kopyasını oluştur…": hostun bilgileriyle dolu yeni host paneli
+    /// (aynı grupta); kaydedilene kadar hiçbir şey eklenmez.
+    pub fn duplicate_host(&self, key: &HostKey) {
+        let source = match key {
+            HostKey::Saved(id) if self.library().get().saved(*id).is_some() => {
+                EditTarget::Saved(*id)
+            }
+            HostKey::Config(alias) => {
+                match self
+                    .config_entries()
+                    .into_iter()
+                    .find(|e| &e.alias == alias)
+                {
+                    Some(entry) => EditTarget::Config(entry),
+                    None => return self.toast(&format!("Host bulunamadı: {alias}")),
+                }
+            }
+            HostKey::Saved(_) => return self.toast("Host bulunamadı"),
+        };
+        let group = self.library().get().meta(key).group();
+        let editor = HostEditor::new_copy(self.library(), self.vault(), source, group);
+        self.show_editor(&editor);
+    }
+
     /// Düzenleme panelini sağdan açar; açık bir panel varsa yerini alır.
     fn open_editor(&self, target: EditTarget) -> HostEditor {
         let editor = HostEditor::new(self.library(), self.vault(), target);
+        self.show_editor(&editor);
+        editor
+    }
+
+    fn show_editor(&self, editor: &HostEditor) {
         editor.connect_closed(glib::clone!(
             #[weak(rename_to = page)]
             self,
@@ -1523,10 +1557,9 @@ impl HomePage {
             }
         ));
         let split = &self.imp().editor_split;
-        split.set_sidebar(Some(&editor));
+        split.set_sidebar(Some(editor));
         split.set_show_sidebar(true);
         editor.focus_first();
-        editor
     }
 
     fn ask_delete_host(&self, key: HostKey) {

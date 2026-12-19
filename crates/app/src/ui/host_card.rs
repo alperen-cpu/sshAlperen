@@ -29,6 +29,8 @@ pub mod actions {
     /// Son oturum sekmesinde yan bölmede bağlan.
     pub const CONNECT_SPLIT: &str = "home.connect-split";
     pub const EDIT: &str = "home.edit";
+    /// Hostun bilgileriyle dolu "Yeni host" paneli.
+    pub const DUPLICATE: &str = "home.duplicate";
     /// Kayıtlı hostu `~/.ssh/config` bloğu olarak panoya kopyalar.
     pub const COPY_CONFIG: &str = "home.copy-config";
     pub const TOGGLE_FAVORITE: &str = "home.toggle-favorite";
@@ -792,6 +794,11 @@ fn card_menu(item: &HostItem, groups: &[GroupName]) -> gio::Menu {
     organize.append_item(&action_item(
         &label("✎", "Düzenle…"),
         actions::EDIT,
+        &target,
+    ));
+    organize.append_item(&action_item(
+        &label("⧉", "Kopyasını oluştur…"),
+        actions::DUPLICATE,
         &target,
     ));
     let favorite_label = if item.meta.favorite {

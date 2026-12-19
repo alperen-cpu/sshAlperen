@@ -13,7 +13,8 @@ yazıldı; Termius'un düzenini GNOME masaüstüne taşır.
 
 - **Hostlar:** `~/.ssh/config` hostları ve uygulamada eklenen hostlar tek
   ızgarada. Favoriler, gruplar, etiketler, arama; kartları sürükleyerek gruba
-  ya da favorilere taşıma. Ekleme ve düzenleme sağdan açılan panelde.
+  ya da favorilere taşıma. Ekleme ve düzenleme sağdan açılan panelde;
+  benzer sunucular "Kopyasını oluştur…" ile hızlıca eklenir.
   Sunucunun işletim sistemi bağlanınca algılanır, kartta simgesiyle görünür.
 - **Oturumlar:** sekmeler, bölünmüş ekran (sağa/alta), sekmeyi açık oturumun
   kenarına sürükleyerek bölme (önizlemeli), bölmeyi sürükleyip yeniden ayrı

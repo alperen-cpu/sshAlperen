@@ -183,6 +183,9 @@ mod imp {
         pub library: OnceCell<LibraryService>,
         pub vault: OnceCell<VaultService>,
         pub target: OnceCell<EditTarget>,
+        /// "Kopyasını oluştur": yeni host bu hostun bilgileriyle doldurulur
+        /// (bağlantı, etiketler, yönlendirmeler, kasadaki parola/anahtar).
+        pub copy_of: OnceCell<EditTarget>,
         /// "Anahtarlık" yönteminde anahtar seçeneklerindeki kasa anahtarları.
         pub vault_keys: RefCell<Vec<KeyId>>,
         /// Kimlik alanları kasadan dolduruldu mu (kilit açıkken bir kez).
@@ -233,10 +236,32 @@ glib::wrapper! {
 
 impl HostEditor {
     pub fn new(library: &LibraryService, vault: &VaultService, target: EditTarget) -> Self {
+        Self::build(library, vault, target, None)
+    }
+
+    /// Yeni host, `source`un (kayıtlı ya da config hostu) kopyası olarak.
+    pub fn new_copy(
+        library: &LibraryService,
+        vault: &VaultService,
+        source: EditTarget,
+        group: Option<GroupName>,
+    ) -> Self {
+        Self::build(library, vault, EditTarget::New(group), Some(source))
+    }
+
+    fn build(
+        library: &LibraryService,
+        vault: &VaultService,
+        target: EditTarget,
+        copy_of: Option<EditTarget>,
+    ) -> Self {
         let editor: Self = glib::Object::new();
         let imp = editor.imp();
         let _ = imp.library.set(library.clone());
         let _ = imp.vault.set(vault.clone());
+        if let Some(source) = copy_of {
+            let _ = imp.copy_of.set(source);
+        }
         editor.fill(&target);
         let _ = imp.target.set(target);
         editor.fill_secrets();
@@ -338,8 +363,7 @@ impl HostEditor {
         self.load_key_options(&data);
 
         let credential = self
-            .target()
-            .key()
+            .secrets_key()
             .and_then(|k| data.credential(&k).cloned());
         if let Some(password) = credential.as_ref().and_then(|c| c.password.as_ref()) {
             imp.password_row.set_text(password.expose());
@@ -392,8 +416,7 @@ impl HostEditor {
             }
             KeyChoice::File => {
                 row.set_title("Anahtar dosyasının parolası (varsa; bu hosta kaydedilir)");
-                self.target()
-                    .key()
+                self.secrets_key()
                     .and_then(|k| data.credential(&k).and_then(|c| c.key_passphrase.clone()))
             }
         };
@@ -458,13 +481,29 @@ impl HostEditor {
         self.imp().target.get().expect("new() hedefi ayarlar")
     }
 
+    /// Kasadaki parola/anahtarın okunacağı host: düzenlenen ya da kopyalanan.
+    fn secrets_key(&self) -> Option<HostKey> {
+        self.target()
+            .key()
+            .or_else(|| self.imp().copy_of.get().and_then(EditTarget::key))
+    }
+
     /// Alanları hedefe göre doldurur.
     fn fill(&self, target: &EditTarget) {
         let imp = self.imp();
         let lib = self.library().get();
-        let meta = match target {
-            EditTarget::New(group) => HostMeta::new(false, group.clone(), Vec::new()),
-            other => other.key().map(|k| lib.meta(&k)).unwrap_or_default(),
+        let copy_of = imp.copy_of.get();
+        let meta = match (target, copy_of.and_then(EditTarget::key)) {
+            // Kopya: etiketler, yönlendirmeler, grup; favori ve işletim sistemi
+            // (adres değişecek) alınmaz.
+            (EditTarget::New(group), Some(source)) => {
+                let old = lib.meta(&source);
+                let mut meta = HostMeta::new(false, group.clone(), old.tags());
+                meta.set_forwards(&old.forwards());
+                meta
+            }
+            (EditTarget::New(group), None) => HostMeta::new(false, group.clone(), Vec::new()),
+            (other, _) => other.key().map(|k| lib.meta(&k)).unwrap_or_default(),
         };
 
         let os = meta.os().map(|os| format!("{os} · ")).unwrap_or_default();
@@ -482,6 +521,34 @@ impl HostEditor {
         match target {
             EditTarget::New(_) => {
                 self.set_title("Yeni host");
+                match copy_of {
+                    Some(EditTarget::Saved(id)) => {
+                        if let Some(draft) = lib.saved(*id).map(|h| h.draft()) {
+                            self.set_subtitle(&format!("“{}” hostunun kopyası", draft.label));
+                            imp.label_row.set_text(&format!("{} kopya", draft.label));
+                            imp.hostname_row.set_text(&draft.hostname);
+                            imp.user_row.set_text(&draft.user);
+                            imp.port_row.set_text(&draft.port);
+                            imp.identity_row.set_text(&draft.identity);
+                            imp.jump_row.set_text(&draft.jump);
+                        }
+                    }
+                    Some(EditTarget::Config(entry)) => {
+                        let alias = entry.alias.as_str();
+                        self.set_subtitle(&format!("“{alias}” hostunun kopyası"));
+                        imp.label_row.set_text(&format!("{alias} kopya"));
+                        imp.hostname_row
+                            .set_text(entry.hostname.as_deref().unwrap_or(alias));
+                        imp.user_row.set_text(entry.user.as_deref().unwrap_or(""));
+                        imp.port_row
+                            .set_text(&entry.port.map(|p| p.to_string()).unwrap_or_default());
+                        imp.identity_row
+                            .set_text(entry.identity_file.as_deref().unwrap_or(""));
+                        imp.jump_row
+                            .set_text(entry.proxy_jump.as_deref().unwrap_or(""));
+                    }
+                    _ => {}
+                }
             }
             EditTarget::Saved(id) => {
                 self.set_title("Hostu düzenle");
