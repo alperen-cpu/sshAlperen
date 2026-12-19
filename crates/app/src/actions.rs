@@ -43,6 +43,8 @@ pub mod win {
     /// Başlıktaki parçacık menüsünü açar (ADR 0015).
     pub const SNIPPETS: &str = "snippets";
     pub const MANAGE_SNIPPETS: &str = "manage-snippets";
+    /// Odaktaki bölmeye (sekmeye) ad verir.
+    pub const RENAME_TAB: &str = "rename-tab";
     /// Odaktaki bölmede "Terminalde bul" çubuğu.
     pub const FIND: &str = "find";
     /// Terminal yazı boyutu (tüm bölmeler; saklanmaz).

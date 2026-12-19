@@ -802,6 +802,13 @@ impl Window {
     }
 
     /// Ekran görüntüsü için örnek bildirim (`devtools`): `restore`, `warning`.
+    /// Ekran görüntüsü için: odaktaki bölmeye ad verir.
+    pub fn show_sample_tab_title(&self, text: &str) {
+        if let Some(page) = self.current_session() {
+            page.set_custom_title(domain::validate::tab_label(text));
+        }
+    }
+
     /// Ekran görüntüsü için: odaktaki bölmede "Terminalde bul" ile `text`.
     pub fn show_sample_find(&self, text: &str) {
         if let Some(page) = self.current_session() {
@@ -1947,13 +1954,16 @@ impl Window {
             ""
         };
         tab.set_title(&match pages.len() {
-            0 | 1 => format!("{rec}{}", page.title()),
-            n => format!("{rec}{} +{}", page.title(), n - 1),
+            0 | 1 => format!("{rec}{}", page.display_title()),
+            n => format!("{rec}{} +{}", page.display_title(), n - 1),
         });
         tab.set_tooltip(
             &pages
                 .iter()
-                .map(TerminalPage::title)
+                .map(|p| match p.custom_title() {
+                    Some(custom) => format!("{custom} ({})", p.title()),
+                    None => p.title(),
+                })
                 .collect::<Vec<_>>()
                 .join("\n"),
         );
@@ -2264,6 +2274,29 @@ impl Window {
     }
 
     /// Seçili sekmedeki odaktaki oturum (Hostlar sekmesinde `None`).
+    /// Odaktaki bölmeye (tek bölmede sekmeye) ad verir; boş bırakılırsa
+    /// sunucunun adına döner.
+    fn rename_tab(&self) {
+        let Some(page) = self.current_session() else {
+            self.toast("Önce bir terminal sekmesi seç");
+            return;
+        };
+        let current = page.custom_title().unwrap_or_else(|| page.title());
+        super::dialogs::ask_name(
+            self,
+            "Sekmeyi yeniden adlandır",
+            &format!("Boş bırakırsan “{}” adı kullanılır.", page.title()),
+            "Adlandır",
+            &current,
+            |_| true,
+            glib::clone!(
+                #[weak]
+                page,
+                move |text| page.set_custom_title(domain::validate::tab_label(&text))
+            ),
+        );
+    }
+
     /// Terminal yazı boyutu: `factor` ile çarpılır, `None` sıfırlar. Tüm
     /// pencerelerdeki bölmelere uygulanır (yeni bölmeler de bununla açılır).
     fn zoom(&self, factor: Option<f64>) {
@@ -2483,6 +2516,9 @@ impl Window {
                         w.imp().snippets_button.popup();
                     }
                 })
+                .build(),
+            gio::ActionEntry::builder(win::RENAME_TAB)
+                .activate(|w: &Self, _, _| w.rename_tab())
                 .build(),
             gio::ActionEntry::builder(win::FIND)
                 .activate(|w: &Self, _, _| match w.current_session() {

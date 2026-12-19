@@ -12,7 +12,7 @@ use std::cell::{OnceCell, RefCell};
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
-use gtk::{gdk, glib};
+use gtk::{gdk, gio, glib};
 
 /// Sekmede gösterilen bilgi (pencere verir).
 #[derive(Debug, Clone, Default)]
@@ -218,6 +218,45 @@ impl TabStrip {
         item.append(&dot);
         item.append(&close);
 
+        // Çift tık sekmeye ad verir; sağ tık menü açar (ad ver, ayır, kapat).
+        let rename = gtk::GestureClick::builder()
+            .button(gdk::BUTTON_PRIMARY)
+            .build();
+        rename.connect_pressed(glib::clone!(
+            #[weak(rename_to = strip)]
+            self,
+            #[weak]
+            page,
+            move |_, n_press, _, _| {
+                if n_press == 2
+                    && let Some(view) = strip.imp().view.get()
+                {
+                    view.set_selected_page(&page);
+                    let _ = strip.activate_action("win.rename-tab", None);
+                }
+            }
+        ));
+        item.add_controller(rename);
+        let menu_click = gtk::GestureClick::builder()
+            .button(gdk::BUTTON_SECONDARY)
+            .build();
+        menu_click.connect_pressed(glib::clone!(
+            #[weak(rename_to = strip)]
+            self,
+            #[weak]
+            page,
+            #[weak]
+            item,
+            move |gesture, _, x, y| {
+                gesture.set_state(gtk::EventSequenceState::Claimed);
+                if let Some(view) = strip.imp().view.get() {
+                    view.set_selected_page(&page);
+                }
+                strip.popup_tab_menu(&item, x, y);
+            }
+        ));
+        item.add_controller(menu_click);
+
         // Sol tık seçer, orta tık kapatır.
         let click = gtk::GestureClick::builder().button(0).build();
         click.connect_released(glib::clone!(
@@ -262,6 +301,46 @@ impl TabStrip {
         ));
         item.add_controller(drag);
         item
+    }
+
+    /// Sekmenin sağ tık menüsü (seçili sekmeye uygulanır).
+    fn popup_tab_menu(&self, item: &gtk::Box, x: f64, y: f64) {
+        use super::menus::{self, label};
+        let menu = gio::Menu::new();
+        let main = gio::Menu::new();
+        main.append(
+            Some(&label("✎", "Yeniden adlandır…")),
+            Some("win.rename-tab"),
+        );
+        main.append(Some(&label("⌕", "Terminalde bul…")), Some("win.find"));
+        main.append(Some(&label("◫", "Sağa böl")), Some("win.split-right"));
+        menu.append_section(None, &main);
+        let danger = gio::Menu::new();
+        danger.append(Some(&label("✕", "Kapat")), Some("win.close-tab"));
+        menu.append_section(None, &danger);
+        menus::tag(&menu, &[menus::DANGER_LAST]);
+        let popover = gtk::PopoverMenu::from_model(Some(&menu));
+        menus::style_popover(&popover, Some(menu.upcast_ref()));
+        // Şeride bağlanır: sekme seçilince şerit yeniden kurulabilir, menü
+        // sekmeyle birlikte kaybolmasın.
+        let point = item
+            .compute_point(self, &gtk::graphene::Point::new(x as f32, y as f32))
+            .unwrap_or_else(|| gtk::graphene::Point::new(x as f32, y as f32));
+        popover.set_parent(self);
+        popover.set_has_arrow(false);
+        popover.set_halign(gtk::Align::Start);
+        popover.set_pointing_to(Some(&gdk::Rectangle::new(
+            point.x() as i32,
+            point.y() as i32,
+            1,
+            1,
+        )));
+        // Menü kapanınca sekmeden ayrılır (sekme yeniden kurulabilir).
+        popover.connect_closed(|popover| {
+            let popover = popover.clone();
+            glib::idle_add_local_once(move || popover.unparent());
+        });
+        popover.popup();
     }
 
     /// Şeride bırakılan sekme, bırakıldığı yere taşınır.

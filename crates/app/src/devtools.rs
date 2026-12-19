@@ -11,7 +11,8 @@
 //! `activate=group-tile:0` o CSS sınıfındaki n. bileşeni etkinleştirir (menü
 //! düğmesinde menüyü açar; açık menüler görüntüye çizilir);
 //! `type=metin` arama kutusuna yazar; `find-text=metin` odaktaki bölmede
-//! "Terminalde bul" (önce `delay=` ile çıktıyı bekle); `snippet-presets` hazır
+//! "Terminalde bul" (önce `delay=` ile çıktıyı bekle); `tab-title=ad` odaktaki
+//! bölmeye ad verir; `snippet-presets` hazır
 //! parçacıklar penceresi; `toast=restore` örnek bildirim gösterir;
 //! `vault-demo` geçici ev dizininde boş bir kasa açar; `delay=ms` kalan
 //! eylemleri o kadar bekletir; `key-editor=generate` anahtar panelini
@@ -195,6 +196,13 @@ fn run_actions(window: &gtk::Window, actions: &str) {
         if action == "snippet-presets" {
             if let Some(list) = find_widget(window.upcast_ref(), "snippet-list") {
                 let _ = list.activate_action("snippets.presets", None);
+            }
+            continue;
+        }
+        // `tab-title=ad`: odaktaki bölmeye ad verir (görüntü için).
+        if action == "tab-title" {
+            if let Some(win) = window.downcast_ref::<crate::ui::Window>() {
+                win.show_sample_tab_title(param.as_ref().and_then(|p| p.str()).unwrap_or(""));
             }
             continue;
         }

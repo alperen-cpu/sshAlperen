@@ -139,6 +139,8 @@ mod imp {
         pub find: gtk::Revealer,
         pub find_entry: gtk::SearchEntry,
         pub find_status: gtk::Label,
+        /// Kullanıcının sekmeye verdiği ad (`domain::validate::tab_label`).
+        pub custom_title: RefCell<Option<String>>,
         /// Çok satırlı yapıştırmada sorulsun mu (tercih).
         pub confirm_paste: Cell<bool>,
     }
@@ -505,7 +507,7 @@ impl TerminalPage {
                     .css_classes(["drag-chip"])
                     .build();
                 chip.append(&avatar);
-                chip.append(&gtk::Label::new(Some(&page.title())));
+                chip.append(&gtk::Label::new(Some(&page.display_title())));
                 gtk::DragIcon::for_drag(drag).set_child(Some(&chip));
             }
         ));
@@ -516,7 +518,7 @@ impl TerminalPage {
     /// Başlık şeridi yalnızca ekran bölünmüşken görünür (`SessionGroup`).
     pub fn set_header_visible(&self, visible: bool) {
         let imp = self.imp();
-        let title = self.title();
+        let title = self.display_title();
         imp.header_label.set_label(&title);
         self.update_avatar();
         let address = self
@@ -1131,6 +1133,28 @@ impl TerminalPage {
             .get()
             .map(SessionSpec::title)
             .unwrap_or_default()
+    }
+
+    /// Sekmede ve bölme başlığında gösterilen ad: kullanıcının verdiği ad
+    /// ya da sunucunun adı.
+    pub fn display_title(&self) -> String {
+        self.imp()
+            .custom_title
+            .borrow()
+            .clone()
+            .unwrap_or_else(|| self.title())
+    }
+
+    pub fn custom_title(&self) -> Option<String> {
+        self.imp().custom_title.borrow().clone()
+    }
+
+    /// Sekmeye ad verir (`None`: sunucunun adına döner); pencere sekmeyi
+    /// `state-changed` ile günceller.
+    pub fn set_custom_title(&self, title: Option<String>) {
+        self.imp().custom_title.replace(title);
+        self.imp().header_label.set_label(&self.display_title());
+        self.emit_by_name::<()>("state-changed", &[]);
     }
 
     pub fn state(&self) -> SessionState {

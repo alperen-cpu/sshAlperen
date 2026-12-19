@@ -92,6 +92,7 @@ iş "ileride" diye koda yarım bırakılmaz; buraya yazılır.
 - [x] Komut parçacıkları: başlıktaki menü (Ctrl+Shift+S), yönetim penceresi; kaçış dizisi içeremez (ADR 0015)
 - [x] Hazır parçacıklar: sistem, ağ, Docker, Kubernetes, web sunucusu ve paket komutlarından seçip ekleme; değiştiren ya da yer tutuculu komutlar yalnızca yazılır; terminaldeki parçacık menüsünde eklemeden de listelenir (ADR 0015 eki)
 - [x] Oturum kayıtları varsayılan açık (ayar şeması 2, geçişte açılır; ADR 0024 eki)
+- [x] Sekmeye ad verme: çift tık, sekmenin sağ tık menüsü (Yeniden adlandır…, Terminalde bul…, Sağa böl, Kapat) ya da ☰; bölme başlığında da görünür, ipucunda sunucunun adı; boşsa sunucunun adına döner (`domain::validate::tab_label`). Önceki oturumları açarken adlar geri gelmez
 - [x] Host kartı › "Kopyasını oluştur…": bağlantı, ara sunucu, anahtar dosyası, etiketler, yönlendirmeler, grup ve kasadaki parola/anahtar seçimiyle dolu "Yeni host" paneli (favori ve işletim sistemi alınmaz)
 - [x] Terminaldeki web adresleri Ctrl+tıkla tarayıcıda açılır (yalnızca http/https, el imleci, ipucu — `domain::terminal_links`)
 - [x] Çok satırlı yapıştırmada onay (özet, satır sayısı; sağ tık, Ctrl+Shift+V, Shift+Insert; tercihten kapatılır — `domain::paste`)

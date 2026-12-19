@@ -49,6 +49,15 @@ fn check_common(s: &str, max: usize) -> Result<(), ValidationError> {
     Ok(())
 }
 
+/// Sekmeye kullanıcının verdiği ad: kırpılır, boşsa `None` (sunucunun adı
+/// kullanılır); en çok 60 karakter, kontrol karakteri atılır. Yalnızca
+/// arayüzde gösterilir, komut satırına girmez.
+pub fn tab_label(s: &str) -> Option<String> {
+    let clean: String = s.chars().filter(|c| !c.is_control()).take(60).collect();
+    let clean = clean.trim();
+    (!clean.is_empty()).then(|| clean.to_string())
+}
+
 /// Doğrulanmış metin tipleri için ortak arayüz.
 macro_rules! string_newtype {
     ($(#[$meta:meta])* $name:ident, $validate:path) => {
@@ -262,5 +271,16 @@ mod tests {
         assert!("0".parse::<Port>().is_err());
         assert!("65536".parse::<Port>().is_err());
         assert!("ssh".parse::<Port>().is_err());
+    }
+
+    #[test]
+    fn tab_labels_are_trimmed_and_bounded() {
+        assert_eq!(tab_label("  canlı db  "), Some("canlı db".into()));
+        assert_eq!(tab_label("   "), None);
+        assert_eq!(tab_label("a\u{1b}b"), Some("ab".into()));
+        assert_eq!(
+            tab_label(&"x".repeat(100)).map(|s| s.chars().count()),
+            Some(60)
+        );
     }
 }

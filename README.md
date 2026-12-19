@@ -20,6 +20,7 @@ yazıldı; Termius'un düzenini GNOME masaüstüne taşır.
   kenarına sürükleyerek bölme (önizlemeli), bölmeyi sürükleyip yeniden ayrı
   sekme yapma. Bağlantı koparsa Enter ile yeniden bağlanma. Terminalde
   bul (Ctrl+Shift+F), yazıyı büyüt/küçült (Ctrl+artı/eksi, Ctrl+0).
+  Sekmeye çift tıklayıp ad verilir ("canlı db" gibi); sağ tık menüsü.
   Birden çok satır yapıştırılmadan önce metin gösterilip onay istenir;
   çıktıdaki web adresleri Ctrl+tıkla açılır. İstenirse aynı
   hosta açılan sekmeler ve SFTP tek bağlantıyı paylaşır (tercihlerde).
