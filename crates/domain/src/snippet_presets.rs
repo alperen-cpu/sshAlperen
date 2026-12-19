@@ -22,6 +22,12 @@ impl Preset {
     pub fn draft(&self) -> Result<SnippetDraft, SnippetError> {
         SnippetDraft::new(self.name, self.command, self.run)
     }
+
+    /// Terminale gönderilecek metin (`run` ise sonda Enter). Katalog
+    /// testleri her komutun `SnippetDraft` doğrulamasından geçtiğini gösterir.
+    pub fn input(&self) -> String {
+        crate::snippet::terminal_input(self.command, self.run)
+    }
 }
 
 /// Bir kategori.

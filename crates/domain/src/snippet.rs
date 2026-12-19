@@ -47,12 +47,17 @@ impl Snippet {
     /// Terminale gönderilecek baytlar: satır sonları Enter'a (`\r`) çevrilir;
     /// `run` ise sona Enter eklenir.
     pub fn input(&self) -> Vec<u8> {
-        let mut text = self.command.replace("\r\n", "\n").replace('\n', "\r");
-        if self.run {
-            text.push('\r');
-        }
-        text.into_bytes()
+        terminal_input(&self.command, self.run).into_bytes()
     }
+}
+
+/// [`Snippet::input`] ve hazır parçacıklar için ortak dönüşüm.
+pub(crate) fn terminal_input(command: &str, run: bool) -> String {
+    let mut text = command.replace("\r\n", "\n").replace('\n', "\r");
+    if run {
+        text.push('\r');
+    }
+    text
 }
 
 /// Doğrulanmış parçacık bilgisi (ekleme ve düzenleme formu).

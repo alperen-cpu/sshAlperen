@@ -57,3 +57,7 @@ aşılmaz); kütüphanede olanlar "eklendi" diye soluk görünür.
   HARFLİ yer tutucu içeren (`HEDEF`, `SERVIS`, `POD`…) komutlar yalnızca
   yazılır; kullanıcı düzenleyip Enter'a kendisi basar. Kural testle korunur.
 - Katalog uygulamayla gelir, ağdan indirilmez; parola ya da anahtar içermez.
+- (Aynı gün) Hazır parçacıklar eklenmeden de kullanılır: terminaldeki
+  parçacık menüsünde (Ctrl+Shift+S) "Parçacıklarım"ın altında
+  "Hazır · <kategori>" bölümleri listelenir, aramaya dahildir. Kütüphanede
+  aynı komut varsa hazır olanı tekrar gösterilmez.

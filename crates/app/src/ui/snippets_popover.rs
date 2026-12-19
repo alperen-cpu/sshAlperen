@@ -2,7 +2,8 @@
 //! `resources/ui/snippets-popover.ui`.
 //!
 //! Satırlar her açılışta (ve parçacıklar değişince) yeniden kurulur; arama
-//! adda ve komutta geçer. Seçilen parçacık `chosen` sinyaliyle pencereye
+//! adda ve komutta geçer. Kullanıcının parçacıklarından sonra hazır
+//! parçacıklar (`domain::snippet_presets`) kategori kategori listelenir. Seçilen parçacık `chosen` sinyaliyle pencereye
 //! gider; nereye yazılacağına (odaktaki bölme, yayın açıksa hepsi) pencere
 //! karar verir.
 
@@ -13,6 +14,8 @@ use gtk::glib;
 use gtk::glib::subclass::Signal;
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
+
+use domain::snippet_presets;
 
 use crate::model::SnippetService;
 
@@ -31,8 +34,8 @@ mod imp {
         #[template_child]
         pub empty_label: TemplateChild<gtk::Label>,
         pub service: OnceCell<SnippetService>,
-        /// Satır sırasındaki parçacık kimlikleri.
-        pub ids: RefCell<Vec<u32>>,
+        /// Satır sırasıyla terminale yazılacak metinler (`None`: bölüm başlığı).
+        pub inputs: RefCell<Vec<Option<String>>>,
     }
 
     #[glib::object_subclass]
@@ -56,7 +59,7 @@ mod imp {
             SIGNALS.get_or_init(|| {
                 vec![
                     Signal::builder("chosen")
-                        .param_types([u32::static_type()])
+                        .param_types([String::static_type()])
                         .build(),
                 ]
             })
@@ -89,9 +92,16 @@ impl SnippetsPopover {
             #[weak]
             popover,
             move |_| {
-                let first = popover.imp().ids.borrow().first().copied();
-                if let Some(id) = first {
-                    popover.choose(id);
+                let first = popover
+                    .imp()
+                    .inputs
+                    .borrow()
+                    .iter()
+                    .flatten()
+                    .next()
+                    .cloned();
+                if let Some(input) = first {
+                    popover.choose(input);
                 }
             }
         ));
@@ -99,11 +109,11 @@ impl SnippetsPopover {
             #[weak]
             popover,
             move |_, row| {
-                let id = usize::try_from(row.index())
+                let input = usize::try_from(row.index())
                     .ok()
-                    .and_then(|i| popover.imp().ids.borrow().get(i).copied());
-                if let Some(id) = id {
-                    popover.choose(id);
+                    .and_then(|i| popover.imp().inputs.borrow().get(i).cloned().flatten());
+                if let Some(input) = input {
+                    popover.choose(input);
                 }
             }
         ));
@@ -120,17 +130,18 @@ impl SnippetsPopover {
         popover
     }
 
-    pub fn connect_chosen<F: Fn(&Self, u32) + 'static>(&self, f: F) -> glib::SignalHandlerId {
+    /// Seçilen parçacığın terminale yazılacak metni (`run` ise sonda Enter).
+    pub fn connect_chosen<F: Fn(&Self, String) + 'static>(&self, f: F) -> glib::SignalHandlerId {
         self.connect_closure(
             "chosen",
             false,
-            glib::closure_local!(move |popover: &Self, id: u32| f(popover, id)),
+            glib::closure_local!(move |popover: &Self, input: String| f(popover, input)),
         )
     }
 
-    fn choose(&self, id: u32) {
+    fn choose(&self, input: String) {
         self.popdown();
-        self.emit_by_name::<()>("chosen", &[&id]);
+        self.emit_by_name::<()>("chosen", &[&input]);
     }
 
     fn rebuild(&self) {
@@ -142,64 +153,127 @@ impl SnippetsPopover {
             imp.list.remove(&row);
         }
         let query = imp.search_entry.text().to_lowercase();
-        let all = service.get().snippets();
-        let found: Vec<_> = all
-            .iter()
-            .filter(|s| {
-                query.is_empty()
-                    || s.name().to_lowercase().contains(&query)
-                    || s.command().to_lowercase().contains(&query)
-            })
+        let matches = |name: &str, command: &str| {
+            query.is_empty()
+                || name.to_lowercase().contains(&query)
+                || command.to_lowercase().contains(&query)
+        };
+        let library = service.get();
+        let mut inputs: Vec<Option<String>> = Vec::new();
+        let mine: Vec<_> = library
+            .snippets()
+            .into_iter()
+            .filter(|s| matches(s.name(), s.command()))
             .collect();
-        for (index, snippet) in found.iter().enumerate() {
-            let name = gtk::Label::builder()
-                .label(snippet.name())
-                .xalign(0.0)
-                .hexpand(true)
-                .ellipsize(gtk::pango::EllipsizeMode::End)
-                .css_classes(["snippet-pop-name"])
-                .build();
-            // Ne olacağı: Enter da basılır mı, yalnızca yazılır mı.
-            let hint = gtk::Label::builder()
-                .label(if snippet.runs() {
-                    "↵ çalıştırır"
-                } else {
-                    "yalnızca yazar"
-                })
-                .css_classes(["snippet-pop-hint"])
-                .build();
-            let top = gtk::Box::new(gtk::Orientation::Horizontal, 8);
-            top.append(&name);
-            top.append(&hint);
-            let command = gtk::Label::builder()
-                .label(snippet.command().lines().next().unwrap_or_default())
-                .xalign(0.0)
-                .ellipsize(gtk::pango::EllipsizeMode::End)
-                .css_classes(["snippet-pop-command"])
-                .build();
-            let text = gtk::Box::new(gtk::Orientation::Vertical, 0);
-            text.append(&top);
-            text.append(&command);
-            let row = gtk::ListBoxRow::builder()
-                .child(&text)
-                .tooltip_text(snippet.command())
-                .build();
-            // İlk satır Enter'ın seçeceği satırdır (tuvalde yeşil).
-            if index == 0 {
-                row.add_css_class("default-row");
+        if !mine.is_empty() {
+            self.append_section("Parçacıklarım", &mut inputs);
+        }
+        for snippet in &mine {
+            let input = String::from_utf8_lossy(&snippet.input()).into_owned();
+            self.append_item(
+                snippet.name(),
+                snippet.command(),
+                snippet.runs(),
+                input,
+                &mut inputs,
+            );
+        }
+        // Hazır parçacıklar: eklemeden doğrudan kullanılır; kütüphanede
+        // aynı komut varsa yukarıda zaten görünür.
+        for group in snippet_presets::GROUPS {
+            let presets: Vec<_> = group
+                .presets
+                .iter()
+                .filter(|p| !library.has_command(p.command) && matches(p.name, p.command))
+                .collect();
+            if presets.is_empty() {
+                continue;
             }
-            imp.list.append(&row);
+            self.append_section(&format!("Hazır · {}", group.title), &mut inputs);
+            for preset in presets {
+                self.append_item(
+                    preset.name,
+                    preset.command,
+                    preset.run,
+                    preset.input(),
+                    &mut inputs,
+                );
+            }
         }
-        imp.ids.replace(found.iter().map(|s| s.id()).collect());
-        if found.is_empty() {
-            imp.empty_label.set_label(if all.is_empty() {
-                "Henüz parçacık yok. Sık yazdığın komutları “Parçacıkları yönet” ile ekle."
-            } else {
-                "Eşleşen parçacık yok."
-            });
-            imp.stack.set_visible_child_name("empty");
-        } else {
+        let any = inputs.iter().any(Option::is_some);
+        imp.inputs.replace(inputs);
+        if any {
             imp.stack.set_visible_child_name("list");
+        } else {
+            imp.empty_label.set_label("Eşleşen parçacık yok.");
+            imp.stack.set_visible_child_name("empty");
         }
+    }
+
+    /// Bölüm başlığı (seçilemez satır).
+    fn append_section(&self, title: &str, inputs: &mut Vec<Option<String>>) {
+        let row = gtk::ListBoxRow::builder()
+            .child(
+                &gtk::Label::builder()
+                    .label(title)
+                    .xalign(0.0)
+                    .css_classes(["snippet-pop-section"])
+                    .build(),
+            )
+            .activatable(false)
+            .selectable(false)
+            .can_focus(false)
+            .css_classes(["section-row"])
+            .build();
+        self.imp().list.append(&row);
+        inputs.push(None);
+    }
+
+    fn append_item(
+        &self,
+        name: &str,
+        command: &str,
+        runs: bool,
+        input: String,
+        inputs: &mut Vec<Option<String>>,
+    ) {
+        let name = gtk::Label::builder()
+            .label(name)
+            .xalign(0.0)
+            .hexpand(true)
+            .ellipsize(gtk::pango::EllipsizeMode::End)
+            .css_classes(["snippet-pop-name"])
+            .build();
+        // Ne olacağı: Enter da basılır mı, yalnızca yazılır mı.
+        let hint = gtk::Label::builder()
+            .label(if runs {
+                "↵ çalıştırır"
+            } else {
+                "yalnızca yazar"
+            })
+            .css_classes(["snippet-pop-hint"])
+            .build();
+        let top = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        top.append(&name);
+        top.append(&hint);
+        let first_line = gtk::Label::builder()
+            .label(command.lines().next().unwrap_or_default())
+            .xalign(0.0)
+            .ellipsize(gtk::pango::EllipsizeMode::End)
+            .css_classes(["snippet-pop-command"])
+            .build();
+        let text = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        text.append(&top);
+        text.append(&first_line);
+        let row = gtk::ListBoxRow::builder()
+            .child(&text)
+            .tooltip_text(command)
+            .build();
+        // İlk seçilebilir satır Enter'ın seçeceği satırdır (tuvalde yeşil).
+        if !inputs.iter().any(Option::is_some) {
+            row.add_css_class("default-row");
+        }
+        self.imp().list.append(&row);
+        inputs.push(Some(input));
     }
 }

@@ -19,11 +19,11 @@ yazıldı; Termius'un düzenini GNOME masaüstüne taşır.
   kenarına sürükleyerek bölme (önizlemeli), bölmeyi sürükleyip yeniden ayrı
   sekme yapma. Bağlantı koparsa Enter ile yeniden bağlanma. İstenirse aynı
   hosta açılan sekmeler ve SFTP tek bağlantıyı paylaşır (tercihlerde).
-  İstenirse her ssh oturumunun ekran dökümü saatleriyle kaydedilir
-  (hangi sunucu, ne zaman, ne çalıştırıldı, ne çıktı verdi).
+  Her ssh oturumunun ekran dökümü saatleriyle kaydedilir (hangi sunucu,
+  ne zaman, ne çalıştırıldı, ne çıktı verdi; tercihlerden kapatılabilir).
 - **Parçacıklar:** sık yazılan komutlar terminalde Ctrl+Shift+S ile tek
   tıkla yazılır; sistem, ağ, Docker, Kubernetes, web sunucusu ve paket
-  işleri için hazır komutlardan seçip eklenebilir.
+  işleri için hazır komutlar da aynı menüde hazırdır.
 - **SFTP:** iki panelli dosya aktarımı; yerel bilgisayar ya da herhangi bir
   host, sürükle-bırak (dosya yöneticisinden de), aktarım listesi.
 - **Kasa ve anahtarlık:** parolalar ve SSH anahtarları ana parolayla

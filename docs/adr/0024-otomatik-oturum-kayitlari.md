@@ -34,3 +34,10 @@ yalnızca kullanıcının o an başlattığı kaydı kapsıyordu.
   ve tercihte açıkça yazıyor; dosyalar yalnızca kullanıcıya açık.
 - Uzun satırlar ekran genişliğinde bölünmüş görünür; tam ekran programlar
   (vim, top) yalnızca kaydırılan satırlarıyla görünür.
+
+## Ek (2026-12-19): varsayılan açık
+Kullanıcının isteğiyle kayıt artık standart: "Oturumları kaydet"
+varsayılan açık, Tercihler'den kapatılabilir. Ayar şeması 2'ye çıktı;
+sürüm 1 dosyalarında (0.3.4 kapalı değerini dosyaya yazıyordu) geçişte
+açılır, sürüm 2'de kullanıcının seçimi korunur. Gizli bilgi riski
+"Sonuçlar"daki gibidir; dizin/dosya izinleri ve saklama süresi değişmedi.

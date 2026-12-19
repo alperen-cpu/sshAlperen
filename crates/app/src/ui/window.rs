@@ -2489,17 +2489,14 @@ impl Window {
         popover.connect_chosen(glib::clone!(
             #[weak(rename_to = win)]
             self,
-            move |_, id| win.send_snippet(id)
+            move |_, input| win.send_snippet(input.as_bytes())
         ));
         self.imp().snippets_button.set_popover(Some(&popover));
     }
 
     /// Parçacığı odaktaki bölmeye yazar; yayın açıksa sekmedeki (ya da tüm
     /// sekmelerdeki) bölmelere.
-    fn send_snippet(&self, id: u32) {
-        let Some(snippet) = self.ctx().snippets.get().get(id).cloned() else {
-            return;
-        };
+    fn send_snippet(&self, input: &[u8]) {
         let (Some(group), Some(page)) = (self.current_group(), self.current_session()) else {
             self.toast("Parçacık için önce bir terminal sekmesi seç");
             return;
@@ -2518,9 +2515,8 @@ impl Window {
             self.toast("Oturum kapalı; parçacık gönderilmedi");
             return;
         }
-        let input = snippet.input();
         for target in &targets {
-            target.feed_input(&input);
+            target.feed_input(input);
         }
         page.grab_focus();
     }

@@ -20,10 +20,17 @@ pub struct Settings {
 }
 
 impl Settings {
-    pub const CURRENT_VERSION: u32 = 1;
+    /// 2: oturum kayıtları varsayılan açık oldu (ADR 0024 eki).
+    pub const CURRENT_VERSION: u32 = 2;
 
     /// Değerleri güvenli aralıklara çeker. Dosyadan okunan her ayar bundan geçer.
     pub fn sanitized(mut self) -> Self {
+        // Sürüm 1'de kayıt varsayılan kapalıydı ve dosyaya `false` yazılıyordu;
+        // geçişte açılır. Sonra kapatılırsa (sürüm 2) kapalı kalır.
+        if self.schema_version < 2 {
+            self.session_log.enabled = true;
+            self.schema_version = 2;
+        }
         self.terminal.scrollback_lines = self
             .terminal
             .scrollback_lines
@@ -57,8 +64,8 @@ impl Default for Settings {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct SessionLogSettings {
-    /// Her ssh oturumunun ekran dökümü dosyaya yazılır. Varsayılan kapalı:
-    /// ekranda görünen gizli bilgi de kayda girer.
+    /// Her ssh oturumunun ekran dökümü dosyaya yazılır. Varsayılan açık;
+    /// Tercihler'den kapatılabilir.
     pub enabled: bool,
     /// Bu kadar günden eski kayıtlar açılışta silinir.
     pub keep_days: u32,
@@ -80,7 +87,7 @@ impl SessionLogSettings {
 impl Default for SessionLogSettings {
     fn default() -> Self {
         Self {
-            enabled: false,
+            enabled: true,
             keep_days: 30,
         }
     }
@@ -229,13 +236,25 @@ mod tests {
     }
 
     #[test]
-    fn session_log_is_off_by_default_and_snaps_to_choices() {
-        assert!(!Settings::default().session_log.enabled);
+    fn session_log_is_on_by_default_and_snaps_to_choices() {
+        assert!(Settings::default().session_log.enabled);
         let s: Settings =
             toml::from_str("[session_log]\nenabled = true\nkeep_days = 100\n").unwrap();
         let s = s.sanitized();
         assert!(s.session_log.enabled);
         assert_eq!(s.session_log.keep_days, 90);
+    }
+
+    #[test]
+    fn version_1_turns_session_log_on_but_version_2_keeps_choice() {
+        let old: Settings =
+            toml::from_str("schema_version = 1\n[session_log]\nenabled = false\n").unwrap();
+        let old = old.sanitized();
+        assert!(old.session_log.enabled);
+        assert_eq!(old.schema_version, 2);
+        let new: Settings =
+            toml::from_str("schema_version = 2\n[session_log]\nenabled = false\n").unwrap();
+        assert!(!new.sanitized().session_log.enabled);
     }
 
     #[test]

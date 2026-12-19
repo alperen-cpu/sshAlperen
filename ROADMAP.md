@@ -90,7 +90,8 @@ iş "ileride" diye koda yarım bırakılmaz; buraya yazılır.
 - [x] SFTP: terminal oturumuyla bağlantı paylaşımı (aynı tercih; ADR 0023)
 - [x] Kayıtlı port yönlendirme kuralları (L/R/D): host panelinde, terminal oturumunda `-L/-R/-D` (ADR 0022)
 - [x] Komut parçacıkları: başlıktaki menü (Ctrl+Shift+S), yönetim penceresi; kaçış dizisi içeremez (ADR 0015)
-- [x] Hazır parçacıklar: sistem, ağ, Docker, Kubernetes, web sunucusu ve paket komutlarından seçip ekleme; değiştiren ya da yer tutuculu komutlar yalnızca yazılır (ADR 0015 eki)
+- [x] Hazır parçacıklar: sistem, ağ, Docker, Kubernetes, web sunucusu ve paket komutlarından seçip ekleme; değiştiren ya da yer tutuculu komutlar yalnızca yazılır; terminaldeki parçacık menüsünde eklemeden de listelenir (ADR 0015 eki)
+- [x] Oturum kayıtları varsayılan açık (ayar şeması 2, geçişte açılır; ADR 0024 eki)
 
 ## Görsel kimlik (Faz 3 sonrası)
 
@@ -141,4 +142,4 @@ yumuşatma, alt piksel) GTK ile HTML arasında mümkün değil; geri kalanı ayn
 - [x] Sekmeler arası (birden çok sekmeye) aynı komutu gönderme (☰ › Tüm sekmelere yaz, Ctrl+Alt+Shift+B; ADR 0015 eki)
 - [x] Oturum kaydı (isteğe bağlı, yerel): ☰ › Oturum çıktısını kaydet… (geçmiş + ekran, düz metin, 0600; ADR 0021)
 - [x] Sürekli, zaman damgalı oturum kaydı (`script` gibi; kullanıcı açar, sekmede ⏺; ADR 0021 eki)
-- [x] Otomatik oturum kayıtları: her ssh oturumunun ekran dökümü, saatli; tercihle açılır, saklama süresi (ADR 0024)
+- [x] Otomatik oturum kayıtları: her ssh oturumunun ekran dökümü, saatli; varsayılan açık (tercihten kapatılır), saklama süresi (ADR 0024)

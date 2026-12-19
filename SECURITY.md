@@ -39,7 +39,7 @@ erişim, kullanıcının config dosyaları.
 | Erişilebilirlik yoklamasının sunucuda saldırı gibi görünmesi ya da bilgi sızdırması | Yalnızca TCP bağlantısı kurulup kapatılır; veri, kullanıcı adı, anahtar gönderilmez; 10 dakikada bir, en çok 16 eşzamanlı, 5 sn zaman aşımı. Proxy/atlama sunucusu arkasındaki hostlara bakılmaz, sistem proxy'si kullanılmaz; adres doğrulanmış tipten geçer. Sonuç diske/günlüğe yazılmaz. Tercihlerden kapatılabilir (ADR 0014) |
 | Port yönlendirme kuralıyla seçenek enjeksiyonu ya da ağa açık dinleyici | Kural doğrulanmış tiplerden (port, `Hostname`) kurulur, tek argüman ve `--`dan önce; dinleme adresi verilemez (yalnızca bu bilgisayar); yalnızca terminal oturumunda (ADR 0022) |
 | Sekmeler arası paylaşılan ana bağlantının kötüye kullanılması | Tercihle açılır (varsayılan kapalı); soket ADR 0006'daki gibi `0700` dizinde, rastgele adlı; son oturumdan 60 sn sonra ya da uygulama kapanınca (`ssh -O exit`) kapanır (ADR 0023) |
-| Otomatik oturum kayıtlarından gizli bilgi sızması | Varsayılan kapalı, tercihte uyarı; dizin `0700`, dosya `0600` ve `O_EXCL`/`NOFOLLOW`; dosya adı yalnız güvenli karakterler; dosya başına 64 MB; saklama süresi dolanlar silinir, temizlik yalnız kendi adlandırdığı düz dosyalara dokunur (ADR 0024) |
+| Otomatik oturum kayıtlarından gizli bilgi sızması | Kullanıcının isteğiyle varsayılan açık, tercihte uyarı ve kapatma anahtarı; dizin `0700`, dosya `0600` ve `O_EXCL`/`NOFOLLOW`; dosya adı yalnız güvenli karakterler; dosya başına 64 MB; saklama süresi dolanlar silinir, temizlik yalnız kendi adlandırdığı düz dosyalara dokunur (ADR 0024) |
 | Komut parçacığıyla terminale kaçış dizisi ya da gizli bilgi sızması | Parçacık komutu satır sonu ve sekme dışında denetim karakteri içeremez (ESC, NUL…); terminale kullanıcı yazmış gibi gider, uygulama çalıştırmaz. Parçacıklar şifrelenmez: form ve liste "parola yazma" uyarısını gösterir (ADR 0015) |
 | Yayın (tüm bölmelere yaz) açıkken yanlış sunucuda komut | Varsayılan yalnızca seçili sekmenin bölmeleri; "tüm sekmelere yaz" ayrı ve açıkça seçilir, saklanmaz. Açıkken bölmeler turuncu çerçeveli, şerit kaç oturuma gittiğini söyler; tek bölme/oturum kalınca kapanır (ADR 0015 ve eki) |
 | Oturum listesinin (`sessions.toml`) bilgi vermesi ya da kendiliğinden bağlanma | Yalnızca hedefler (host kimliği/adres), içerik ve gizli bilgi yok; `0600`; okunan değerler yeniden doğrulanır; geri açma yalnızca kullanıcı isteyince ve normal bağlanma yolundan (ADR 0016) |
@@ -80,8 +80,8 @@ kendisindeki açıklar (Ubuntu güncellemeleriyle kapanır).
    yalnızca kullanıcı "Oturum çıktısını kaydet…" ya da "Oturumu sürekli
    kaydet…" deyince, seçtiği dosyaya (`0600`) yazılır; sürekli kayıt
    sürerken sekmede `⏺` görünür (ADR 0021 ve eki). Kullanıcı tercihlerde
-   "Oturumları kaydet"i açarsa (varsayılan kapalı) ssh oturumlarının ekran
-   dökümü `~/.local/share/sshalperen/oturum-kayitlari/` altına (`0700`
+   "Oturumları kaydet" açıkken (varsayılan açık, kapatılabilir) ssh
+   oturumlarının ekran dökümü `~/.local/share/sshalperen/oturum-kayitlari/` altına (`0700`
    dizin, `0600` dosya) yazılır ve saklama süresi dolunca silinir (ADR 0024).
 7. `unsafe` yalnızca gtk-rs makrolarının ürettiği bağlama kodunda bulunur
    (`app` crate'i); elle `unsafe` yazılmaz.
