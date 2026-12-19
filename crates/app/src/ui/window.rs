@@ -94,6 +94,8 @@ mod imp {
         /// Ekrandaki "Yazı boyutu %N" bildirimi: art arda basınca kuyruğa
         /// yenisi eklenmez, bu güncellenir.
         pub zoom_toast: std::cell::RefCell<Option<adw::Toast>>,
+        /// Parçacık değişkenlerinin bu oturumdaki son değerleri (diske yazılmaz).
+        pub snippet_values: std::cell::RefCell<std::collections::HashMap<String, String>>,
         #[template_child]
         pub tab_view: TemplateChild<adw::TabView>,
         #[template_child]
@@ -689,6 +691,7 @@ impl Window {
                     );
                 }
             }
+            "snippet-vars" => self.choose_snippet("nc -zv -w 3 {{hedef}} {{port}}", true),
             "install" => {
                 if let Ok(id) = domain::vault::KeyId::new("0a01") {
                     self.ask_install_key(id);
@@ -2810,9 +2813,129 @@ impl Window {
         popover.connect_chosen(glib::clone!(
             #[weak(rename_to = win)]
             self,
-            move |_, input| win.send_snippet(input.as_bytes())
+            move |_, command, run| win.choose_snippet(&command, run)
         ));
         self.imp().snippets_button.set_popover(Some(&popover));
+    }
+
+    /// Değişkensiz parçacık doğrudan gider; `{{ad}}` varsa değerler sorulur.
+    fn choose_snippet(&self, command: &str, run: bool) {
+        let names = domain::snippet::variables(command);
+        if names.is_empty() {
+            self.send_snippet(domain::snippet::terminal_input(command, run).as_bytes());
+        } else {
+            self.ask_snippet_values(command.to_string(), run, names);
+        }
+    }
+
+    fn ask_snippet_values(&self, command: String, run: bool, names: Vec<String>) {
+        const SEND: &str = "send";
+        let dialog = ConfirmDialog::new(
+            "{ }",
+            Tone::Accent,
+            "Parçacık değerleri",
+            "Komuttaki değişkenleri doldur; değerler olduğu gibi yazılır.",
+        );
+        let list = gtk::ListBox::builder()
+            .selection_mode(gtk::SelectionMode::None)
+            .css_classes(["dialog-fields"])
+            .build();
+        let remembered = self.imp().snippet_values.borrow().clone();
+        let rows: Vec<adw::EntryRow> = names
+            .iter()
+            .map(|name| {
+                let row = adw::EntryRow::builder()
+                    .title(name.as_str())
+                    .activates_default(true)
+                    .build();
+                if let Some(value) = remembered.get(name) {
+                    row.set_text(value);
+                }
+                list.append(&row);
+                row
+            })
+            .collect();
+        dialog.add_extra(&list);
+        let preview = gtk::Label::builder()
+            .xalign(0.0)
+            .wrap(true)
+            .wrap_mode(gtk::pango::WrapMode::Char)
+            .css_classes(["dialog-box", "dialog-mono"])
+            .build();
+        dialog.add_extra(&preview);
+        dialog.set_note(if run {
+            "Gönderince Enter da basılır; komut hemen çalışır."
+        } else {
+            "Komut yazılır; Enter'a sen basarsın."
+        });
+        dialog.add_response("cancel", "Vazgeç", Look::Plain);
+        dialog.add_response(SEND, if run { "Çalıştır" } else { "Yaz" }, Look::Primary);
+        dialog.set_close_response("cancel");
+        let values = {
+            let (names, rows) = (names.clone(), rows.clone());
+            move || -> Vec<(String, String)> {
+                names
+                    .iter()
+                    .zip(&rows)
+                    .map(|(n, r)| (n.clone(), r.text().trim().to_string()))
+                    .collect()
+            }
+        };
+        let values = Rc::new(values);
+        let update = {
+            let (dialog, preview, command, values) = (
+                dialog.downgrade(),
+                preview.clone(),
+                command.clone(),
+                values.clone(),
+            );
+            move || {
+                let Some(dialog) = dialog.upgrade() else {
+                    return;
+                };
+                let mut values = values();
+                let complete = values.iter().all(|(_, v)| !v.is_empty());
+                // Önizlemede boş değişken `{{ad}}` olarak görünür.
+                values.retain(|(_, v)| !v.is_empty());
+                let filled = domain::snippet::fill(&command, &values);
+                match &filled {
+                    Ok(text) => {
+                        preview.set_label(text);
+                        dialog.set_error(None);
+                    }
+                    Err(e) => {
+                        preview.set_label(&command);
+                        dialog.set_error(Some(&format!("Değer {e}")));
+                    }
+                }
+                dialog.set_response_enabled(SEND, complete && filled.is_ok());
+            }
+        };
+        let update = Rc::new(update);
+        for row in &rows {
+            let update = update.clone();
+            row.connect_changed(move |_| update());
+        }
+        update();
+        if let Some(first) = rows.iter().find(|r| r.text().is_empty()).or(rows.first()) {
+            dialog.set_focus(Some(first));
+        }
+        dialog.connect_response(glib::clone!(
+            #[weak(rename_to = win)]
+            self,
+            move |_, response| {
+                if response != SEND {
+                    return;
+                }
+                let values = values();
+                let Ok(filled) = domain::snippet::fill(&command, &values) else {
+                    return;
+                };
+                win.imp().snippet_values.borrow_mut().extend(values);
+                win.send_snippet(domain::snippet::terminal_input(&filled, run).as_bytes());
+            }
+        ));
+        dialog.present(Some(self));
     }
 
     /// Parçacığı odaktaki bölmeye yazar; yayın açıksa sekmedeki (ya da tüm

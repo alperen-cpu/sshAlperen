@@ -61,3 +61,21 @@ aşılmaz); kütüphanede olanlar "eklendi" diye soluk görünür.
   parçacık menüsünde (Ctrl+Shift+S) "Parçacıklarım"ın altında
   "Hazır · <kategori>" bölümleri listelenir, aramaya dahildir. Kütüphanede
   aynı komut varsa hazır olanı tekrar gösterilmez.
+
+## Ek (2026-12-20): Değişkenli parçacıklar
+
+Komutta `{{ad}}` biçiminde **değişken** olabilir (`domain::snippet::variables`,
+`fill`). Parçacık seçilince her değişken için bir alan açılır (önizlemeli);
+"Yaz"/"Çalıştır" doldurulmuş komutu gönderir. Değerler bu oturum boyunca
+hatırlanır, diske yazılmaz.
+
+- Ad harfle başlar; harf, rakam, `_`, `-` (en çok 32 karakter). Böylece
+  `{{.Names}}` gibi Go şablonları (docker/kubectl `--format`) değişken
+  sayılmaz, olduğu gibi kalır. Bir parçacıkta en çok 8 değişken sorulur.
+- Değer denetim karakteri (satır sonu dahil: komutu erken çalıştırırdı)
+  içeremez, en çok 512 karakterdir. Kabuk için tırnaklanmaz: kullanıcı
+  terminale kendisi yazıyormuş gibi davranılır.
+- Hazır parçacıklardaki BÜYÜK HARFLİ yer tutucular değişkene çevrildi
+  (`{{hedef}}`, `{{servis}}`, `{{pod}}`…). Değeri sorulduktan sonra salt okunur
+  olanlar (ping, dig, curl, systemctl status, journalctl, kubectl logs…)
+  artık "hemen çalıştır"dır; bir şeyi değiştirenler yine yalnızca yazılır.

@@ -33,7 +33,8 @@ yazıldı; Termius'un düzenini GNOME masaüstüne taşır.
   kayıtlar kenar çubuğundaki "Oturum kayıtları" ekranından okunur.
 - **Parçacıklar:** sık yazılan komutlar terminalde Ctrl+Shift+S ile tek
   tıkla yazılır; sistem, ağ, Docker, Kubernetes, web sunucusu ve paket
-  işleri için hazır komutlar da aynı menüde hazırdır.
+  işleri için hazır komutlar da aynı menüde hazırdır. `{{hedef}}` gibi
+  değişkenler seçilince sorulur.
 - **SFTP:** iki panelli dosya aktarımı; yerel bilgisayar ya da herhangi bir
   host, sürükle-bırak (dosya yöneticisinden de), aktarım listesi.
 - **Kasa ve anahtarlık:** parolalar ve SSH anahtarları ana parolayla

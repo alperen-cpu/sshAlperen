@@ -52,12 +52,116 @@ impl Snippet {
 }
 
 /// [`Snippet::input`] ve hazır parçacıklar için ortak dönüşüm.
-pub(crate) fn terminal_input(command: &str, run: bool) -> String {
+pub fn terminal_input(command: &str, run: bool) -> String {
     let mut text = command.replace("\r\n", "\n").replace('\n', "\r");
     if run {
         text.push('\r');
     }
     text
+}
+
+// --- Değişkenler: `{{hedef}}` (ADR 0015 eki) ---
+
+/// Değişken adı en çok bu kadar karakter.
+pub const VARIABLE_NAME_MAX: usize = 32;
+/// Değişken değeri en çok bu kadar karakter.
+pub const VARIABLE_VALUE_MAX: usize = 512;
+/// Bir parçacıkta sorulacak en çok değişken (fazlası metin kalır).
+pub const MAX_VARIABLES: usize = 8;
+
+/// Komutun parçası: düz metin ya da değişken adı.
+enum Segment<'a> {
+    Text(&'a str),
+    Var(&'a str),
+}
+
+/// Değişken adı harfle başlar; harf, rakam, `_` ve `-` içerir. Böylece
+/// `{{.Names}}` gibi Go şablonları (docker, kubectl) değişken sayılmaz.
+fn is_variable_name(name: &str) -> bool {
+    let mut chars = name.chars();
+    chars.next().is_some_and(char::is_alphabetic)
+        && chars.all(|c| c.is_alphanumeric() || c == '_' || c == '-')
+        && name.chars().count() <= VARIABLE_NAME_MAX
+}
+
+fn segments(command: &str) -> Vec<Segment<'_>> {
+    let mut out = Vec::new();
+    let mut rest = command;
+    while let Some(start) = rest.find("{{") {
+        let after = &rest[start + 2..];
+        let Some(end) = after.find("}}") else {
+            break;
+        };
+        let name = after[..end].trim();
+        if is_variable_name(name) {
+            if start > 0 {
+                out.push(Segment::Text(&rest[..start]));
+            }
+            out.push(Segment::Var(name));
+            rest = &after[end + 2..];
+        } else {
+            // Değişken değil: `{{` metin olarak kalır, aramaya sonrasından devam.
+            out.push(Segment::Text(&rest[..start + 2]));
+            rest = after;
+        }
+    }
+    if !rest.is_empty() {
+        out.push(Segment::Text(rest));
+    }
+    out
+}
+
+/// Komuttaki değişken adları, ilk geçiş sırasıyla ve tekrarsız
+/// (en çok [`MAX_VARIABLES`]).
+pub fn variables(command: &str) -> Vec<String> {
+    let mut names: Vec<String> = Vec::new();
+    for segment in segments(command) {
+        if let Segment::Var(name) = segment
+            && !names.iter().any(|n| n == name)
+            && names.len() < MAX_VARIABLES
+        {
+            names.push(name.to_string());
+        }
+    }
+    names
+}
+
+/// Değişkenin değeri: terminale yazılacağı için denetim karakteri (satır
+/// sonu dahil; komutu erken çalıştırırdı) içeremez. Boş olabilir.
+pub fn check_variable_value(value: &str) -> Result<(), ValidationError> {
+    if value.chars().count() > VARIABLE_VALUE_MAX {
+        return Err(ValidationError::TooLong {
+            max: VARIABLE_VALUE_MAX,
+        });
+    }
+    if let Some(c) = value.chars().find(|c| c.is_control()) {
+        return Err(ValidationError::InvalidChar(c));
+    }
+    Ok(())
+}
+
+/// `{{ad}}` yerlerine değerleri koyar. Değeri verilmeyen değişken olduğu
+/// gibi kalır. Değerler kabuk için tırnaklanmaz: kullanıcı terminale
+/// kendisi yazıyormuş gibi davranılır.
+pub fn fill(command: &str, values: &[(String, String)]) -> Result<String, ValidationError> {
+    for (_, value) in values {
+        check_variable_value(value)?;
+    }
+    let mut out = String::with_capacity(command.len());
+    for segment in segments(command) {
+        match segment {
+            Segment::Text(text) => out.push_str(text),
+            Segment::Var(name) => match values.iter().find(|(n, _)| n == name) {
+                Some((_, value)) => out.push_str(value),
+                None => {
+                    out.push_str("{{");
+                    out.push_str(name);
+                    out.push_str("}}");
+                }
+            },
+        }
+    }
+    Ok(out)
 }
 
 /// Doğrulanmış parçacık bilgisi (ekleme ve düzenleme formu).
@@ -216,6 +320,65 @@ impl SnippetLibrary {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn values(pairs: &[(&str, &str)]) -> Vec<(String, String)> {
+        pairs
+            .iter()
+            .map(|(n, v)| (n.to_string(), v.to_string()))
+            .collect()
+    }
+
+    #[test]
+    fn variables_are_unique_and_ordered() {
+        assert_eq!(
+            variables("nc -zv {{hedef}} {{ port }} && ping {{hedef}}"),
+            ["hedef", "port"]
+        );
+        assert!(variables("df -h").is_empty());
+        assert_eq!(variables("echo {{servis_adı}}"), ["servis_adı"]);
+    }
+
+    #[test]
+    fn go_templates_and_broken_braces_are_not_variables() {
+        assert!(variables("docker ps --format '{{.Names}}\t{{.Status}}'").is_empty());
+        assert!(variables("echo {{ }} {{1abc}} {{a b}} {{yarım").is_empty());
+        assert_eq!(variables("x {{.Names}} {{hedef}}"), ["hedef"]);
+        let long = format!("{{{{{}}}}}", "a".repeat(VARIABLE_NAME_MAX + 1));
+        assert!(variables(&long).is_empty());
+    }
+
+    #[test]
+    fn variable_count_is_capped() {
+        let cmd: String = (0..20).map(|i| format!("{{{{v{i}}}}} ")).collect();
+        assert_eq!(variables(&cmd).len(), MAX_VARIABLES);
+    }
+
+    #[test]
+    fn fill_replaces_every_occurrence_and_keeps_templates() {
+        let cmd = "docker logs {{ad}} --format '{{.Names}}' # {{ad}} {{diğer}}";
+        assert_eq!(
+            fill(cmd, &values(&[("ad", "web")])).unwrap(),
+            "docker logs web --format '{{.Names}}' # web {{diğer}}"
+        );
+        assert_eq!(
+            fill("ping {{ hedef }}", &values(&[("hedef", "")])).unwrap(),
+            "ping "
+        );
+    }
+
+    #[test]
+    fn fill_rejects_control_characters_in_values() {
+        assert!(matches!(
+            fill("ping {{h}}", &values(&[("h", "x\nrm -rf ~")])),
+            Err(ValidationError::InvalidChar('\n'))
+        ));
+        assert!(matches!(
+            fill("ping {{h}}", &values(&[("h", "\u{1b}[31m")])),
+            Err(ValidationError::InvalidChar('\u{1b}'))
+        ));
+        let long = "a".repeat(VARIABLE_VALUE_MAX + 1);
+        assert!(fill("{{h}}", &values(&[("h", &long)])).is_err());
+    }
 
     #[test]
     fn add_all_skips_existing_commands() {

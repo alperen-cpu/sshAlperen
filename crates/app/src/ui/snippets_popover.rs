@@ -3,9 +3,10 @@
 //!
 //! Satırlar her açılışta (ve parçacıklar değişince) yeniden kurulur; arama
 //! adda ve komutta geçer. Kullanıcının parçacıklarından sonra hazır
-//! parçacıklar (`domain::snippet_presets`) kategori kategori listelenir. Seçilen parçacık `chosen` sinyaliyle pencereye
-//! gider; nereye yazılacağına (odaktaki bölme, yayın açıksa hepsi) pencere
-//! karar verir.
+//! parçacıklar (`domain::snippet_presets`) kategori kategori listelenir.
+//! Seçilen parçacığın komutu ve "çalıştır" bayrağı `chosen` sinyaliyle
+//! pencereye gider; değişkenleri sormak ve nereye yazılacağına (odaktaki
+//! bölme, yayın açıksa hepsi) karar vermek pencerenin işidir.
 
 use std::cell::{OnceCell, RefCell};
 use std::sync::OnceLock;
@@ -18,6 +19,9 @@ use gtk::subclass::prelude::*;
 use domain::snippet_presets;
 
 use crate::model::SnippetService;
+
+/// Seçilebilir satırın komutu ve "çalıştır" bayrağı.
+type Choice = (String, bool);
 
 mod imp {
     use super::*;
@@ -34,8 +38,8 @@ mod imp {
         #[template_child]
         pub empty_label: TemplateChild<gtk::Label>,
         pub service: OnceCell<SnippetService>,
-        /// Satır sırasıyla terminale yazılacak metinler (`None`: bölüm başlığı).
-        pub inputs: RefCell<Vec<Option<String>>>,
+        /// Satır sırasıyla (komut, çalıştır) (`None`: bölüm başlığı).
+        pub inputs: RefCell<Vec<Option<Choice>>>,
     }
 
     #[glib::object_subclass]
@@ -59,7 +63,7 @@ mod imp {
             SIGNALS.get_or_init(|| {
                 vec![
                     Signal::builder("chosen")
-                        .param_types([String::static_type()])
+                        .param_types([String::static_type(), bool::static_type()])
                         .build(),
                 ]
             })
@@ -100,8 +104,8 @@ impl SnippetsPopover {
                     .flatten()
                     .next()
                     .cloned();
-                if let Some(input) = first {
-                    popover.choose(input);
+                if let Some(choice) = first {
+                    popover.choose(choice);
                 }
             }
         ));
@@ -109,11 +113,11 @@ impl SnippetsPopover {
             #[weak]
             popover,
             move |_, row| {
-                let input = usize::try_from(row.index())
+                let choice = usize::try_from(row.index())
                     .ok()
                     .and_then(|i| popover.imp().inputs.borrow().get(i).cloned().flatten());
-                if let Some(input) = input {
-                    popover.choose(input);
+                if let Some(choice) = choice {
+                    popover.choose(choice);
                 }
             }
         ));
@@ -130,18 +134,23 @@ impl SnippetsPopover {
         popover
     }
 
-    /// Seçilen parçacığın terminale yazılacak metni (`run` ise sonda Enter).
-    pub fn connect_chosen<F: Fn(&Self, String) + 'static>(&self, f: F) -> glib::SignalHandlerId {
+    /// Seçilen parçacığın komutu ve Enter'ın da basılıp basılmayacağı.
+    pub fn connect_chosen<F: Fn(&Self, String, bool) + 'static>(
+        &self,
+        f: F,
+    ) -> glib::SignalHandlerId {
         self.connect_closure(
             "chosen",
             false,
-            glib::closure_local!(move |popover: &Self, input: String| f(popover, input)),
+            glib::closure_local!(move |popover: &Self, command: String, run: bool| f(
+                popover, command, run
+            )),
         )
     }
 
-    fn choose(&self, input: String) {
+    fn choose(&self, (command, run): Choice) {
         self.popdown();
-        self.emit_by_name::<()>("chosen", &[&input]);
+        self.emit_by_name::<()>("chosen", &[&command, &run]);
     }
 
     fn rebuild(&self) {
@@ -159,7 +168,7 @@ impl SnippetsPopover {
                 || command.to_lowercase().contains(&query)
         };
         let library = service.get();
-        let mut inputs: Vec<Option<String>> = Vec::new();
+        let mut inputs: Vec<Option<Choice>> = Vec::new();
         let mine: Vec<_> = library
             .snippets()
             .into_iter()
@@ -169,12 +178,10 @@ impl SnippetsPopover {
             self.append_section("Parçacıklarım", &mut inputs);
         }
         for snippet in &mine {
-            let input = String::from_utf8_lossy(&snippet.input()).into_owned();
             self.append_item(
                 snippet.name(),
                 snippet.command(),
                 snippet.runs(),
-                input,
                 &mut inputs,
             );
         }
@@ -191,13 +198,7 @@ impl SnippetsPopover {
             }
             self.append_section(&format!("Hazır · {}", group.title), &mut inputs);
             for preset in presets {
-                self.append_item(
-                    preset.name,
-                    preset.command,
-                    preset.run,
-                    preset.input(),
-                    &mut inputs,
-                );
+                self.append_item(preset.name, preset.command, preset.run, &mut inputs);
             }
         }
         let any = inputs.iter().any(Option::is_some);
@@ -211,7 +212,7 @@ impl SnippetsPopover {
     }
 
     /// Bölüm başlığı (seçilemez satır).
-    fn append_section(&self, title: &str, inputs: &mut Vec<Option<String>>) {
+    fn append_section(&self, title: &str, inputs: &mut Vec<Option<Choice>>) {
         let row = gtk::ListBoxRow::builder()
             .child(
                 &gtk::Label::builder()
@@ -229,14 +230,8 @@ impl SnippetsPopover {
         inputs.push(None);
     }
 
-    fn append_item(
-        &self,
-        name: &str,
-        command: &str,
-        runs: bool,
-        input: String,
-        inputs: &mut Vec<Option<String>>,
-    ) {
+    fn append_item(&self, name: &str, command: &str, runs: bool, inputs: &mut Vec<Option<Choice>>) {
+        let asks = !domain::snippet::variables(command).is_empty();
         let name = gtk::Label::builder()
             .label(name)
             .xalign(0.0)
@@ -246,10 +241,11 @@ impl SnippetsPopover {
             .build();
         // Ne olacağı: Enter da basılır mı, yalnızca yazılır mı.
         let hint = gtk::Label::builder()
-            .label(if runs {
-                "↵ çalıştırır"
-            } else {
-                "yalnızca yazar"
+            .label(match (asks, runs) {
+                (true, true) => "sorar · ↵ çalıştırır",
+                (true, false) => "sorar · yazar",
+                (false, true) => "↵ çalıştırır",
+                (false, false) => "yalnızca yazar",
             })
             .css_classes(["snippet-pop-hint"])
             .build();
@@ -274,6 +270,6 @@ impl SnippetsPopover {
             row.add_css_class("default-row");
         }
         self.imp().list.append(&row);
-        inputs.push(Some(input));
+        inputs.push(Some((command.to_string(), runs)));
     }
 }

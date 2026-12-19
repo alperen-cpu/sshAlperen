@@ -101,7 +101,7 @@
                     </child>
                     <child>
                       <object class="GtkLabel">
-                        <property name="label">⚠ Parçacıklar şifrelenmeden saklanır: parola ya da anahtar yazma. Kaçış dizisi içeremez.</property>
+                        <property name="label">⚠ Parçacıklar şifrelenmeden saklanır: parola ya da anahtar yazma. Kaçış dizisi içeremez. Değişen yerler için {{hedef}} gibi değişken yaz; seçilince değeri sorulur.</property>
                         <property name="xalign">0</property>
                         <property name="wrap">true</property>
                         <style>
