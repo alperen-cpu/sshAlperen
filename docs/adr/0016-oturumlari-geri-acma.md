@@ -38,3 +38,9 @@ tam bir kez geçtiği denetlenir; bölmesi atılan sekmenin düzeni kullanılmaz
 Geri açmada bölmeler eskisi gibi sırayla açılır, sonra ağaç bu düzene göre
 yeniden kurulur; bir bölme açılamadıysa yan yana kalır. Bölme oranları
 saklanmaz. Eski dosyalar (düzensiz) aynen okunur.
+
+## Ek (2026-12-20): bölme adları
+Kullanıcının sekmeye/bölmeye verdiği adlar da saklanır (`names`, sekmeler
+ve bölmelerle aynı sırada; eski dosyada yok, okunur). Adlar
+`validate::tab_label`den geçer; bölmesi atılan sekmenin adları kaymasın
+diye atılır. Yalnızca arayüzde gösterilir, komut satırına girmez.

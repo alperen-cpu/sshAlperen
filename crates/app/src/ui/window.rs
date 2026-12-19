@@ -2759,25 +2759,29 @@ impl Window {
     fn save_sessions_on_close(&self) {
         self.connect_close_request(|win| {
             if !crate::devtools::test_mode() {
+                let mut names: Vec<Vec<Option<String>>> = Vec::new();
                 let tabs: Vec<(Vec<PaneRef>, Option<domain::restore::Layout>)> = win
                     .groups()
                     .iter()
-                    .map(|g| {
+                    .filter_map(|g| {
                         let kept: Vec<TerminalPage> = g
                             .pages()
                             .into_iter()
                             .filter(|p| p.is_live() && p.spec().is_some())
                             .collect();
+                        if kept.is_empty() {
+                            return None;
+                        }
                         let panes = kept
                             .iter()
                             .filter_map(|p| p.spec().map(PaneRef::of))
                             .collect::<Vec<_>>();
                         let layout = (kept.len() > 1).then(|| g.layout_of(&kept)).flatten();
-                        (panes, layout)
+                        names.push(kept.iter().map(TerminalPage::custom_title).collect());
+                        Some((panes, layout))
                     })
-                    .filter(|(panes, _)| !panes.is_empty())
                     .collect();
-                let doc = OpenSessions::from_tabs_with_layouts(&tabs);
+                let doc = OpenSessions::from_tabs_with_layouts(&tabs).with_names(&names);
                 win.ctx().sessions.update(|d| *d = doc);
                 win.ctx().sessions.flush();
             }
@@ -2810,7 +2814,13 @@ impl Window {
     /// diğerleri onun yanında bölme olarak; sonra kayıtlı bölme düzeni
     /// uygulanır. Silinmiş hostlar atlanır.
     fn restore_sessions(&self) {
-        let tabs = self.ctx().sessions.get().tabs_with_layouts();
+        let doc = self.ctx().sessions.get();
+        let tabs: Vec<_> = doc
+            .tabs_with_layouts()
+            .into_iter()
+            .enumerate()
+            .map(|(i, (panes, layout))| (panes, layout, doc.names_of(i)))
+            .collect();
         if let Some(action) = self
             .lookup_action(win::RESTORE_SESSIONS)
             .and_downcast::<gio::SimpleAction>()
@@ -2822,11 +2832,11 @@ impl Window {
             self,
             async move {
                 let mut skipped = 0;
-                for (panes, layout) in tabs {
+                for (panes, layout, names) in tabs {
                     let mut group: Option<SessionGroup> = None;
                     let mut opened: Vec<TerminalPage> = Vec::new();
                     let total = panes.len();
-                    for pane in panes {
+                    for (pane, name) in panes.into_iter().zip(names) {
                         let Some(spec) = win.spec_for(&pane) else {
                             skipped += 1;
                             continue;
@@ -2837,6 +2847,9 @@ impl Window {
                         };
                         let g = win.open_session_awaited(spec, placement).await;
                         if let Some(page) = g.focused() {
+                            if name.is_some() {
+                                page.set_custom_title(name);
+                            }
                             opened.push(page);
                         }
                         group = Some(g);

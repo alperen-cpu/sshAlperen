@@ -185,6 +185,10 @@ pub struct OpenSessions {
     tabs: Vec<Vec<String>>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     layouts: Vec<String>,
+    /// Kullanıcının bölmelere verdiği adlar (sekmelerle ve bölmelerle aynı
+    /// sırada; `""` ad yok). Eski dosyada yok.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    names: Vec<Vec<String>>,
 }
 
 impl Default for OpenSessions {
@@ -193,6 +197,7 @@ impl Default for OpenSessions {
             schema_version: Self::CURRENT_VERSION,
             tabs: Vec::new(),
             layouts: Vec::new(),
+            names: Vec::new(),
         }
     }
 }
@@ -217,8 +222,31 @@ impl OpenSessions {
                 .iter()
                 .map(|(_, l)| l.as_ref().map(Layout::encode).unwrap_or_default())
                 .collect(),
+            names: Vec::new(),
         }
         .sanitized()
+    }
+
+    /// Bölme adlarını ekler (`from_tabs_with_layouts`teki sırayla).
+    pub fn with_names(mut self, names: &[Vec<Option<String>>]) -> Self {
+        self.names = names
+            .iter()
+            .map(|tab| tab.iter().map(|n| n.clone().unwrap_or_default()).collect())
+            .collect();
+        self.sanitized()
+    }
+
+    /// `tabs_with_layouts`teki `tab`. sekmenin bölme adları (bölme sayısı kadar).
+    pub fn names_of(&self, tab: usize) -> Vec<Option<String>> {
+        let panes = self.tabs.get(tab).map_or(0, Vec::len);
+        let names = self.names.get(tab);
+        (0..panes)
+            .map(|i| {
+                names
+                    .and_then(|n| n.get(i))
+                    .and_then(|n| crate::validate::tab_label(n))
+            })
+            .collect()
     }
 
     pub fn tabs(&self) -> Vec<Vec<PaneRef>> {
@@ -253,10 +281,12 @@ impl OpenSessions {
     /// atılan sekmenin düzeni de atılır.
     pub fn sanitized(mut self) -> Self {
         let mut layouts = std::mem::take(&mut self.layouts).into_iter();
-        let pairs: Vec<(Vec<String>, String)> = std::mem::take(&mut self.tabs)
+        let mut names = std::mem::take(&mut self.names).into_iter();
+        let pairs: Vec<(Vec<String>, String, Vec<String>)> = std::mem::take(&mut self.tabs)
             .into_iter()
             .map(|panes| {
                 let layout = layouts.next().unwrap_or_default();
+                let tab_names = names.next().unwrap_or_default();
                 let before = panes.len();
                 let kept: Vec<String> = panes
                     .into_iter()
@@ -269,16 +299,35 @@ impl OpenSessions {
                     } else {
                         String::new()
                     };
-                (kept, layout)
+                // Bölme atıldıysa adlar kaymasın diye o sekmenin adları atılır.
+                let tab_names: Vec<String> = if kept.len() == before {
+                    (0..kept.len())
+                        .map(|i| {
+                            tab_names
+                                .get(i)
+                                .and_then(|n| crate::validate::tab_label(n))
+                                .unwrap_or_default()
+                        })
+                        .collect()
+                } else {
+                    Vec::new()
+                };
+                (kept, layout, tab_names)
             })
-            .filter(|(panes, _)| !panes.is_empty())
+            .filter(|(panes, _, _)| !panes.is_empty())
             .take(MAX_TABS)
             .collect();
-        let any_layout = pairs.iter().any(|(_, l)| !l.is_empty());
-        for (panes, layout) in pairs {
+        let any_layout = pairs.iter().any(|(_, l, _)| !l.is_empty());
+        let any_name = pairs
+            .iter()
+            .any(|(_, _, n)| n.iter().any(|x| !x.is_empty()));
+        for (panes, layout, tab_names) in pairs {
             self.tabs.push(panes);
             if any_layout {
                 self.layouts.push(layout);
+            }
+            if any_name {
+                self.names.push(tab_names);
             }
         }
         self
@@ -381,5 +430,33 @@ mod tests {
         assert_eq!(doc.tabs().len(), MAX_TABS);
         assert!(doc.tabs().iter().all(|t| t.len() == MAX_PANES));
         assert!(OpenSessions::from_tabs(&[]).is_empty());
+    }
+
+    #[test]
+    fn pane_names_round_trip_and_survive_only_intact_tabs() {
+        let doc =
+            OpenSessions::from_tabs(&[vec![PaneRef::Local, addr("a@h")], vec![PaneRef::Local]])
+                .with_names(&[vec![Some("canlı db".into()), None], vec![Some("  ".into())]]);
+        let text = toml::to_string(&doc).expect("yazılır");
+        let back: OpenSessions = toml::from_str::<OpenSessions>(&text)
+            .expect("okunur")
+            .sanitized();
+        assert_eq!(back.names_of(0), vec![Some("canlı db".into()), None]);
+        assert_eq!(back.names_of(1), vec![None]);
+        // Bölmesi atılan sekmenin adları atılır (kaymasın).
+        let text = r#"
+            schema_version = 1
+            tabs = [["local", "bozuk", "local"]]
+            names = [["a", "b", "c"]]
+        "#;
+        let doc = toml::from_str::<OpenSessions>(text)
+            .expect("okunur")
+            .sanitized();
+        assert_eq!(doc.names_of(0), vec![None, None]);
+        // Ad alanı olmayan eski dosya.
+        let old = toml::from_str::<OpenSessions>("schema_version = 1\ntabs = [[\"local\"]]\n")
+            .expect("okunur")
+            .sanitized();
+        assert_eq!(old.names_of(0), vec![None]);
     }
 }
