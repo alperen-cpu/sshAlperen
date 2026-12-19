@@ -486,6 +486,11 @@ impl SavedHost {
         self.jump = conn.jump.map(|j| j.as_str().to_string());
     }
 
+    /// Favori, grup, etiket ve yönlendirmeler.
+    pub fn meta(&self) -> &HostMeta {
+        &self.meta
+    }
+
     /// Doğrulanmış bağlantı bilgileri; dosyadaki değer geçersizse `None`
     /// (`sanitized()` böyle kayıtları zaten atar).
     pub fn connection(&self) -> Option<Connection> {
@@ -910,6 +915,27 @@ impl HostLibrary {
 
     pub fn saved(&self, id: SavedId) -> Option<&SavedHost> {
         self.saved.iter().find(|h| h.id == id)
+    }
+
+    /// Kayıtlı hostlar, eklenme sırasıyla.
+    pub fn saved_hosts(&self) -> &[SavedHost] {
+        &self.saved
+    }
+
+    /// Aynı ad, adres (büyük/küçük harf duyarsız), kullanıcı ve portla kayıtlı
+    /// host var mı (içe aktarmada ikinci kez eklenmesin).
+    pub fn has_saved(&self, conn: &Connection) -> bool {
+        self.saved
+            .iter()
+            .filter_map(SavedHost::connection)
+            .any(|c| {
+                c.label.as_str() == conn.label.as_str()
+                    && c.hostname
+                        .as_str()
+                        .eq_ignore_ascii_case(conn.hostname.as_str())
+                    && c.user == conn.user
+                    && c.port == conn.port
+            })
     }
 
     /// Yeni host kaydeder ve numarasını döner. Numaralar yeniden kullanılmaz

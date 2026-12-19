@@ -675,6 +675,11 @@ impl Window {
             "unlock" => vault_ui::show_sample(self, &vault, false),
             "create" => vault_ui::show_sample(self, &vault, true),
             "change" => vault_ui::change_password(self, &vault, || {}),
+            "import" => {
+                let doc =
+                    domain::host_transfer::HostExport::from_library(&self.ctx().library.get());
+                self.confirm_import(doc);
+            }
             "paste" => {
                 if let Some(page) = self.current_session() {
                     page.ask_paste(
@@ -2320,6 +2325,163 @@ impl Window {
     }
 
     /// Seçili sekmedeki odaktaki oturum (Hostlar sekmesinde `None`).
+    /// Uygulamada kayıtlı hostları dosyaya yazar (ADR 0025): parola ve
+    /// anahtarlar yazılmaz.
+    fn export_hosts(&self) {
+        let doc = domain::host_transfer::HostExport::from_library(&self.ctx().library.get());
+        if doc.hosts.is_empty() {
+            self.toast(
+                "Uygulamada kayıtlı host yok. ~/.ssh/config hostlarını önce \
+                 “Uygulamaya aktar” ile ekleyebilirsin.",
+            );
+            return;
+        }
+        let date = glib::DateTime::now_local()
+            .and_then(|d| d.format("%Y-%m-%d"))
+            .map(|d| format!("-{d}"))
+            .unwrap_or_default();
+        let dialog = gtk::FileDialog::builder()
+            .title("Hostları dışa aktar")
+            .accept_label("Dışa aktar")
+            .initial_name(format!(
+                "sshalperen-hostlar{date}.{}",
+                domain::host_transfer::EXTENSION
+            ))
+            .modal(true)
+            .build();
+        dialog.save(
+            Some(self),
+            gio::Cancellable::NONE,
+            glib::clone!(
+                #[weak(rename_to = win)]
+                self,
+                move |result| {
+                    let Some(path) = result.ok().and_then(|f| f.path()) else {
+                        return;
+                    };
+                    match store::host_transfer::write(&path, &doc) {
+                        Ok(()) => win.toast(&format!(
+                            "{} host dışa aktarıldı (parola ve anahtarlar hariç)",
+                            doc.hosts.len()
+                        )),
+                        Err(e) => win.toast(&format!("Dışa aktarılamadı: {e}")),
+                    }
+                }
+            ),
+        );
+    }
+
+    /// Dosyadaki hostları ekler (ADR 0025): önce özet gösterilip onay
+    /// istenir; aynı host ikinci kez eklenmez, geçersiz olan atlanır.
+    fn import_hosts(&self) {
+        let filter = gtk::FileFilter::new();
+        filter.set_name(Some("sshAlperen host dosyası"));
+        filter.add_suffix(domain::host_transfer::EXTENSION);
+        let filters = gio::ListStore::new::<gtk::FileFilter>();
+        filters.append(&filter);
+        let dialog = gtk::FileDialog::builder()
+            .title("Hostları içe aktar")
+            .accept_label("Seç")
+            .filters(&filters)
+            .modal(true)
+            .build();
+        dialog.open(
+            Some(self),
+            gio::Cancellable::NONE,
+            glib::clone!(
+                #[weak(rename_to = win)]
+                self,
+                move |result| {
+                    let Some(path) = result.ok().and_then(|f| f.path()) else {
+                        return;
+                    };
+                    match store::host_transfer::read(&path) {
+                        Ok(doc) => win.confirm_import(doc),
+                        Err(e) => win.toast(&format!("İçe aktarılamadı: {e}")),
+                    }
+                }
+            ),
+        );
+    }
+
+    fn confirm_import(&self, doc: domain::host_transfer::HostExport) {
+        use super::confirm_dialog::{ConfirmDialog, Look, Tone};
+        if doc.hosts.is_empty() {
+            self.toast("Dosyada host yok");
+            return;
+        }
+        const SHOWN: usize = 6;
+        let mut lines: Vec<String> = doc
+            .hosts
+            .iter()
+            .take(SHOWN)
+            .map(|h| {
+                let user = if h.user.is_empty() {
+                    String::new()
+                } else {
+                    format!("{}@", h.user)
+                };
+                let clean = |s: &str| {
+                    s.chars()
+                        .filter(|c| !c.is_control())
+                        .take(60)
+                        .collect::<String>()
+                };
+                format!(
+                    "{} — {}{}",
+                    clean(&h.label),
+                    clean(&user),
+                    clean(&h.hostname)
+                )
+            })
+            .collect();
+        if doc.hosts.len() > SHOWN {
+            lines.push(format!("… ve {} host daha", doc.hosts.len() - SHOWN));
+        }
+        let dialog = ConfirmDialog::new(
+            "⇪",
+            Tone::Accent,
+            &format!("{} host içe aktarılsın mı?", doc.hosts.len()),
+            "Hostlar grup, etiket ve yönlendirmeleriyle eklenir. Zaten olanlar \
+             ikinci kez eklenmez. Parola ve anahtarlar dosyada yoktur; gerekirse \
+             host panelinden seç.",
+        );
+        dialog.add_extra(
+            &gtk::Label::builder()
+                .label(lines.join("\n"))
+                .xalign(0.0)
+                .ellipsize(gtk::pango::EllipsizeMode::End)
+                .css_classes(["dialog-box", "dialog-mono"])
+                .build(),
+        );
+        dialog.add_response("cancel", "Vazgeç", Look::Plain);
+        dialog.add_response("import", "İçe aktar", Look::Primary);
+        dialog.set_default_response("import");
+        dialog.set_close_response("cancel");
+        dialog.connect_response(glib::clone!(
+            #[weak(rename_to = win)]
+            self,
+            move |_, response| {
+                if response != "import" {
+                    return;
+                }
+                let mut report = domain::host_transfer::ImportReport::default();
+                win.ctx()
+                    .library
+                    .update(|lib| report = doc.import_into(lib));
+                let mut parts = vec![format!("{} host eklendi", report.added)];
+                if report.existing > 0 {
+                    parts.push(format!("{} zaten vardı", report.existing));
+                }
+                if report.invalid > 0 {
+                    parts.push(format!("{} geçersiz, atlandı", report.invalid));
+                }
+                win.toast(&parts.join(" · "));
+            }
+        ));
+        dialog.present(Some(self));
+    }
+
     /// Odaktaki bölmeye (tek bölmede sekmeye) ad verir; boş bırakılırsa
     /// sunucunun adına döner.
     fn rename_tab(&self) {
@@ -2562,6 +2724,12 @@ impl Window {
                         w.imp().snippets_button.popup();
                     }
                 })
+                .build(),
+            gio::ActionEntry::builder(win::EXPORT_HOSTS)
+                .activate(|w: &Self, _, _| w.export_hosts())
+                .build(),
+            gio::ActionEntry::builder(win::IMPORT_HOSTS)
+                .activate(|w: &Self, _, _| w.import_hosts())
                 .build(),
             gio::ActionEntry::builder(win::RENAME_TAB)
                 .activate(|w: &Self, _, _| w.rename_tab())

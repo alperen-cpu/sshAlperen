@@ -13,6 +13,7 @@
 
 mod document;
 mod error;
+pub mod host_transfer;
 pub mod install;
 pub mod paths;
 pub mod runtime;

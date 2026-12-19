@@ -640,5 +640,15 @@
         <attribute name="action">home.new-snippet</attribute>
       </item>
     </section>
+    <section>
+      <item>
+        <attribute name="label">⇪&#x2002;&#x2009;Hostları içe aktar…</attribute>
+        <attribute name="action">win.import-hosts</attribute>
+      </item>
+      <item>
+        <attribute name="label">⇩&#x2002;&#x2009;Hostları dışa aktar…</attribute>
+        <attribute name="action">win.export-hosts</attribute>
+      </item>
+    </section>
   </menu>
 </interface>

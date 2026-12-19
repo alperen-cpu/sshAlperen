@@ -324,6 +324,14 @@
         <attribute name="action">win.restore-sessions</attribute>
       </item>
       <item>
+        <attribute name="label">⇪&#x2002;&#x2009;Hostları içe aktar…</attribute>
+        <attribute name="action">win.import-hosts</attribute>
+      </item>
+      <item>
+        <attribute name="label">⇩&#x2002;&#x2009;Hostları dışa aktar…</attribute>
+        <attribute name="action">win.export-hosts</attribute>
+      </item>
+      <item>
         <attribute name="label">⌨&#x2002;&#x2009;Klavye kısayolları</attribute>
         <attribute name="action">win.show-shortcuts</attribute>
       </item>

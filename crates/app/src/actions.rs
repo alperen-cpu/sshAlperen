@@ -43,6 +43,9 @@ pub mod win {
     /// Başlıktaki parçacık menüsünü açar (ADR 0015).
     pub const SNIPPETS: &str = "snippets";
     pub const MANAGE_SNIPPETS: &str = "manage-snippets";
+    /// Uygulamada kayıtlı hostları dosyaya yazar / dosyadan ekler (ADR 0025).
+    pub const EXPORT_HOSTS: &str = "export-hosts";
+    pub const IMPORT_HOSTS: &str = "import-hosts";
     /// Odaktaki bölmeye (sekmeye) ad verir.
     pub const RENAME_TAB: &str = "rename-tab";
     /// Odaktaki bölmede "Terminalde bul" çubuğu.
