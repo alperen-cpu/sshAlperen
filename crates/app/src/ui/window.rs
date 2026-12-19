@@ -972,6 +972,13 @@ impl Window {
                     return false;
                 };
                 group.insert(&pane, &part, edge);
+                // Bölmeleri taşınan sekme boş kaldı: şeritten de kalkar.
+                if let Some(tab) = win.tab_of(&source) {
+                    win.imp().tab_view.close_page(&tab);
+                }
+                if let Some(tab) = win.tab_of(&group) {
+                    win.imp().tab_view.set_selected_page(&tab);
+                }
                 glib::idle_add_local_once(move || {
                     group.grab_focus();
                 });
