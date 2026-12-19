@@ -850,7 +850,10 @@ impl CardRow {
         if let Some(head) = imp.list_header.get() {
             head.set_visible(header);
         }
-        if list_mode {
+        // Tablo satırları (başlık ve hostlar) aralıksız; bölüm başlığı ve
+        // grup satırı ızgaradaki boşluklarını korur.
+        let table_row = matches!(row, Row::Hosts(_) | Row::LastHosts(_) | Row::ListHeader);
+        if list_mode && table_row {
             self.add_css_class("list-row");
         } else {
             self.remove_css_class("list-row");

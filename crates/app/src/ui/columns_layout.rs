@@ -103,20 +103,25 @@ mod imp {
                     Col::Fr(fr) if total_fr > 0.0 => (free * fr / total_fr).round() as i32,
                     Col::Fr(_) => 0,
                 };
-                child.size_allocate(&gtk::Allocation::new(x, 0, w, height), -1);
+                // Gizli esnek sütun (ör. etiketsiz satırda etiketler) yerini
+                // korur: yoksa sonraki sütunlar başlıkla hizasız kayar.
+                if child.is_visible() {
+                    child.size_allocate(&gtk::Allocation::new(x, 0, w, height), -1);
+                }
                 x += w;
             }
         }
     }
 
-    /// Görünen çocuklar ve sütunları (çocuk sırası = sütun sırası).
+    /// Yer kaplayan çocuklar ve sütunları (çocuk sırası = sütun sırası):
+    /// gizli sabit sütun (seçim kutusu) kapanır, gizli esnek sütun boş kalır.
     fn children(widget: &gtk::Widget) -> impl Iterator<Item = (gtk::Widget, Col)> + use<> {
         let mut out = Vec::new();
         let mut child = widget.first_child();
         let mut index = 0;
         while let Some(c) = child {
             if let Some(col) = HOST_COLUMNS.get(index)
-                && c.is_visible()
+                && (c.is_visible() || matches!(col, Col::Fr(_)))
             {
                 out.push((c.clone(), *col));
             }

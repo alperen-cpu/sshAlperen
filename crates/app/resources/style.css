@@ -1257,6 +1257,11 @@ actionbar.selection-bar menubutton > button:hover {
   background-color: #f3f4f6;
 }
 
+/* Seçim yokken: düğmeler ve "Gruba taşı" menüsü aynı soluklukta. */
+actionbar.selection-bar menubutton:disabled > button {
+  opacity: 0.5;
+}
+
 actionbar.selection-bar button.bar-ghost {
   background-color: transparent;
   box-shadow: inset 0 0 0 1px #374151;
