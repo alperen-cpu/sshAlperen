@@ -26,6 +26,7 @@ pub mod settings;
 pub mod sftp;
 pub mod snippet;
 pub mod snippet_presets;
+pub mod terminal_search;
 pub mod update;
 pub mod validate;
 pub mod vault;

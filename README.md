@@ -17,7 +17,8 @@ yazıldı; Termius'un düzenini GNOME masaüstüne taşır.
   Sunucunun işletim sistemi bağlanınca algılanır, kartta simgesiyle görünür.
 - **Oturumlar:** sekmeler, bölünmüş ekran (sağa/alta), sekmeyi açık oturumun
   kenarına sürükleyerek bölme (önizlemeli), bölmeyi sürükleyip yeniden ayrı
-  sekme yapma. Bağlantı koparsa Enter ile yeniden bağlanma. İstenirse aynı
+  sekme yapma. Bağlantı koparsa Enter ile yeniden bağlanma. Terminalde
+  bul (Ctrl+Shift+F), yazıyı büyüt/küçült (Ctrl+artı/eksi, Ctrl+0). İstenirse aynı
   hosta açılan sekmeler ve SFTP tek bağlantıyı paylaşır (tercihlerde).
   Her ssh oturumunun ekran dökümü saatleriyle kaydedilir (hangi sunucu,
   ne zaman, ne çalıştırıldı, ne çıktı verdi; tercihlerden kapatılabilir);

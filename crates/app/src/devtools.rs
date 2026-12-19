@@ -10,7 +10,9 @@
 //! güncelleme şeridini gösterir; `nav=6` kenar çubuğunda o satırı seçer;
 //! `activate=group-tile:0` o CSS sınıfındaki n. bileşeni etkinleştirir (menü
 //! düğmesinde menüyü açar; açık menüler görüntüye çizilir);
-//! `type=metin` arama kutusuna yazar; `toast=restore` örnek bildirim gösterir;
+//! `type=metin` arama kutusuna yazar; `find-text=metin` odaktaki bölmede
+//! "Terminalde bul" (önce `delay=` ile çıktıyı bekle); `snippet-presets` hazır
+//! parçacıklar penceresi; `toast=restore` örnek bildirim gösterir;
 //! `vault-demo` geçici ev dizininde boş bir kasa açar; `delay=ms` kalan
 //! eylemleri o kadar bekletir; `key-editor=generate` anahtar panelini
 //! örnek doldurup kaydeder; `terminal-demo=exited` terminal durum ekranı; `late:home.new-group`
@@ -193,6 +195,13 @@ fn run_actions(window: &gtk::Window, actions: &str) {
         if action == "snippet-presets" {
             if let Some(list) = find_widget(window.upcast_ref(), "snippet-list") {
                 let _ = list.activate_action("snippets.presets", None);
+            }
+            continue;
+        }
+        // `find-text=metin`: odaktaki bölmede "Terminalde bul" (görüntü için).
+        if action == "find-text" {
+            if let Some(win) = window.downcast_ref::<crate::ui::Window>() {
+                win.show_sample_find(param.as_ref().and_then(|p| p.str()).unwrap_or(""));
             }
             continue;
         }

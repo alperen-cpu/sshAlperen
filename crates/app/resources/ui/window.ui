@@ -294,6 +294,10 @@
         <attribute name="action">win.broadcast-all</attribute>
       </item>
       <item>
+        <attribute name="label">⌕&#x2002;&#x2009;Terminalde bul…</attribute>
+        <attribute name="action">win.find</attribute>
+      </item>
+      <item>
         <attribute name="label">⇩&#x2002;&#x2009;Oturum çıktısını kaydet…</attribute>
         <attribute name="action">win.save-output</attribute>
       </item>

@@ -67,6 +67,26 @@ impl Recording {
     }
 }
 
+thread_local! {
+    /// Terminal yazı boyutu çarpanı (Ctrl+artı/eksi/0); oturum boyunca
+    /// tüm bölmelerde ortak, saklanmaz. Yeni bölmeler bununla açılır.
+    static FONT_SCALE: Cell<f64> = const { Cell::new(1.0) };
+}
+
+pub const FONT_SCALE_MIN: f64 = 0.5;
+pub const FONT_SCALE_MAX: f64 = 3.0;
+
+pub fn font_scale() -> f64 {
+    FONT_SCALE.with(Cell::get)
+}
+
+/// Yeni çarpanı sınırlar içinde kaydeder ve döndürür.
+pub fn set_font_scale(scale: f64) -> f64 {
+    let scale = scale.clamp(FONT_SCALE_MIN, FONT_SCALE_MAX);
+    FONT_SCALE.with(|s| s.set(scale));
+    scale
+}
+
 /// Şu anki saat (`SS:DD:ss`), kayıt satırları için.
 fn clock() -> String {
     glib::DateTime::now_local()
@@ -115,6 +135,10 @@ mod imp {
         pub restart_hooks: RefCell<Vec<Box<dyn Fn()>>>,
         /// Sürekli kayıt açıksa yazılan dosya (ADR 0021 eki).
         pub recording: RefCell<Vec<super::Recording>>,
+        /// "Terminalde bul" çubuğu (Ctrl+Shift+F), sağ üstte.
+        pub find: gtk::Revealer,
+        pub find_entry: gtk::SearchEntry,
+        pub find_status: gtk::Label,
     }
 
     impl std::fmt::Debug for TerminalPage {
@@ -171,6 +195,8 @@ mod imp {
             overlay.add_overlay(&obj.build_connecting());
             overlay.add_overlay(&obj.build_failed());
             overlay.add_overlay(&obj.build_bar());
+            overlay.add_overlay(&obj.build_find());
+            term.set_font_scale(super::font_scale());
             let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
             content.append(&obj.build_header());
             content.append(&overlay);
@@ -594,6 +620,173 @@ impl TerminalPage {
 
     /// Tuvaldeki B: bağlantı bitince altta kart; "Çıktıyı kopyala" ve
     /// "Yeniden bağlan Ctrl+Shift+R".
+    /// Sağ üstte "Terminalde bul" çubuğu: yazdıkça en yakın eşleşme
+    /// (aşağıdan yukarı), Enter / ↑ daha eski, Shift+Enter / ↓ daha yeni,
+    /// Esc kapatır.
+    fn build_find(&self) -> gtk::Revealer {
+        let imp = self.imp();
+        let entry = &imp.find_entry;
+        entry.set_placeholder_text(Some("Terminalde bul"));
+        entry.set_width_chars(22);
+        let status = &imp.find_status;
+        status.add_css_class("find-status");
+        let button = |label: &str, tip: &str| {
+            gtk::Button::builder()
+                .label(label)
+                .tooltip_text(tip)
+                .valign(gtk::Align::Center)
+                .css_classes(["flat", "find-button"])
+                .build()
+        };
+        let older = button("↑", "Önceki (Enter)");
+        let newer = button("↓", "Sonraki (Shift+Enter)");
+        let close = button("✕", "Kapat (Esc)");
+        let row = gtk::Box::builder()
+            .spacing(4)
+            .css_classes(["term-find"])
+            .build();
+        row.append(entry);
+        row.append(status);
+        row.append(&older);
+        row.append(&newer);
+        row.append(&close);
+        let find = &imp.find;
+        find.set_child(Some(&row));
+        find.set_transition_type(gtk::RevealerTransitionType::SlideDown);
+        find.set_halign(gtk::Align::End);
+        find.set_valign(gtk::Align::Start);
+        find.set_reveal_child(false);
+        find.set_visible(false);
+        imp.terminal.search_set_wrap_around(true);
+        entry.connect_search_changed(glib::clone!(
+            #[weak(rename_to = page)]
+            self,
+            move |_| page.find_update()
+        ));
+        entry.connect_activate(glib::clone!(
+            #[weak(rename_to = page)]
+            self,
+            move |_| page.find_step(true)
+        ));
+        entry.connect_stop_search(glib::clone!(
+            #[weak(rename_to = page)]
+            self,
+            move |_| page.hide_find()
+        ));
+        // Shift+Enter: daha yeni eşleşme.
+        let keys = gtk::EventControllerKey::new();
+        keys.connect_key_pressed(glib::clone!(
+            #[weak(rename_to = page)]
+            self,
+            #[upgrade_or]
+            glib::Propagation::Proceed,
+            move |_, key, _, state| {
+                let enter = matches!(key, gdk::Key::Return | gdk::Key::KP_Enter);
+                if enter && state.contains(gdk::ModifierType::SHIFT_MASK) {
+                    page.find_step(false);
+                    glib::Propagation::Stop
+                } else {
+                    glib::Propagation::Proceed
+                }
+            }
+        ));
+        entry.add_controller(keys);
+        older.connect_clicked(glib::clone!(
+            #[weak(rename_to = page)]
+            self,
+            move |_| page.find_step(true)
+        ));
+        newer.connect_clicked(glib::clone!(
+            #[weak(rename_to = page)]
+            self,
+            move |_| page.find_step(false)
+        ));
+        close.connect_clicked(glib::clone!(
+            #[weak(rename_to = page)]
+            self,
+            move |_| page.hide_find()
+        ));
+        find.clone()
+    }
+
+    /// "Terminalde bul" çubuğunu açar; seçili metin varsa onu arar.
+    pub fn show_find(&self) {
+        let imp = self.imp();
+        if let Some(text) = imp
+            .terminal
+            .text_selected(vte4::Format::Text)
+            .filter(|t| !t.is_empty() && !t.contains('\n') && t.len() <= 200)
+        {
+            imp.find_entry.set_text(&text);
+        }
+        imp.find.set_visible(true);
+        imp.find.set_reveal_child(true);
+        imp.find_entry.grab_focus();
+        imp.find_entry.select_region(0, -1);
+        self.find_update();
+    }
+
+    /// Ekran görüntüsü için: çubuğu `text` ile açar.
+    pub fn show_find_text(&self, text: &str) {
+        self.show_find();
+        self.imp().find_entry.set_text(text);
+        self.find_update();
+    }
+
+    fn hide_find(&self) {
+        let imp = self.imp();
+        imp.find.set_reveal_child(false);
+        imp.find.set_visible(false);
+        imp.terminal.search_set_regex(None, 0);
+        imp.terminal.unselect_all();
+        imp.terminal.grab_focus();
+    }
+
+    /// Arama metni değişti: ifade kurulur, en yeni eşleşmeye gidilir.
+    fn find_update(&self) {
+        let imp = self.imp();
+        let term = &imp.terminal;
+        let Some((pattern, flags)) =
+            domain::terminal_search::literal_pattern(&imp.find_entry.text())
+        else {
+            term.search_set_regex(None, 0);
+            term.unselect_all();
+            imp.find_status.set_label("");
+            return;
+        };
+        match vte4::Regex::for_search(&pattern, flags) {
+            Ok(regex) => {
+                term.search_set_regex(Some(&regex), 0);
+                term.unselect_all();
+                self.find_step(true);
+            }
+            Err(e) => {
+                tracing::debug!("arama ifadesi kurulamadı: {e}");
+                imp.find_status.set_label("Geçersiz");
+            }
+        }
+    }
+
+    /// `older`: yukarı (daha eski çıktı), değilse aşağı.
+    fn find_step(&self, older: bool) {
+        let imp = self.imp();
+        if imp.terminal.search_get_regex().is_none() {
+            return;
+        }
+        let found = if older {
+            imp.terminal.search_find_previous()
+        } else {
+            imp.terminal.search_find_next()
+        };
+        imp.find_status
+            .set_label(if found { "" } else { "Bulunamadı" });
+    }
+
+    /// Yazı boyutu çarpanı (Ctrl+artı/eksi/0); pencere tüm bölmelere uygular.
+    pub fn set_font_scale(&self, scale: f64) {
+        self.imp().terminal.set_font_scale(scale);
+    }
+
     fn build_bar(&self) -> gtk::Revealer {
         let imp = self.imp();
         let label = &imp.bar_label;

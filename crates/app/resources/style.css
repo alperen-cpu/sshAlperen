@@ -3558,3 +3558,32 @@ list.snippet-pop-list > row.section-row:hover {
 scrolledwindow.log-view textview {
   font-size: 12px;
 }
+
+/* Terminalde bul çubuğu (terminal her zaman koyu). */
+.term-find {
+  margin: 8px 12px;
+  padding: 4px 6px;
+  border-radius: 10px;
+  background-color: #1b2027;
+  border: 1px solid #2b323c;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+  color: #e6e9ee;
+}
+
+.term-find entry {
+  background-color: #11151a;
+  color: #e6e9ee;
+}
+
+.term-find button.find-button {
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0;
+  color: #e6e9ee;
+}
+
+.term-find .find-status {
+  font-size: 11.5px;
+  color: #f0a3a3;
+  margin: 0 4px;
+}

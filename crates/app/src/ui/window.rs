@@ -91,6 +91,9 @@ mod imp {
     pub struct Window {
         #[template_child]
         pub toast_overlay: TemplateChild<adw::ToastOverlay>,
+        /// Ekrandaki "Yazı boyutu %N" bildirimi: art arda basınca kuyruğa
+        /// yenisi eklenmez, bu güncellenir.
+        pub zoom_toast: std::cell::RefCell<Option<adw::Toast>>,
         #[template_child]
         pub tab_view: TemplateChild<adw::TabView>,
         #[template_child]
@@ -790,6 +793,13 @@ impl Window {
     }
 
     /// Ekran görüntüsü için örnek bildirim (`devtools`): `restore`, `warning`.
+    /// Ekran görüntüsü için: odaktaki bölmede "Terminalde bul" ile `text`.
+    pub fn show_sample_find(&self, text: &str) {
+        if let Some(page) = self.current_session() {
+            page.show_find_text(text);
+        }
+    }
+
     pub fn show_sample_toast(&self, kind: &str) {
         match kind {
             "warning" => self.warning_toast("ssh config: satır 14 okunamadı (+2 uyarı)"),
@@ -1852,8 +1862,8 @@ impl Window {
             ctx.library.update(|lib| lib.mark_used(&key, now));
         }
         let page = TerminalPage::new(spec, command, &ctx.settings.get().terminal);
-        if ctx.settings.get().session_log.enabled {
-            start_session_log(&page);
+        if ctx.settings.get().session_log.enabled && start_session_log(&page) {
+            self.home().logs_changed();
         }
         page.set_env(secrets.env);
         if let Some(token) = secrets.token {
@@ -2245,6 +2255,37 @@ impl Window {
     }
 
     /// Seçili sekmedeki odaktaki oturum (Hostlar sekmesinde `None`).
+    /// Terminal yazı boyutu: `factor` ile çarpılır, `None` sıfırlar. Tüm
+    /// pencerelerdeki bölmelere uygulanır (yeni bölmeler de bununla açılır).
+    fn zoom(&self, factor: Option<f64>) {
+        let current = super::terminal_page::font_scale();
+        let scale = super::terminal_page::set_font_scale(factor.map_or(1.0, |f| current * f));
+        for group in super::session_group::all_groups() {
+            for page in group.pages() {
+                page.set_font_scale(scale);
+            }
+        }
+        if self.current_session().is_none() {
+            return;
+        }
+        let title = format!("Yazı boyutu %{:.0}", scale * 100.0);
+        let imp = self.imp();
+        if let Some(toast) = imp.zoom_toast.borrow().as_ref() {
+            toast.set_title(&title);
+            return;
+        }
+        let toast = adw::Toast::builder().title(&title).timeout(2).build();
+        toast.connect_dismissed(glib::clone!(
+            #[weak(rename_to = win)]
+            self,
+            move |_| {
+                win.imp().zoom_toast.replace(None);
+            }
+        ));
+        imp.toast_overlay.add_toast(toast.clone());
+        imp.zoom_toast.replace(Some(toast));
+    }
+
     fn current_session(&self) -> Option<TerminalPage> {
         self.current_group()?.focused()
     }
@@ -2433,6 +2474,21 @@ impl Window {
                         w.imp().snippets_button.popup();
                     }
                 })
+                .build(),
+            gio::ActionEntry::builder(win::FIND)
+                .activate(|w: &Self, _, _| match w.current_session() {
+                    Some(page) => page.show_find(),
+                    None => w.toast("Önce bir terminal sekmesi seç"),
+                })
+                .build(),
+            gio::ActionEntry::builder(win::ZOOM_IN)
+                .activate(|w: &Self, _, _| w.zoom(Some(1.1)))
+                .build(),
+            gio::ActionEntry::builder(win::ZOOM_OUT)
+                .activate(|w: &Self, _, _| w.zoom(Some(1.0 / 1.1)))
+                .build(),
+            gio::ActionEntry::builder(win::ZOOM_RESET)
+                .activate(|w: &Self, _, _| w.zoom(None))
                 .build(),
             gio::ActionEntry::builder(win::SHOW_LOGS)
                 .activate(|w: &Self, _, _| {
@@ -2968,12 +3024,13 @@ fn output_file_name(page: &TerminalPage, ext: &str) -> String {
 
 /// Otomatik oturum kaydını açar (ADR 0024): yalnızca ssh oturumlarında.
 /// Dosya açılamazsa oturum yine başlar, yalnızca günlüğe uyarı düşer.
-fn start_session_log(page: &TerminalPage) {
+/// Kayıt dosyası açıldıysa `true`.
+fn start_session_log(page: &TerminalPage) -> bool {
     let Some(spec) = page.spec() else {
-        return;
+        return false;
     };
     if matches!(spec, SessionSpec::LocalShell) {
-        return;
+        return false;
     }
     let now = glib::DateTime::now_local().ok();
     let format = |f: &str| {
@@ -2990,7 +3047,11 @@ fn start_session_log(page: &TerminalPage) {
             let header =
                 domain::session_log::header(&title, &address, &format("%Y-%m-%d %H:%M:%S"));
             page.start_session_log(file, path.display().to_string(), &header);
+            true
         }
-        Err(e) => tracing::warn!("oturum kaydı açılamadı: {e}"),
+        Err(e) => {
+            tracing::warn!("oturum kaydı açılamadı: {e}");
+            false
+        }
     }
 }

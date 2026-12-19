@@ -214,14 +214,20 @@ impl LogsPage {
         Some(self.imp().files.borrow().len())
     }
 
-    /// Dizini yeniden okur (sayfa her açıldığında: kayıtlar arka planda büyür).
-    pub fn reload(&self) {
+    /// Yalnızca listeyi yeniler (yeni oturum açıldı); paneldeki kayda dokunmaz.
+    pub fn refresh_list(&self) {
         let files = session_logs::list().unwrap_or_else(|e| {
             tracing::warn!("oturum kayıtları okunamadı: {e}");
             Vec::new()
         });
         self.imp().files.replace(files);
         self.rebuild();
+    }
+
+    /// Dizini ve paneldeki kaydı yeniden okur (sayfa her açıldığında:
+    /// kayıtlar arka planda büyür).
+    pub fn reload(&self) {
+        self.refresh_list();
         // Açık kayıt silinmişse panel kapanır; duruyorsa güncel hali okunur.
         let viewing = self.imp().viewing.borrow().clone();
         if let Some(name) = viewing {

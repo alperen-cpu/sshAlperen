@@ -43,6 +43,12 @@ pub mod win {
     /// Başlıktaki parçacık menüsünü açar (ADR 0015).
     pub const SNIPPETS: &str = "snippets";
     pub const MANAGE_SNIPPETS: &str = "manage-snippets";
+    /// Odaktaki bölmede "Terminalde bul" çubuğu.
+    pub const FIND: &str = "find";
+    /// Terminal yazı boyutu (tüm bölmeler; saklanmaz).
+    pub const ZOOM_IN: &str = "zoom-in";
+    pub const ZOOM_OUT: &str = "zoom-out";
+    pub const ZOOM_RESET: &str = "zoom-reset";
     /// Hostlar sekmesinde "Oturum kayıtları" ekranını açar (ADR 0024).
     pub const SHOW_LOGS: &str = "show-logs";
     /// Seçili sekmede yazılanları tüm bölmelere gönderir (durumlu, `b`).
@@ -149,6 +155,32 @@ pub const SHORTCUTS: &[Shortcut] = &[
         accels: &["<Ctrl><Shift>n"],
         section: GENERAL,
         title: "Yeni host",
+    },
+    Shortcut {
+        action: win::FIND,
+        accels: &["<Ctrl><Shift>f"],
+        section: TERMINAL,
+        title: "Terminalde bul",
+    },
+    // GNOME Terminal'deki gibi Ctrl'li. Ctrl+- kabuğa ^_ (readline geri al)
+    // gönderirdi; geri alma Ctrl+X Ctrl+U ile de yapılır.
+    Shortcut {
+        action: win::ZOOM_IN,
+        accels: &["<Ctrl>plus", "<Ctrl>equal", "<Ctrl>KP_Add"],
+        section: TERMINAL,
+        title: "Yazıyı büyüt",
+    },
+    Shortcut {
+        action: win::ZOOM_OUT,
+        accels: &["<Ctrl>minus", "<Ctrl>KP_Subtract"],
+        section: TERMINAL,
+        title: "Yazıyı küçült",
+    },
+    Shortcut {
+        action: win::ZOOM_RESET,
+        accels: &["<Ctrl>0", "<Ctrl>KP_0"],
+        section: TERMINAL,
+        title: "Yazı boyutunu sıfırla",
     },
     Shortcut {
         action: win::SNIPPETS,

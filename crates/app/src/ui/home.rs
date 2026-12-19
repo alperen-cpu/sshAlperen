@@ -910,6 +910,14 @@ impl HomePage {
         self.show_side(SidePage::Snippets);
     }
 
+    /// Yeni bir oturum kaydı başladı: liste ve kenar çubuğundaki sayı.
+    pub fn logs_changed(&self) {
+        if let Some(logs) = self.imp().logs.get() {
+            logs.refresh_list();
+        }
+        self.rebuild_nav();
+    }
+
     /// Oturum kayıtları ekranı; her açılışta dizin yeniden okunur.
     pub fn show_logs(&self) {
         if let Some(logs) = self.imp().logs.get() {
