@@ -20,7 +20,8 @@ yazıldı; Termius'un düzenini GNOME masaüstüne taşır.
   sekme yapma. Bağlantı koparsa Enter ile yeniden bağlanma. İstenirse aynı
   hosta açılan sekmeler ve SFTP tek bağlantıyı paylaşır (tercihlerde).
   Her ssh oturumunun ekran dökümü saatleriyle kaydedilir (hangi sunucu,
-  ne zaman, ne çalıştırıldı, ne çıktı verdi; tercihlerden kapatılabilir).
+  ne zaman, ne çalıştırıldı, ne çıktı verdi; tercihlerden kapatılabilir);
+  kayıtlar kenar çubuğundaki "Oturum kayıtları" ekranından okunur.
 - **Parçacıklar:** sık yazılan komutlar terminalde Ctrl+Shift+S ile tek
   tıkla yazılır; sistem, ağ, Docker, Kubernetes, web sunucusu ve paket
   işleri için hazır komutlar da aynı menüde hazırdır.

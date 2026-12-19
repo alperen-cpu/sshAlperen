@@ -43,6 +43,8 @@ pub mod win {
     /// Başlıktaki parçacık menüsünü açar (ADR 0015).
     pub const SNIPPETS: &str = "snippets";
     pub const MANAGE_SNIPPETS: &str = "manage-snippets";
+    /// Hostlar sekmesinde "Oturum kayıtları" ekranını açar (ADR 0024).
+    pub const SHOW_LOGS: &str = "show-logs";
     /// Seçili sekmede yazılanları tüm bölmelere gönderir (durumlu, `b`).
     pub const BROADCAST: &str = "broadcast";
     /// Yazılanları tüm sekmelerdeki oturumlara gönderir (durumlu, `b`; ADR 0015 eki).

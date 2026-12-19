@@ -41,3 +41,17 @@ varsayılan açık, Tercihler'den kapatılabilir. Ayar şeması 2'ye çıktı;
 sürüm 1 dosyalarında (0.3.4 kapalı değerini dosyaya yazıyordu) geçişte
 açılır, sürüm 2'de kullanıcının seçimi korunur. Gizli bilgi riski
 "Sonuçlar"daki gibidir; dizin/dosya izinleri ve saklama süresi değişmedi.
+
+## Ek (2026-12-19): Oturum kayıtları ekranı
+Kayıtlar uygulamanın içinden görülür: Hostlar sekmesinde kenar çubuğunda
+"Oturum kayıtları" (☰ › Oturum kayıtları da açar). Liste en yenisi başta;
+sunucu, başlangıç, adres ve boyut dosya başlığından okunur
+(`domain::session_log::parse_header`, okunamazsa dosya adından). Seçilen
+kayıt sağdaki panelde salt okunur gösterilir, "Kayıtta bul" ile aranır;
+"Dosyayı aç" sistemin düzenleyicisinde açar, "Kaydı sil…" onayla siler.
+- Okuma `store::session_logs` (`list`, `read`, `remove`) ile; ad
+  `is_log_file_name`den geçmeyen dosyaya dokunulmaz, silme yalnızca düz
+  dosyada.
+- 64 MB'a varan kayıtlar arayüzü kilitlemesin: en çok 4 MB gösterilir
+  (yarısı baştan, yarısı sondan; `secure_fs::read_private_preview`, aynı
+  sahiplik/izin denetimi), arada not düşülür.

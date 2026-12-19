@@ -62,22 +62,9 @@ pub fn read_private(path: &Path) -> Result<Option<String>, StoreError> {
 
 /// [`read_private`] gibi, ikili içerik için (kasa dosyası).
 pub fn read_private_bytes(path: &Path) -> Result<Option<Vec<u8>>, StoreError> {
-    let file = match File::open(path) {
-        Ok(f) => f,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(e) => return Err(StoreError::io(path, e)),
+    let Some((file, meta)) = open_owned(path)? else {
+        return Ok(None);
     };
-    // Denetimi açılmış dosya üzerinde yap: kontrol ile okuma arasında dosya değiştirilemez.
-    let meta = file.metadata().map_err(|e| StoreError::io(path, e))?;
-    if !meta.is_file() {
-        return Err(insecure(path, "normal dosya değil"));
-    }
-    if meta.uid() != current_uid() {
-        return Err(insecure(path, "başka bir kullanıcıya ait"));
-    }
-    if meta.mode() & GROUP_OTHER_WRITE != 0 {
-        return Err(insecure(path, "başka kullanıcılar yazabiliyor"));
-    }
     if meta.len() > MAX_FILE_SIZE {
         return Err(StoreError::TooLarge {
             path: path.into(),
@@ -90,6 +77,73 @@ pub fn read_private_bytes(path: &Path) -> Result<Option<Vec<u8>>, StoreError> {
         .read_to_end(&mut bytes)
         .map_err(|e| StoreError::io(path, e))?;
     Ok(Some(bytes))
+}
+
+/// Açar ve sahiplik/izin denetimini **açılmış dosya üzerinde** yapar:
+/// kontrol ile okuma arasında dosya değiştirilemez. Dosya yoksa `None`.
+fn open_owned(path: &Path) -> Result<Option<(File, fs::Metadata)>, StoreError> {
+    let file = match File::open(path) {
+        Ok(f) => f,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(StoreError::io(path, e)),
+    };
+    let meta = file.metadata().map_err(|e| StoreError::io(path, e))?;
+    if !meta.is_file() {
+        return Err(insecure(path, "normal dosya değil"));
+    }
+    if meta.uid() != current_uid() {
+        return Err(insecure(path, "başka bir kullanıcıya ait"));
+    }
+    if meta.mode() & GROUP_OTHER_WRITE != 0 {
+        return Err(insecure(path, "başka kullanıcılar yazabiliyor"));
+    }
+    Ok(Some((file, meta)))
+}
+
+/// Büyük olabilen bir dosyanın önizlemesi ([`read_private_preview`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Preview {
+    /// Dosyanın başı.
+    pub head: Vec<u8>,
+    /// Dosya `limit`ten büyükse sonu (aradaki kısım okunmaz).
+    pub tail: Option<Vec<u8>>,
+    /// Dosyanın gerçek boyutu.
+    pub size: u64,
+}
+
+/// [`read_private_bytes`] denetimleriyle, en çok `limit` bayt okur: dosya
+/// büyükse yarısı baştan, yarısı sondan (oturum kayıtları 64 MB olabilir).
+pub fn read_private_preview(path: &Path, limit: u64) -> Result<Option<Preview>, StoreError> {
+    use std::io::{Seek, SeekFrom};
+    let Some((mut file, meta)) = open_owned(path)? else {
+        return Ok(None);
+    };
+    let size = meta.len();
+    let read = |file: &mut File, max: u64| -> Result<Vec<u8>, StoreError> {
+        let mut bytes = Vec::new();
+        file.take(max)
+            .read_to_end(&mut bytes)
+            .map_err(|e| StoreError::io(path, e))?;
+        Ok(bytes)
+    };
+    if size <= limit {
+        let head = read(&mut file, limit)?;
+        return Ok(Some(Preview {
+            head,
+            tail: None,
+            size,
+        }));
+    }
+    let half = limit / 2;
+    let head = read(&mut file, half)?;
+    file.seek(SeekFrom::Start(size - half))
+        .map_err(|e| StoreError::io(path, e))?;
+    let tail = read(&mut file, half)?;
+    Ok(Some(Preview {
+        head,
+        tail: Some(tail),
+        size,
+    }))
 }
 
 /// Yeni bir dosyayı `0600` izinle oluşturup yazar; dosya varsa hata verir

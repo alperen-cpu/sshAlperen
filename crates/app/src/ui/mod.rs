@@ -14,6 +14,7 @@ mod host_grid;
 mod key_card;
 mod key_editor;
 mod keychain_page;
+mod logs_page;
 mod menus;
 mod name_dialog;
 mod palette;
@@ -37,6 +38,7 @@ pub use window::Window;
 pub(crate) fn load_hidden_templates() {
     let _ = gtk::glib::Object::new::<key_editor::KeyEditor>();
     let _ = gtk::glib::Object::new::<snippets_page::SnippetsPage>();
+    let _ = gtk::glib::Object::new::<logs_page::LogsPage>();
     let _ = gtk::glib::Object::new::<name_dialog::NameDialog>();
     let _ = gtk::glib::Object::new::<snippet_presets_dialog::SnippetPresetsDialog>();
     tracing::info!("gizli şablonlar yüklendi");

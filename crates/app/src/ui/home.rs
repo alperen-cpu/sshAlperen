@@ -34,6 +34,7 @@ use super::host_editor::{EditTarget, HostEditor};
 use super::host_grid::{GridContent, HostGrid};
 use super::key_editor::HostNames;
 use super::keychain_page::KeychainPage;
+use super::logs_page::LogsPage;
 use super::snippets_page::SnippetsPage;
 use crate::model::ssh_keys::KeyTools;
 use crate::model::{
@@ -47,6 +48,7 @@ pub enum Nav {
     Hosts(HostFilter),
     Keychain,
     Snippets,
+    Logs,
 }
 
 /// Host ızgarası yerine açık olan yan ekran.
@@ -56,6 +58,7 @@ pub enum SidePage {
     None,
     Keychain,
     Snippets,
+    Logs,
 }
 
 mod imp {
@@ -151,6 +154,7 @@ mod imp {
         pub reach: OnceCell<crate::model::ReachService>,
         pub keychain: OnceCell<KeychainPage>,
         pub snippets: OnceCell<SnippetsPage>,
+        pub logs: OnceCell<LogsPage>,
         /// Anahtarlık ya da parçacık ekranı açık mı?
         pub side_page: Cell<SidePage>,
         /// Tüm hostlar (config + kayıtlı), ada göre sıralı.
@@ -400,6 +404,15 @@ impl HomePage {
         imp.content_stack
             .add_named(&snippets_page, Some("snippets"));
         let _ = imp.snippets.set(snippets_page);
+        let logs_page = LogsPage::new(settings);
+        logs_page.connect_toast(glib::clone!(
+            #[weak]
+            page,
+            move |_, msg| page.toast(msg)
+        ));
+        logs_page.reload();
+        imp.content_stack.add_named(&logs_page, Some("logs"));
+        let _ = imp.logs.set(logs_page);
         snippets.connect_changed(glib::clone!(
             #[weak]
             page,
@@ -720,6 +733,14 @@ impl HomePage {
             None,
         );
         rows.push((row, Some(Nav::Snippets)));
+        let log_count = imp.logs.get().and_then(LogsPage::count);
+        let row = nav_row(
+            Icon::Name("sshalperen-logs-symbolic"),
+            "Oturum kayıtları",
+            log_count,
+            None,
+        );
+        rows.push((row, Some(Nav::Logs)));
 
         let tags = library.tags();
         if !tags.is_empty() {
@@ -761,6 +782,7 @@ impl HomePage {
         let shown = match &*imp.filter.borrow() {
             _ if imp.side_page.get() == SidePage::Keychain => Nav::Keychain,
             _ if imp.side_page.get() == SidePage::Snippets => Nav::Snippets,
+            _ if imp.side_page.get() == SidePage::Logs => Nav::Logs,
             HostFilter::Group(_) => Nav::Hosts(HostFilter::All),
             other => Nav::Hosts(other.clone()),
         };
@@ -806,7 +828,8 @@ impl HomePage {
                 Some(
                     Nav::Hosts(HostFilter::Group(_) | HostFilter::Recent)
                     | Nav::Keychain
-                    | Nav::Snippets,
+                    | Nav::Snippets
+                    | Nav::Logs,
                 )
                 | None => {}
             }
@@ -855,6 +878,7 @@ impl HomePage {
             Some(Nav::Hosts(filter)) => self.show(filter),
             Some(Nav::Keychain) => self.show_keychain(),
             Some(Nav::Snippets) => self.show_snippets(),
+            Some(Nav::Logs) => self.show_logs(),
             None => {}
         }
     }
@@ -886,6 +910,14 @@ impl HomePage {
         self.show_side(SidePage::Snippets);
     }
 
+    /// Oturum kayıtları ekranı; her açılışta dizin yeniden okunur.
+    pub fn show_logs(&self) {
+        if let Some(logs) = self.imp().logs.get() {
+            logs.reload();
+        }
+        self.show_side(SidePage::Logs);
+    }
+
     fn show_side(&self, side: SidePage) {
         self.imp().side_page.set(side);
         self.rebuild_nav();
@@ -913,6 +945,10 @@ impl HomePage {
             }
             SidePage::Snippets => {
                 imp.content_stack.set_visible_child_name("snippets");
+                return;
+            }
+            SidePage::Logs => {
+                imp.content_stack.set_visible_child_name("logs");
                 return;
             }
             SidePage::None => {}

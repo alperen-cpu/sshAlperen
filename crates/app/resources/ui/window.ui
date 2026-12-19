@@ -308,6 +308,10 @@
         <attribute name="action">win.manage-snippets</attribute>
       </item>
       <item>
+        <attribute name="label">≡&#x2002;&#x2009;Oturum kayıtları</attribute>
+        <attribute name="action">win.show-logs</attribute>
+      </item>
+      <item>
         <attribute name="label">↺&#x2002;&#x2009;Önceki oturumları aç</attribute>
         <attribute name="action">win.restore-sessions</attribute>
       </item>

@@ -2434,6 +2434,12 @@ impl Window {
                     }
                 })
                 .build(),
+            gio::ActionEntry::builder(win::SHOW_LOGS)
+                .activate(|w: &Self, _, _| {
+                    w.show_home();
+                    w.home().show_logs();
+                })
+                .build(),
             gio::ActionEntry::builder(win::MANAGE_SNIPPETS)
                 .activate(|w: &Self, _, _| {
                     w.imp().snippets_button.popdown();

@@ -58,9 +58,69 @@ pub fn event(time: &str, text: &str) -> String {
     format!("# {time} {text}\n")
 }
 
+/// Kayıt dosyasının başlığından okunan bilgi (Oturum kayıtları ekranı).
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct HeaderInfo {
+    pub title: String,
+    pub address: String,
+    pub started: String,
+}
+
+/// [`header`]ın yazdığı satırları okur; eksik alan boş kalır. Yalnızca ilk
+/// birkaç satıra bakılır, kontrol karakterleri atılır.
+pub fn parse_header(text: &str) -> HeaderInfo {
+    let clean = |s: &str| -> String {
+        s.trim()
+            .chars()
+            .filter(|c| !c.is_control())
+            .take(200)
+            .collect()
+    };
+    let mut info = HeaderInfo::default();
+    for line in text.lines().take(6) {
+        if let Some(v) = line.strip_prefix("# Oturum: ") {
+            info.title = clean(v);
+        } else if let Some(v) = line.strip_prefix("# Hedef: ") {
+            info.address = clean(v);
+        } else if let Some(v) = line.strip_prefix("# Başlangıç: ") {
+            info.started = clean(v);
+        }
+    }
+    info
+}
+
+/// Başlığı okunamayan dosya için addan: `2026-12-19_101500_web-1.log` →
+/// (`2026-12-19 10:15:00`, `web-1`).
+pub fn parse_file_name(name: &str) -> Option<(String, String)> {
+    let stem = name.strip_suffix(&format!(".{EXTENSION}"))?;
+    let (date, rest) = stem.split_once('_')?;
+    let (time, title) = rest.split_once('_')?;
+    if date.len() != 10 || time.len() != 6 || !time.chars().all(|c| c.is_ascii_digit()) {
+        return None;
+    }
+    let when = format!("{date} {}:{}:{}", &time[0..2], &time[2..4], &time[4..6]);
+    Some((when, title.to_string()))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn header_and_file_name_round_trip() {
+        let text =
+            header("web-1", "deploy@10.0.0.5", "2026-12-19 10:15:00") + &line("10:15:02", "ls");
+        let info = parse_header(&text);
+        assert_eq!(info.title, "web-1");
+        assert_eq!(info.address, "deploy@10.0.0.5");
+        assert_eq!(info.started, "2026-12-19 10:15:00");
+        assert_eq!(parse_header("rastgele\n").title, "");
+        assert_eq!(
+            parse_file_name("2026-12-19_101500_web-1.log"),
+            Some(("2026-12-19 10:15:00".into(), "web-1".into()))
+        );
+        assert_eq!(parse_file_name("notlar.log"), None);
+    }
 
     #[test]
     fn file_names_are_safe() {

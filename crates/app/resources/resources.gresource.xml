@@ -15,6 +15,7 @@
     <file compressed="true" preprocess="xml-stripblanks">ui/file-pane.ui</file>
     <file compressed="true" preprocess="xml-stripblanks">ui/sftp-page.ui</file>
     <file compressed="true" preprocess="xml-stripblanks">ui/snippets-page.ui</file>
+    <file compressed="true" preprocess="xml-stripblanks">ui/logs-page.ui</file>
     <file compressed="true" preprocess="xml-stripblanks">ui/snippets-popover.ui</file>
     <file compressed="true" preprocess="xml-stripblanks">ui/snippet-presets-dialog.ui</file>
     <file compressed="true" preprocess="xml-stripblanks">ui/tab-strip.ui</file>
@@ -36,6 +37,7 @@
     <file preprocess="xml-stripblanks">icons/scalable/actions/sshalperen-folder-symbolic.svg</file>
     <file preprocess="xml-stripblanks">icons/scalable/actions/sshalperen-hosts-symbolic.svg</file>
     <file preprocess="xml-stripblanks">icons/scalable/actions/sshalperen-keychain-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/actions/sshalperen-logs-symbolic.svg</file>
     <file preprocess="xml-stripblanks">icons/scalable/actions/sshalperen-lock-symbolic.svg</file>
     <file preprocess="xml-stripblanks">icons/scalable/actions/sshalperen-menu-symbolic.svg</file>
     <file preprocess="xml-stripblanks">icons/scalable/actions/sshalperen-plus-symbolic.svg</file>

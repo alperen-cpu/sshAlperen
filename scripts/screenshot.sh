@@ -24,6 +24,13 @@ mkdir -p "$WORK/Belgeler" "$WORK/İndirilenler" "$WORK/projeler"
 for f in app-v2.4.1.tar.gz:48M nginx.conf:3K notlar.md:9K ekran.png:640K .bashrc:4K; do
   truncate -s "${f#*:}" "$WORK/${f%%:*}"
 done
+# Oturum kayıtları ekranı için örnek kayıtlar (ADR 0024 biçimi).
+LOGS="$WORK/.local/share/sshalperen/oturum-kayitlari"
+mkdir -p "$LOGS" && chmod 700 "$WORK/.local/share/sshalperen" "$LOGS"
+printf '# sshAlperen oturum kaydı\n# Oturum: web-1\n# Hedef: deploy@10.0.0.5\n# Başlangıç: 2026-12-19 10:15:00\n[10:15:02] deploy@web-1:~$ uptime\n[10:15:02]  10:15:02 up 41 days,  3:12,  1 user,  load average: 0.12, 0.09, 0.05\n[10:15:09] deploy@web-1:~$ sudo systemctl restart nginx\n[10:15:11] deploy@web-1:~$ systemctl is-active nginx\n[10:15:11] active\n# 10:16:40 Bağlantı bitti (çıkış 0)\n# 10:16:40 Oturum kapatıldı\n' > "$LOGS/2026-12-19_101500_web-1.log"
+printf '# sshAlperen oturum kaydı\n# Oturum: db\n# Hedef: postgres@10.0.0.9\n# Başlangıç: 2026-12-18 17:42:10\n[17:42:12] postgres@db:~$ df -h /var/lib/postgresql\n' > "$LOGS/2026-12-18_174210_db.log"
+chmod 600 "$LOGS"/*.log
+touch -d '2026-12-18 17:50' "$LOGS/2026-12-18_174210_db.log"
 # Tasarımın yazı tipleri (yoksa indirilir; yalnızca geçici ev dizinine).
 "$ROOT/scripts/fonts.sh" >/dev/null || true
 if [ -d "$ROOT/target/fonts" ]; then
