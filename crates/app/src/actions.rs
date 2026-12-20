@@ -77,6 +77,77 @@ pub struct Shortcut {
     pub title: &'static str,
 }
 
+/// Eylemi bu kayıtta olmayan (bileşenin kendi bağladığı) kısayollar:
+/// yalnızca kısayollar penceresinde gösterilir.
+#[derive(Debug, Clone, Copy)]
+pub struct Hint {
+    pub accels: &'static str,
+    pub section: &'static str,
+    pub title: &'static str,
+}
+
+/// Sekme geçişleri `AdwTabView`in hazır kısayollarıdır; SFTP kısayolları
+/// `file_pane`de bağlanır.
+pub const HINTS: &[Hint] = &[
+    Hint {
+        accels: "<Ctrl>Page_Up <Ctrl>Page_Down",
+        section: TABS,
+        title: "Önceki / sonraki sekme",
+    },
+    Hint {
+        accels: "<Ctrl>Tab <Ctrl><Shift>Tab",
+        section: TABS,
+        title: "Sekmeler arasında dolaş",
+    },
+    Hint {
+        accels: "<Alt>1...<Alt>9",
+        section: TABS,
+        title: "1.–9. sekmeye geç",
+    },
+    Hint {
+        accels: "<Ctrl><Shift>Page_Up <Ctrl><Shift>Page_Down",
+        section: TABS,
+        title: "Sekmeyi sola / sağa taşı",
+    },
+    Hint {
+        accels: "<Ctrl>f",
+        section: SFTP,
+        title: "Klasörde süz",
+    },
+    Hint {
+        accels: "<Ctrl>l",
+        section: SFTP,
+        title: "Yolu yaz",
+    },
+    Hint {
+        accels: "<Ctrl>h",
+        section: SFTP,
+        title: "Gizli dosyaları göster",
+    },
+    Hint {
+        accels: "<Alt>Up",
+        section: SFTP,
+        title: "Üst klasör",
+    },
+    Hint {
+        accels: "F5",
+        section: SFTP,
+        title: "Yenile",
+    },
+    Hint {
+        accels: "F2",
+        section: SFTP,
+        title: "Yeniden adlandır",
+    },
+    Hint {
+        accels: "Delete",
+        section: SFTP,
+        title: "Sil",
+    },
+];
+
+const TABS: &str = "Sekmeler";
+const SFTP: &str = "SFTP";
 const GENERAL: &str = "Genel";
 const TERMINAL: &str = "Terminal";
 

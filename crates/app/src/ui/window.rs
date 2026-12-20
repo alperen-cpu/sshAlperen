@@ -3362,19 +3362,22 @@ fn mark_toast(title: &impl IsA<gtk::Widget>, class: &'static str) {
 fn shortcuts_dialog() -> adw::ShortcutsDialog {
     let dialog = adw::ShortcutsDialog::new();
     let mut sections: Vec<(&str, adw::ShortcutsSection)> = Vec::new();
-    for shortcut in actions::SHORTCUTS {
-        let section = match sections.iter().find(|(name, _)| *name == shortcut.section) {
+    let registered = actions::SHORTCUTS
+        .iter()
+        .map(|s| (s.section, s.title, s.accels.join(" ")));
+    let hints = actions::HINTS
+        .iter()
+        .map(|h| (h.section, h.title, h.accels.to_string()));
+    for (name, title, accels) in registered.chain(hints) {
+        let section = match sections.iter().find(|(n, _)| *n == name) {
             Some((_, section)) => section.clone(),
             None => {
-                let section = adw::ShortcutsSection::new(Some(shortcut.section));
-                sections.push((shortcut.section, section.clone()));
+                let section = adw::ShortcutsSection::new(Some(name));
+                sections.push((name, section.clone()));
                 section
             }
         };
-        section.add(adw::ShortcutsItem::new(
-            shortcut.title,
-            &shortcut.accels.join(" "),
-        ));
+        section.add(adw::ShortcutsItem::new(title, &accels));
     }
     for (_, section) in sections {
         dialog.add(section);
