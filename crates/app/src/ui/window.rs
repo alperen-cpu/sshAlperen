@@ -188,6 +188,10 @@ impl Window {
         win.setup_sftp();
         win.setup_actions();
         super::menus::style_button(&win.imp().main_menu_button);
+        // Pencerenin sağ kenarında: menü taşmasın, sağ kenarlar hizalı.
+        if let Some(popover) = win.imp().main_menu_button.popover() {
+            popover.set_halign(gtk::Align::End);
+        }
         win.follow_settings();
         win.track_activity();
         win.confirm_close_with_live_sessions();

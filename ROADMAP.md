@@ -70,7 +70,7 @@ iş "ileride" diye koda yarım bırakılmaz; buraya yazılır.
 - [x] Bölmeyi sürükleyip ayrı sekme yapma ya da başka bölmenin kenarına taşıma
 - [x] Kasa ana parolası isteğe bağlı GNOME Anahtarlığı'nda hatırlanır (ADR 0010)
 - [x] Açılışta kasa anahtarlıktan açılırken bağlanılırsa oturum bekler (kasasız başlayıp "Permission denied" vermez)
-- [x] "Ekranı böl" düğmesi kaldırıldı; bölme öğeleri ☰ menüsünde
+- [x] "Ekranı böl" düğmesi kaldırıldı; bölme öğeleri ☰ › Terminal alt menüsünde
 - [x] Bölmeler arasında klavyeyle gezinme (Alt+ok; ADR 0009 eki); bölme düzenini hatırlama (geri açmada; ADR 0016 eki)
 - [x] Anahtar ekleme/düzenleme sağdan açılan panelde (açılır pencere yok)
 - [x] İşletim sistemi algılama her zaman açık (tercihlerdeki anahtar kaldırıldı)
@@ -97,6 +97,7 @@ iş "ileride" diye koda yarım bırakılmaz; buraya yazılır.
 - [x] SFTP: klasörde süzme (Ctrl+F; ad içinde ya da `*.log` kalıbı, Türkçe harf duyarsız; klasör değişince temizlenir)
 - [x] SFTP: İzinler… (chmod; kutular ↔ sekizlik, çoklu seçim; setuid/yapışkan bit korunur, bağlantılarda kapalı)
 - [x] Kısayollar penceresinde sekme geçişleri (AdwTabView) ve SFTP paneli kısayolları da listelenir
+- [x] Ana menü (☰) sadeleşti: terminal işleri "Terminal ▸" alt menüsünde; parçacıklar (kenar çubuğu) ve içe/dışa aktarma ("Yeni host ▾") burada tekrarlanmaz
 - [x] Arka plan sekmesinde yeni çıktı ya da zil: sekmede mavi nokta (görülünce kalkar); zil çaldığında pencere arkadaysa masaüstü bildirimi (yalnızca sekme adı, içerik yok)
 - [x] Sekmeye ad verme: çift tık, sekmenin sağ tık menüsü (Yeniden adlandır…, Terminalde bul…, Sağa böl, Kapat) ya da ☰; bölme başlığında da görünür, ipucunda sunucunun adı; boşsa sunucunun adına döner (`domain::validate::tab_label`); "Önceki oturumları aç" adları da geri getirir (ADR 0016 eki)
 - [x] Host kartı › "Kopyasını oluştur…": bağlantı, ara sunucu, anahtar dosyası, etiketler, yönlendirmeler, grup ve kasadaki parola/anahtar seçimiyle dolu "Yeni host" paneli (favori ve işletim sistemi alınmaz)
@@ -152,7 +153,7 @@ yumuşatma, alt piksel) GTK ile HTML arasında mümkün değil; geri kalanı ayn
 ## Faz 4: Gelişmiş
 
 - [x] Bölmelere yayın: bölünmüş sekmede yazılanlar tüm bölmelere (Ctrl+Shift+B; ADR 0015)
-- [x] Sekmeler arası (birden çok sekmeye) aynı komutu gönderme (☰ › Tüm sekmelere yaz, Ctrl+Alt+Shift+B; ADR 0015 eki)
-- [x] Oturum kaydı (isteğe bağlı, yerel): ☰ › Oturum çıktısını kaydet… (geçmiş + ekran, düz metin, 0600; ADR 0021)
+- [x] Sekmeler arası (birden çok sekmeye) aynı komutu gönderme (☰ › Terminal › Tüm sekmelere yaz, Ctrl+Alt+Shift+B; ADR 0015 eki)
+- [x] Oturum kaydı (isteğe bağlı, yerel): ☰ › Terminal › Oturum çıktısını kaydet… (geçmiş + ekran, düz metin, 0600; ADR 0021)
 - [x] Sürekli, zaman damgalı oturum kaydı (`script` gibi; kullanıcı açar, sekmede ⏺; ADR 0021 eki)
 - [x] Otomatik oturum kayıtları: her ssh oturumunun ekran dökümü, saatli; varsayılan açık (tercihten kapatılır), saklama süresi (ADR 0024)

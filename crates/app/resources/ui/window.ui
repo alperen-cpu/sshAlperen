@@ -171,6 +171,7 @@
                         <property name="valign">center</property>
                         <style>
                           <class name="titlebar-button"/>
+                          <class name="main-menu-button"/>
                         </style>
                       </object>
                     </child>
@@ -271,50 +272,58 @@
   </template>
 
   <!-- Bölünmüş ekran (ADR 0009): kısayollar ve sekmeyi sürükleme de var. -->
+  <!-- Ana menü sade tutulur: terminal işleri tek alt menüde; kenar
+       çubuğunda (Parçacıklar) ya da "Yeni host ▾" menüsünde (içe/dışa
+       aktarma) olanlar burada tekrarlanmaz. -->
   <menu id="main_menu">
     <section>
-      <item>
-        <attribute name="label">◫&#x2002;&#x2009;Sağa böl</attribute>
-        <attribute name="action">win.split-right</attribute>
-      </item>
-      <item>
-        <attribute name="label">⊟&#x2002;&#x2009;Alta böl</attribute>
-        <attribute name="action">win.split-down</attribute>
-      </item>
-      <item>
-        <attribute name="label">⇱&#x2002;&#x2009;Bölmeyi ayrı sekmeye al</attribute>
-        <attribute name="action">win.detach-pane</attribute>
-      </item>
-      <item>
-        <attribute name="label">◉&#x2002;&#x2009;Tüm bölmelere yaz</attribute>
-        <attribute name="action">win.broadcast</attribute>
-      </item>
-      <item>
-        <attribute name="label">◎&#x2002;&#x2009;Tüm sekmelere yaz</attribute>
-        <attribute name="action">win.broadcast-all</attribute>
-      </item>
-      <item>
-        <attribute name="label">✎&#x2002;&#x2009;Sekmeyi yeniden adlandır…</attribute>
-        <attribute name="action">win.rename-tab</attribute>
-      </item>
-      <item>
-        <attribute name="label">⌕&#x2002;&#x2009;Terminalde bul…</attribute>
-        <attribute name="action">win.find</attribute>
-      </item>
-      <item>
-        <attribute name="label">⇩&#x2002;&#x2009;Oturum çıktısını kaydet…</attribute>
-        <attribute name="action">win.save-output</attribute>
-      </item>
-      <item>
-        <attribute name="label">⏺&#x2002;&#x2009;Oturumu sürekli kaydet…</attribute>
-        <attribute name="action">win.record-output</attribute>
-      </item>
-    </section>
-    <section>
-      <item>
-        <attribute name="label">⟨⟩&#x2002;&#x2009;Komut parçacıkları…</attribute>
-        <attribute name="action">win.manage-snippets</attribute>
-      </item>
+      <submenu>
+        <attribute name="label">▤&#x2002;&#x2009;Terminal</attribute>
+      <section>
+        <item>
+          <attribute name="label">◫&#x2002;&#x2009;Sağa böl</attribute>
+          <attribute name="action">win.split-right</attribute>
+        </item>
+        <item>
+          <attribute name="label">⊟&#x2002;&#x2009;Alta böl</attribute>
+          <attribute name="action">win.split-down</attribute>
+        </item>
+        <item>
+          <attribute name="label">⇱&#x2002;&#x2009;Bölmeyi ayrı sekmeye al</attribute>
+          <attribute name="action">win.detach-pane</attribute>
+        </item>
+      </section>
+      <section>
+        <item>
+          <attribute name="label">◉&#x2002;&#x2009;Tüm bölmelere yaz</attribute>
+          <attribute name="action">win.broadcast</attribute>
+        </item>
+        <item>
+          <attribute name="label">◎&#x2002;&#x2009;Tüm sekmelere yaz</attribute>
+          <attribute name="action">win.broadcast-all</attribute>
+        </item>
+      </section>
+      <section>
+        <item>
+          <attribute name="label">✎&#x2002;&#x2009;Sekmeyi yeniden adlandır…</attribute>
+          <attribute name="action">win.rename-tab</attribute>
+        </item>
+        <item>
+          <attribute name="label">⌕&#x2002;&#x2009;Terminalde bul…</attribute>
+          <attribute name="action">win.find</attribute>
+        </item>
+      </section>
+      <section>
+        <item>
+          <attribute name="label">⇩&#x2002;&#x2009;Oturum çıktısını kaydet…</attribute>
+          <attribute name="action">win.save-output</attribute>
+        </item>
+        <item>
+          <attribute name="label">⏺&#x2002;&#x2009;Oturumu sürekli kaydet…</attribute>
+          <attribute name="action">win.record-output</attribute>
+        </item>
+      </section>
+      </submenu>
       <item>
         <attribute name="label">≡&#x2002;&#x2009;Oturum kayıtları</attribute>
         <attribute name="action">win.show-logs</attribute>
@@ -323,13 +332,11 @@
         <attribute name="label">↺&#x2002;&#x2009;Önceki oturumları aç</attribute>
         <attribute name="action">win.restore-sessions</attribute>
       </item>
+    </section>
+    <section>
       <item>
-        <attribute name="label">⇪&#x2002;&#x2009;Hostları içe aktar…</attribute>
-        <attribute name="action">win.import-hosts</attribute>
-      </item>
-      <item>
-        <attribute name="label">⇩&#x2002;&#x2009;Hostları dışa aktar…</attribute>
-        <attribute name="action">win.export-hosts</attribute>
+        <attribute name="label">⚙&#x2002;&#x2009;Tercihler</attribute>
+        <attribute name="action">win.preferences</attribute>
       </item>
       <item>
         <attribute name="label">⌨&#x2002;&#x2009;Klavye kısayolları</attribute>
@@ -337,10 +344,6 @@
       </item>
     </section>
     <section>
-      <item>
-        <attribute name="label">⚙&#x2002;&#x2009;Tercihler</attribute>
-        <attribute name="action">win.preferences</attribute>
-      </item>
       <item>
         <attribute name="label">⇩&#x2002;&#x2009;Güncellemeleri denetle</attribute>
         <attribute name="action">win.check-updates</attribute>
@@ -350,5 +353,5 @@
         <attribute name="action">win.about</attribute>
       </item>
     </section>
-  </menu>
+</menu>
 </interface>
