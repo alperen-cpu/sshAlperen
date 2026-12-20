@@ -3399,6 +3399,11 @@ list.dialog-fields > row:last-child:focus-within {
   font-size: 12px;
 }
 
+/* SFTP › İzinler: sahip/grup/diğer × okuma/yazma/çalıştırma. */
+.perm-grid {
+  padding: 12px 14px;
+}
+
 /* "Bu aktarımdaki hepsine uygula" (SFTP çakışma sorusu). */
 checkbutton.dialog-check {
   font-size: 12.5px;

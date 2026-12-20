@@ -125,7 +125,8 @@ fn remote_entry(name: Vec<u8>, lstat: &Attrs, target: Option<&Attrs>) -> Entry {
         link: lstat.is_symlink(),
         size: attrs.size.unwrap_or(0),
         mtime: attrs.mtime.map(i64::from),
-        mode: attrs.mode(),
+        // Yereldeki gibi özel bitler de (aktarım yine yalnızca 0o777 taşır).
+        mode: attrs.permission_bits(),
     }
 }
 
@@ -270,6 +271,24 @@ impl Location {
                 sftp::display_name(path)
             )),
             None => self.mkdir(path).await,
+        }
+    }
+
+    /// İzinleri değiştirir: `old`un yalnızca `0o777` kısmı `new` olur
+    /// (`domain::permissions::apply`). Bağlantı izlenmez (yerelde); arayüz
+    /// bağlantılarda bu işlemi sunmaz.
+    pub async fn set_permissions(&self, path: &[u8], old: u32, new: u32) -> Result<()> {
+        let mode = domain::permissions::apply(old, new);
+        match self {
+            Location::Local => local_file(path)
+                .set_attribute_uint32(
+                    "unix::mode",
+                    mode,
+                    gio::FileQueryInfoFlags::NOFOLLOW_SYMLINKS,
+                    gio::Cancellable::NONE,
+                )
+                .map_err(err),
+            Location::Remote(c) => c.chmod(path, mode).await.map_err(err),
         }
     }
 
@@ -1070,6 +1089,41 @@ mod tests {
         while transfer.state() == TransferState::Running {
             glib::timeout_future(std::time::Duration::from_millis(5)).await;
         }
+    }
+
+    /// İzinler yerelde ve (sftp-server varsa) uzakta değişir; setuid gibi
+    /// özel bitler korunur.
+    #[test]
+    fn sets_permissions_and_keeps_special_bits() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().expect("geçici dizin");
+        let mode =
+            |p: &std::path::Path| std::fs::metadata(p).unwrap().permissions().mode() & 0o7777;
+        let file = dir.path().join("betik.sh");
+        std::fs::write(&file, b"#!/bin/sh").unwrap();
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o1644)).unwrap();
+        let server = "/usr/lib/openssh/sftp-server";
+        block_on(async {
+            let local = Location::Local;
+            let entry = local.lookup(&bytes(&file)).await.unwrap().unwrap();
+            assert_eq!(entry.mode, Some(0o1644));
+            local
+                .set_permissions(&bytes(&file), entry.mode.unwrap(), 0o755)
+                .await
+                .unwrap();
+            assert_eq!(mode(&file), 0o1755);
+            if std::path::Path::new(server).exists() {
+                let cmd = domain::session::test_command(&[server]);
+                let client = SftpClient::connect(&cmd, &[], Vec::new()).await.unwrap();
+                let remote = Location::Remote(client);
+                let entry = remote.lookup(&bytes(&file)).await.unwrap().unwrap();
+                remote
+                    .set_permissions(&bytes(&file), entry.mode.unwrap(), 0o600)
+                    .await
+                    .unwrap();
+                assert_eq!(mode(&file), 0o1600);
+            }
+        });
     }
 
     /// Bir dizin ağacı yerel ve (sftp-server varsa) uzak yoldan kopyalanır.

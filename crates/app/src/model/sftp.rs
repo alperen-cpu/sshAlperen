@@ -390,6 +390,15 @@ impl SftpClient {
         .await
     }
 
+    /// chmod: `0o7777` bitleri (setuid vb. dahil) olduğu gibi gönderilir.
+    pub async fn chmod(&self, path: &[u8], mode: u32) -> Result<()> {
+        self.status(&Request::SetStat {
+            path: path.to_vec(),
+            attrs: Attrs::with_permissions(mode),
+        })
+        .await
+    }
+
     /// İzinleri ayarlar (`0o777` dışındaki bitler atılır).
     pub async fn set_mode(&self, path: &[u8], mode: u32) -> Result<()> {
         self.status(&Request::SetStat {

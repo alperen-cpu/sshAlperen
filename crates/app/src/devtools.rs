@@ -282,7 +282,7 @@ fn run_actions(window: &gtk::Window, actions: &str) {
             }
             continue;
         }
-        // `sftp-demo=menu|drop|transfers|error|conflict|filter:metin`: SFTP'de sağ tık menüsü,
+        // `sftp-demo=menu|drop|transfers|error|conflict|permissions|filter:metin`: SFTP'de sağ tık menüsü,
         // bırakma hedefi ya da sol panelde süzgeç.
         if action == "sftp-demo" {
             if let Some(win) = window.downcast_ref::<crate::ui::Window>() {

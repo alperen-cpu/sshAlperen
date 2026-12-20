@@ -99,10 +99,24 @@ impl Attrs {
         self.permissions.map(|p| p & 0o777)
     }
 
+    /// İzin bitleri, setuid/setgid/yapışkan bit dahil (`0o7777`).
+    pub fn permission_bits(&self) -> Option<u32> {
+        self.permissions.map(|p| p & 0o7777)
+    }
+
     /// Yalnızca izin bitleri gönderilir (dosya oluştururken).
     pub fn with_mode(mode: u32) -> Self {
         Self {
             permissions: Some(mode & 0o777),
+            ..Self::default()
+        }
+    }
+
+    /// İzinleri değiştirmek için (chmod): setuid/setgid/yapışkan bit de
+    /// gönderilir, böylece korunabilir.
+    pub fn with_permissions(mode: u32) -> Self {
+        Self {
+            permissions: Some(mode & 0o7777),
             ..Self::default()
         }
     }

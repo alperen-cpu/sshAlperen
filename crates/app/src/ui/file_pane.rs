@@ -149,6 +149,7 @@ mod imp {
             klass.install_action("pane.open", None, |p, _, _| p.open_selected());
             klass.install_action("pane.rename", None, |p, _, _| p.ask_rename());
             klass.install_action("pane.delete", None, |p, _, _| p.ask_delete());
+            klass.install_action("pane.permissions", None, |p, _, _| p.ask_permissions());
             klass.install_action("pane.copy-other", None, |p, _, _| {
                 p.emit_by_name::<()>("copy-to-other", &[]);
             });
@@ -1392,6 +1393,9 @@ impl FilePane {
         };
         let one_dir = matches!(selected.as_slice(), [e] if e.kind == EntryKind::Dir);
         let one_file = matches!(selected.as_slice(), [e] if e.kind == EntryKind::File);
+        // Bağlantının izni hedefinkidir; karışıklık olmasın diye sunulmaz.
+        let permissions =
+            !selected.is_empty() && selected.iter().all(|e| !e.link && e.mode.is_some());
         let selected = selected.len();
         for (name, enabled) in [
             ("pane.up", ready),
@@ -1401,6 +1405,7 @@ impl FilePane {
             ("pane.open", one_dir),
             ("pane.rename", selected == 1),
             ("pane.delete", selected > 0),
+            ("pane.permissions", permissions),
             ("pane.copy-other", selected > 0),
             ("pane.open-local", one_file),
         ] {
@@ -1602,6 +1607,182 @@ impl FilePane {
         );
     }
 
+    /// İzinler (chmod): okuma/yazma/çalıştırma kutuları ve sekizlik değer
+    /// birbirini izler. Birden çok öğede hepsine aynı izin uygulanır;
+    /// klasörlerin içi değişmez.
+    fn ask_permissions(&self) {
+        use domain::permissions::{self, WHAT, WHO};
+        let Some(location) = self.location() else {
+            return;
+        };
+        let entries: Vec<Entry> = self
+            .selected_entries()
+            .into_iter()
+            .filter(|e| !e.link && e.mode.is_some())
+            .collect();
+        let Some(first) = entries.first() else {
+            return;
+        };
+        let initial = first.mode.unwrap_or(0) & permissions::MASK;
+        let body = match entries.as_slice() {
+            [one] => format!(
+                "“{}” · şu an {} ({})",
+                one.display_name(),
+                permissions::octal(initial),
+                permissions::symbolic(initial)
+            ),
+            many => format!("{} öğeye aynı izinler uygulanır.", many.len()),
+        };
+        let dialog = ConfirmDialog::new("⚿", Tone::Neutral, "İzinler", &body);
+        let grid = gtk::Grid::builder()
+            .row_spacing(6)
+            .column_spacing(14)
+            .css_classes(["dialog-box", "perm-grid"])
+            .build();
+        for (what, title) in WHAT.iter().enumerate() {
+            grid.attach(
+                &gtk::Label::builder()
+                    .label(*title)
+                    .css_classes(["caption-label"])
+                    .build(),
+                what as i32 + 1,
+                0,
+                1,
+                1,
+            );
+        }
+        let mut checks = Vec::with_capacity(9);
+        for (who, title) in WHO.iter().enumerate() {
+            grid.attach(
+                &gtk::Label::builder()
+                    .label(*title)
+                    .xalign(0.0)
+                    .hexpand(true)
+                    .build(),
+                0,
+                who as i32 + 1,
+                1,
+                1,
+            );
+            for (what, action) in WHAT.iter().enumerate() {
+                let check = gtk::CheckButton::builder()
+                    .halign(gtk::Align::Center)
+                    .active(initial & permissions::bit(who, what) != 0)
+                    .tooltip_text(format!("{title} · {action}"))
+                    .build();
+                grid.attach(&check, what as i32 + 1, who as i32 + 1, 1, 1);
+                checks.push((permissions::bit(who, what), check));
+            }
+        }
+        dialog.add_extra(&grid);
+        let entry = gtk::Entry::builder()
+            .text(permissions::octal(initial))
+            .max_length(3)
+            .width_chars(5)
+            .activates_default(true)
+            .css_classes(["dialog-mono"])
+            .build();
+        let symbolic = gtk::Label::builder()
+            .label(permissions::symbolic(initial))
+            .xalign(0.0)
+            .hexpand(true)
+            .css_classes(["dialog-mono", "dim-label"])
+            .build();
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 10);
+        row.append(&gtk::Label::new(Some("Sekizlik")));
+        row.append(&entry);
+        row.append(&symbolic);
+        dialog.add_extra(&row);
+        if entries.iter().any(Entry::is_real_dir) {
+            dialog.set_note("Klasörlerin içindekiler değişmez.");
+        }
+        dialog.add_response("cancel", "Vazgeç", Look::Plain);
+        dialog.add_response("apply", "Uygula", Look::Primary);
+        dialog.set_close_response("cancel");
+        let checks = Rc::new(checks);
+        let syncing = Rc::new(Cell::new(false));
+        // Kutular → sekizlik.
+        for (_, check) in checks.iter() {
+            let (checks, syncing, entry) = (checks.clone(), syncing.clone(), entry.clone());
+            check.connect_toggled(move |_| {
+                if syncing.replace(true) {
+                    return;
+                }
+                let mode = checks
+                    .iter()
+                    .filter(|(_, c)| c.is_active())
+                    .fold(0, |m, (bit, _)| m | bit);
+                entry.set_text(&permissions::octal(mode));
+                syncing.set(false);
+            });
+        }
+        // Sekizlik → kutular, simge ve düğme.
+        entry.connect_changed(glib::clone!(
+            #[weak]
+            dialog,
+            #[weak]
+            symbolic,
+            #[strong]
+            checks,
+            #[strong]
+            syncing,
+            move |entry| match permissions::parse_octal(&entry.text()) {
+                Ok(mode) => {
+                    symbolic.set_label(&permissions::symbolic(mode));
+                    dialog.set_error(None);
+                    dialog.set_response_enabled("apply", true);
+                    if !syncing.replace(true) {
+                        for (bit, check) in checks.iter() {
+                            check.set_active(mode & bit != 0);
+                        }
+                        syncing.set(false);
+                    }
+                }
+                Err(_) => {
+                    dialog.set_error(Some("Üç rakam (0–7) yaz, ör. 644 ya da 755"));
+                    dialog.set_response_enabled("apply", false);
+                }
+            }
+        ));
+        let dir = self.dir();
+        dialog.connect_response(glib::clone!(
+            #[weak(rename_to = pane)]
+            self,
+            #[weak]
+            entry,
+            move |_, response| {
+                if response != "apply" {
+                    return;
+                }
+                let Ok(mode) = permissions::parse_octal(&entry.text()) else {
+                    return;
+                };
+                let (location, dir, entries) = (location.clone(), dir.clone(), entries.clone());
+                glib::spawn_future_local(glib::clone!(
+                    #[weak]
+                    pane,
+                    async move {
+                        for e in &entries {
+                            let path = sftp::join(&dir, &e.name);
+                            if let Err(err) = location
+                                .set_permissions(&path, e.mode.unwrap_or(0), mode)
+                                .await
+                            {
+                                pane.toast(&format!(
+                                    "“{}” izinleri değiştirilemedi: {err}",
+                                    e.display_name()
+                                ));
+                                break;
+                            }
+                        }
+                        pane.after_change();
+                    }
+                ));
+            }
+        ));
+        dialog.present(Some(self));
+    }
+
     fn ask_delete(&self) {
         let Some(location) = self.location() else {
             return;
@@ -1799,6 +1980,7 @@ fn context_menu() -> gio::Menu {
     main.append_item(&item("→", "Karşı panele kopyala", "pane.copy-other"));
     main.append_item(&item("✎", "Yeniden adlandır…", "pane.rename"));
     main.append_item(&item("+", "Yeni klasör…", "pane.new-folder"));
+    main.append_item(&item("⚿", "İzinler…", "pane.permissions"));
     let custom = gio::MenuItem::new(None, None);
     custom.set_attribute_value("custom", Some(&"open-local".to_variant()));
     main.append_item(&custom);

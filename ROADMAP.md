@@ -95,6 +95,7 @@ iş "ileride" diye koda yarım bırakılmaz; buraya yazılır.
 - [x] Hostları dışa/içe aktarma (JSON; parola ve anahtar hariç; doğrulama, tekrar eklememe, onay — ADR 0025)
 - [x] Değişkenli parçacıklar: `{{hedef}}` seçilince sorulur, önizlemeli doldurulur; hazır komutlar değişkenli (ADR 0015 eki)
 - [x] SFTP: klasörde süzme (Ctrl+F; ad içinde ya da `*.log` kalıbı, Türkçe harf duyarsız; klasör değişince temizlenir)
+- [x] SFTP: İzinler… (chmod; kutular ↔ sekizlik, çoklu seçim; setuid/yapışkan bit korunur, bağlantılarda kapalı)
 - [x] Arka plan sekmesinde yeni çıktı ya da zil: sekmede mavi nokta (görülünce kalkar); zil çaldığında pencere arkadaysa masaüstü bildirimi (yalnızca sekme adı, içerik yok)
 - [x] Sekmeye ad verme: çift tık, sekmenin sağ tık menüsü (Yeniden adlandır…, Terminalde bul…, Sağa böl, Kapat) ya da ☰; bölme başlığında da görünür, ipucunda sunucunun adı; boşsa sunucunun adına döner (`domain::validate::tab_label`); "Önceki oturumları aç" adları da geri getirir (ADR 0016 eki)
 - [x] Host kartı › "Kopyasını oluştur…": bağlantı, ara sunucu, anahtar dosyası, etiketler, yönlendirmeler, grup ve kasadaki parola/anahtar seçimiyle dolu "Yeni host" paneli (favori ve işletim sistemi alınmaz)

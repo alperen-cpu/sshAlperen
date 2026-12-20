@@ -265,6 +265,11 @@ impl SftpPage {
             ));
             return;
         }
+        if kind == "permissions" {
+            left.show_sample(&[5], false);
+            left.activate_action("pane.permissions", None).ok();
+            return;
+        }
         left.show_sample(&[3, 4], kind == "menu");
         if kind == "drop" {
             right.open_local();

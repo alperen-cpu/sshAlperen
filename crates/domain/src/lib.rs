@@ -21,6 +21,7 @@ pub mod library;
 pub mod name_filter;
 pub mod os;
 pub mod paste;
+pub mod permissions;
 pub mod reach;
 pub mod restore;
 pub mod session;
