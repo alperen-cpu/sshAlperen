@@ -6,13 +6,29 @@
   <requires lib="Adw" version="1.0"/>
   <template class="SshAlperenHostGrid" parent="AdwBin">
     <property name="child">
-      <object class="GtkScrolledWindow" id="scroller">
-        <property name="hscrollbar-policy">never</property>
-        <property name="vexpand">true</property>
+      <object class="GtkOverlay">
         <property name="child">
-          <!-- Yalnızca görünen satırları kuran sanal liste (host_grid.rs: RowsView). -->
-          <object class="SshAlperenRowsView" id="view"/>
+          <object class="GtkScrolledWindow" id="scroller">
+            <property name="hscrollbar-policy">never</property>
+            <property name="vexpand">true</property>
+            <property name="child">
+              <!-- Yalnızca görünen satırları kuran sanal liste (host_grid.rs: RowsView). -->
+              <object class="SshAlperenRowsView" id="view"/>
+            </property>
+          </object>
         </property>
+        <child type="overlay">
+          <!-- Sürükleyerek seçim çerçevesi (boş alandan sürüklenince). -->
+          <object class="GtkBox" id="band">
+            <property name="visible">false</property>
+            <property name="can-target">false</property>
+            <property name="halign">start</property>
+            <property name="valign">start</property>
+            <style>
+              <class name="rubber-band"/>
+            </style>
+          </object>
+        </child>
       </object>
     </property>
   </template>

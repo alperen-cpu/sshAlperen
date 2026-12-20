@@ -199,6 +199,13 @@ fn run_actions(window: &gtk::Window, actions: &str) {
             }
             continue;
         }
+        // `band=x0:y0:x1:y1`: hostlar ızgarasında seçim çerçevesi (görüntü için).
+        if action == "band" {
+            if let Some(win) = window.downcast_ref::<crate::ui::Window>() {
+                win.show_sample_band(param.as_ref().and_then(|p| p.str()).unwrap_or(""));
+            }
+            continue;
+        }
         // `tab-title=ad`: odaktaki bölmeye ad verir (görüntü için).
         if action == "tab-title" {
             if let Some(win) = window.downcast_ref::<crate::ui::Window>() {

@@ -85,6 +85,8 @@ mod imp {
         pub scroller: TemplateChild<gtk::ScrolledWindow>,
         #[template_child]
         pub view: TemplateChild<super::RowsView>,
+        #[template_child]
+        pub band: TemplateChild<gtk::Box>,
         pub content: RefCell<GridContent>,
         /// `all_groups` her değiştiğinde artar (kart menüleri güncel kalsın).
         pub groups_rev: Cell<u64>,
@@ -94,6 +96,12 @@ mod imp {
         pub selection_mode: Cell<bool>,
         /// Seçili hostların kimlikleri (`HostKey::token`).
         pub selected: RefCell<BTreeSet<String>>,
+        /// Seçili grupların adları.
+        pub selected_groups: RefCell<BTreeSet<String>>,
+        /// Sürüklenen seçim çerçevesi (boş alandan başlar).
+        pub drag: RefCell<Option<super::BandDrag>>,
+        /// Çerçeve kenara gelince kaydıran zamanlayıcı.
+        pub autoscroll: RefCell<Option<glib::SourceId>>,
         pub reach: RefCell<Option<Rc<ReachFn>>>,
     }
 
@@ -138,6 +146,8 @@ mod imp {
                         .param_types([String::static_type(), String::static_type()])
                         .build(),
                     Signal::builder("selection-changed").build(),
+                    // Boş alandan sürüklemeye başlandı: seçim kipi açılsın.
+                    Signal::builder("selection-requested").build(),
                 ]
             })
         }
@@ -145,6 +155,7 @@ mod imp {
         fn constructed(&self) {
             self.parent_constructed();
             self.view.imp().grid.set(Some(&*self.obj()));
+            self.obj().setup_band();
         }
     }
 
@@ -204,6 +215,17 @@ impl HostGrid {
     /// Erişilebilirlik ya da seçim değişti: ekrandaki kartlar güncellenir.
     pub fn refresh_cards(&self) {
         self.apply_card_state(&self.imp().view.host_cards());
+        self.apply_group_state(&self.imp().view.group_cards());
+    }
+
+    fn apply_group_state(&self, cards: &[GroupCard]) {
+        let imp = self.imp();
+        let mode = imp.selection_mode.get();
+        let selected = imp.selected_groups.borrow();
+        for card in cards {
+            let on = card.name().is_some_and(|n| selected.contains(n.as_str()));
+            card.set_selection(mode, on);
+        }
     }
 
     /// Kartlara seçim ve erişilebilirlik durumunu uygular.
@@ -226,6 +248,7 @@ impl HostGrid {
         }
         if !on {
             imp.selected.borrow_mut().clear();
+            imp.selected_groups.borrow_mut().clear();
         }
         // Seçim kipinde kart başlığı değişir (onay kutusu): satırlar yeniden ölçülür.
         imp.view.invalidate();
@@ -243,6 +266,19 @@ impl HostGrid {
             .iter()
             .filter(|h| selected.contains(&h.key.token()))
             .cloned()
+            .collect()
+    }
+
+    /// Seçili gruplar, ekrandaki sırayla.
+    pub fn selected_groups(&self) -> Vec<GroupName> {
+        let imp = self.imp();
+        let selected = imp.selected_groups.borrow();
+        imp.content
+            .borrow()
+            .groups
+            .iter()
+            .filter(|g| selected.contains(g.name.as_str()))
+            .map(|g| g.name.clone())
             .collect()
     }
 
@@ -276,11 +312,20 @@ impl HostGrid {
             .iter()
             .map(|h| h.key.token())
             .collect();
+        let groups: BTreeSet<String> = imp
+            .content
+            .borrow()
+            .groups
+            .iter()
+            .map(|g| g.name.to_string())
+            .collect();
         let changed = {
             let mut selected = imp.selected.borrow_mut();
-            let before = selected.len();
+            let mut selected_groups = imp.selected_groups.borrow_mut();
+            let before = selected.len() + selected_groups.len();
             selected.retain(|t| present.contains(t));
-            selected.len() != before
+            selected_groups.retain(|g| groups.contains(g));
+            selected.len() + selected_groups.len() != before
         };
         if changed {
             self.refresh_cards();
@@ -312,6 +357,14 @@ impl HostGrid {
             glib::closure_local!(move |grid: &Self, token: String, group: String| f(
                 grid, &token, &group
             )),
+        );
+    }
+
+    pub fn connect_selection_requested<F: Fn(&Self) + 'static>(&self, f: F) {
+        self.connect_closure(
+            "selection-requested",
+            false,
+            glib::closure_local!(move |grid: &Self| f(grid)),
         );
     }
 
@@ -353,6 +406,22 @@ impl HostGrid {
         imp.rows.replace(rows);
     }
 
+    fn on_group_activated(&self, name: &str) {
+        let imp = self.imp();
+        if !imp.selection_mode.get() {
+            self.emit_by_name::<()>("group-activated", &[&name.to_string()]);
+            return;
+        }
+        {
+            let mut selected = imp.selected_groups.borrow_mut();
+            if !selected.remove(name) {
+                selected.insert(name.to_string());
+            }
+        }
+        self.refresh_cards();
+        self.emit_by_name::<()>("selection-changed", &[]);
+    }
+
     fn on_host_activated(&self, token: &str) {
         let imp = self.imp();
         if !imp.selection_mode.get() {
@@ -367,6 +436,296 @@ impl HostGrid {
         }
         self.refresh_cards();
         self.emit_by_name::<()>("selection-changed", &[]);
+    }
+}
+
+// --- Sürükleyerek seçim ---
+
+/// Kenara bu kadar yaklaşınca liste kayar (piksel).
+const AUTOSCROLL_EDGE: f64 = 28.0;
+/// Bu kadar oynamadan çerçeve başlamaz (tıklama sayılır).
+const BAND_THRESHOLD: f64 = 5.0;
+
+/// Sürüklenen çerçeve. Başlangıç içerik koordinatında (kaydırma dahil)
+/// tutulur: sürüklerken liste kaysa da çerçeve içeriğe yapışık kalır.
+#[derive(Debug, Clone)]
+pub struct BandDrag {
+    start_x: f64,
+    start_y: f64,
+    /// Görünüm koordinatında son imleç konumu.
+    x: f64,
+    y: f64,
+    active: bool,
+    /// Ctrl ile başladıysa önceki seçim korunur.
+    base_hosts: BTreeSet<String>,
+    base_groups: BTreeSet<String>,
+}
+
+/// İki dikdörtgen kesişiyor mu: (x, y, genişlik, yükseklik).
+fn intersects(a: (f64, f64, f64, f64), b: (f64, f64, f64, f64)) -> bool {
+    a.0 < b.0 + b.2 && b.0 < a.0 + a.2 && a.1 < b.1 + b.3 && b.1 < a.1 + a.3
+}
+
+impl HostGrid {
+    fn scroll_value(&self) -> f64 {
+        self.imp().scroller.vadjustment().value()
+    }
+
+    fn setup_band(&self) {
+        let view = self.imp().view.get();
+        let drag = gtk::GestureDrag::builder()
+            .button(gdk::BUTTON_PRIMARY)
+            .build();
+        drag.connect_drag_begin(glib::clone!(
+            #[weak(rename_to = grid)]
+            self,
+            move |gesture, x, y| grid.band_begin(gesture, x, y)
+        ));
+        drag.connect_drag_update(glib::clone!(
+            #[weak(rename_to = grid)]
+            self,
+            move |gesture, dx, dy| {
+                if let Some((x, y)) = gesture.start_point() {
+                    grid.band_update(x + dx, y + dy);
+                }
+            }
+        ));
+        drag.connect_drag_end(glib::clone!(
+            #[weak(rename_to = grid)]
+            self,
+            move |_, _, _| grid.band_end()
+        ));
+        view.add_controller(drag);
+    }
+
+    /// Yalnızca boş alandan ve fareyle başlar: kartın üstünden sürükleme
+    /// hostu gruba taşımak içindir; dokunmatikte sürükleme kaydırır.
+    fn band_begin(&self, gesture: &gtk::GestureDrag, x: f64, y: f64) {
+        let imp = self.imp();
+        let touch = gesture
+            .current_event_device()
+            .is_some_and(|d| d.source() == gdk::InputSource::Touchscreen);
+        let on_card = imp
+            .view
+            .pick(x, y, gtk::PickFlags::DEFAULT)
+            .is_some_and(|w| {
+                std::iter::successors(Some(w), |w| w.parent())
+                    .any(|w| w.is::<HostCard>() || w.is::<GroupCard>())
+            });
+        if touch || on_card {
+            gesture.set_state(gtk::EventSequenceState::Denied);
+            return;
+        }
+        let ctrl = gesture
+            .current_event_state()
+            .contains(gdk::ModifierType::CONTROL_MASK);
+        self.band_start(x, y, ctrl);
+    }
+
+    fn band_start(&self, x: f64, y: f64, ctrl: bool) {
+        let imp = self.imp();
+        let (base_hosts, base_groups) = if ctrl {
+            (
+                imp.selected.borrow().clone(),
+                imp.selected_groups.borrow().clone(),
+            )
+        } else {
+            Default::default()
+        };
+        imp.drag.replace(Some(BandDrag {
+            start_x: x,
+            start_y: y + self.scroll_value(),
+            x,
+            y,
+            active: false,
+            base_hosts,
+            base_groups,
+        }));
+    }
+
+    fn band_update(&self, x: f64, y: f64) {
+        let imp = self.imp();
+        let started = {
+            let mut drag = imp.drag.borrow_mut();
+            let Some(drag) = drag.as_mut() else {
+                return;
+            };
+            drag.x = x;
+            drag.y = y;
+            let moved = (x - drag.start_x)
+                .abs()
+                .max((y + self.scroll_value() - drag.start_y).abs());
+            if !drag.active && moved < BAND_THRESHOLD {
+                return;
+            }
+            !std::mem::replace(&mut drag.active, true)
+        };
+        if started {
+            if !imp.selection_mode.get() {
+                self.emit_by_name::<()>("selection-requested", &[]);
+            }
+            imp.band.set_visible(true);
+        }
+        self.apply_band();
+        self.update_autoscroll();
+    }
+
+    /// Ekran görüntüsü için (`devtools`: `band=x0:y0:x1:y1`): çerçeve
+    /// çizilmiş ve bırakılmamış gibi.
+    pub(crate) fn show_sample_band(&self, from: (f64, f64), to: (f64, f64)) {
+        self.band_start(from.0, from.1, false);
+        self.band_update(to.0, to.1);
+        if let Some(id) = self.imp().autoscroll.take() {
+            id.remove();
+        }
+    }
+
+    fn band_end(&self) {
+        let imp = self.imp();
+        if let Some(id) = imp.autoscroll.take() {
+            id.remove();
+        }
+        imp.band.set_visible(false);
+        let Some(drag) = imp.drag.take() else {
+            return;
+        };
+        // Boş alana tıklama (sürüklemeden): seçim kipinde seçim temizlenir.
+        if !drag.active
+            && imp.selection_mode.get()
+            && drag.base_hosts.is_empty()
+            && drag.base_groups.is_empty()
+            && (!imp.selected.borrow().is_empty() || !imp.selected_groups.borrow().is_empty())
+        {
+            imp.selected.borrow_mut().clear();
+            imp.selected_groups.borrow_mut().clear();
+            self.refresh_cards();
+            self.emit_by_name::<()>("selection-changed", &[]);
+        }
+    }
+
+    /// Çerçeveyi çizer ve içine giren kartları seçer. Ekranda kurulu
+    /// olmayan kartlar (çok yukarıda/aşağıda) son durumlarında kalır.
+    fn apply_band(&self) {
+        let imp = self.imp();
+        let Some(drag) = imp.drag.borrow().clone() else {
+            return;
+        };
+        let value = self.scroll_value();
+        let view = imp.view.get();
+        let (w, h) = (f64::from(view.width()), f64::from(view.height()));
+        let (x, y) = (drag.x.clamp(0.0, w), drag.y.clamp(0.0, h) + value);
+        let rect = (
+            drag.start_x.min(x),
+            drag.start_y.min(y),
+            (drag.start_x - x).abs(),
+            (drag.start_y - y).abs(),
+        );
+        // Çizim: görünür kısmı (görünüm koordinatında).
+        let top = (rect.1 - value).max(0.0);
+        let bottom = (rect.1 + rect.3 - value).min(h);
+        let origin = view
+            .compute_point(self, &gtk::graphene::Point::new(0.0, 0.0))
+            .map_or((0.0, 0.0), |p| (f64::from(p.x()), f64::from(p.y())));
+        let band = &imp.band;
+        band.set_margin_start((origin.0 + rect.0) as i32);
+        band.set_margin_top((origin.1 + top) as i32);
+        band.set_size_request(rect.2.max(1.0) as i32, (bottom - top).max(1.0) as i32);
+
+        // Kartlar son yerleşimdeki kaydırmaya göre durur (kaydırma sürerken
+        // yeni yerleşim bir kare sonra gelir).
+        let laid_out = view.imp().laid_out.get();
+        let bounds = |widget: &gtk::Widget| {
+            widget.compute_bounds(&view).map(|b| {
+                (
+                    f64::from(b.x()),
+                    f64::from(b.y()) + laid_out,
+                    f64::from(b.width()),
+                    f64::from(b.height()),
+                )
+            })
+        };
+        let mut changed = false;
+        {
+            let mut selected = imp.selected.borrow_mut();
+            for card in view.host_cards() {
+                let token = card.token();
+                let inside = bounds(card.upcast_ref()).is_some_and(|b| intersects(rect, b));
+                let want = inside || drag.base_hosts.contains(&token);
+                changed |= if want {
+                    selected.insert(token)
+                } else {
+                    selected.remove(&token)
+                };
+            }
+            let mut groups = imp.selected_groups.borrow_mut();
+            for card in view.group_cards() {
+                let Some(name) = card.name().map(|n| n.to_string()) else {
+                    continue;
+                };
+                let inside = bounds(card.upcast_ref()).is_some_and(|b| intersects(rect, b));
+                let want = inside || drag.base_groups.contains(&name);
+                changed |= if want {
+                    groups.insert(name)
+                } else {
+                    groups.remove(&name)
+                };
+            }
+        }
+        if changed {
+            self.refresh_cards();
+            self.emit_by_name::<()>("selection-changed", &[]);
+        }
+    }
+
+    /// İmleç üst/alt kenardaysa (ya da dışındaysa) liste kayar; çerçeve de büyür.
+    fn update_autoscroll(&self) {
+        let imp = self.imp();
+        let Some(y) = imp.drag.borrow().as_ref().filter(|d| d.active).map(|d| d.y) else {
+            return;
+        };
+        let h = f64::from(imp.view.height());
+        let near = y < AUTOSCROLL_EDGE || y > h - AUTOSCROLL_EDGE;
+        if !near {
+            if let Some(id) = imp.autoscroll.take() {
+                id.remove();
+            }
+            return;
+        }
+        if imp.autoscroll.borrow().is_some() {
+            return;
+        }
+        let id = glib::timeout_add_local(
+            std::time::Duration::from_millis(16),
+            glib::clone!(
+                #[weak(rename_to = grid)]
+                self,
+                #[upgrade_or]
+                glib::ControlFlow::Break,
+                move || {
+                    let imp = grid.imp();
+                    let Some(y) = imp.drag.borrow().as_ref().map(|d| d.y) else {
+                        imp.autoscroll.take();
+                        return glib::ControlFlow::Break;
+                    };
+                    let h = f64::from(imp.view.height());
+                    // Kenardan ne kadar taşarsa o kadar hızlı.
+                    let speed = if y < AUTOSCROLL_EDGE {
+                        -(AUTOSCROLL_EDGE - y).clamp(4.0, 40.0)
+                    } else if y > h - AUTOSCROLL_EDGE {
+                        (y - (h - AUTOSCROLL_EDGE)).clamp(4.0, 40.0)
+                    } else {
+                        imp.autoscroll.take();
+                        return glib::ControlFlow::Break;
+                    };
+                    let adj = imp.scroller.vadjustment();
+                    let max = (adj.upper() - adj.page_size()).max(adj.lower());
+                    adj.set_value((adj.value() + speed).clamp(adj.lower(), max));
+                    grid.apply_band();
+                    glib::ControlFlow::Continue
+                }
+            ),
+        );
+        imp.autoscroll.replace(Some(id));
     }
 }
 
@@ -435,6 +794,8 @@ mod view_imp {
         pub heights: RefCell<[Option<i32>; 4]>,
         /// Yüksekliklerin ölçüldüğü genişlik.
         pub width: Cell<i32>,
+        /// Son yerleşimdeki kaydırma değeri (kartların konumu buna göre).
+        pub laid_out: Cell<f64>,
         /// Tür başına ölçüm satırı (görünmez; yalnızca ölçülür).
         pub probes: RefCell<Vec<super::CardRow>>,
     }
@@ -607,6 +968,17 @@ impl RowsView {
         }
     }
 
+    /// Ekranda kurulu grup kartları.
+    fn group_cards(&self) -> Vec<GroupCard> {
+        self.imp()
+            .pool
+            .borrow()
+            .iter()
+            .filter(|(_, i)| i.is_some())
+            .flat_map(|(row, _)| row.visible_group_cards())
+            .collect()
+    }
+
     /// Ekranda kurulu host kartları.
     fn host_cards(&self) -> Vec<HostCard> {
         self.imp()
@@ -683,6 +1055,7 @@ impl RowsView {
             offset_top = value;
         }
         let top = offset_top as i32;
+        imp.laid_out.set(f64::from(top));
 
         // Görünen satırlar (üstte ve altta birer yedek: klavyeyle gezinirken odak kaybolmasın).
         let mut visible = Vec::new();
@@ -752,6 +1125,15 @@ impl RowsView {
         }
         drop(pool);
         grid.apply_card_state(&fresh);
+        // Çerçeve sürülürken yeni kurulan kartlar da değerlendirilsin
+        // (yerleşimin içinde değil, hemen ardından).
+        if grid.imp().drag.borrow().as_ref().is_some_and(|d| d.active) {
+            glib::idle_add_local_once(glib::clone!(
+                #[weak]
+                grid,
+                move || grid.apply_band()
+            ));
+        }
     }
 }
 
@@ -874,10 +1256,15 @@ impl CardRow {
         }
 
         self.ensure_groups(groups.len());
+        let selected_groups = gimp.selected_groups.borrow();
         for (i, card) in imp.groups.borrow().iter().enumerate() {
             match groups.get(i) {
                 Some(group) => {
                     card.bind(group);
+                    card.set_selection(
+                        gimp.selection_mode.get(),
+                        selected_groups.contains(group.name.as_str()),
+                    );
                     card.set_visible(true);
                 }
                 None => card.set_visible(false),
@@ -924,6 +1311,16 @@ impl CardRow {
         for (i, filler) in imp.fillers.borrow().iter().enumerate() {
             filler.set_visible(i < empty);
         }
+    }
+
+    fn visible_group_cards(&self) -> Vec<GroupCard> {
+        self.imp()
+            .groups
+            .borrow()
+            .iter()
+            .filter(|c| c.is_visible())
+            .cloned()
+            .collect()
     }
 
     /// Görünen host kartları (seçim ve erişilebilirlik güncellemesi için).
@@ -991,7 +1388,7 @@ impl CardRow {
             let grid = imp.grid.clone();
             card.connect_activated(move |card| {
                 if let (Some(grid), Some(name)) = (grid.upgrade(), card.name()) {
-                    grid.emit_by_name::<()>("group-activated", &[&name.to_string()]);
+                    grid.on_group_activated(name.as_str());
                 }
             });
             accept_drops(&card, imp.grid.clone());

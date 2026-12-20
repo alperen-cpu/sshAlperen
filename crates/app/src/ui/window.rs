@@ -742,6 +742,17 @@ impl Window {
     }
 
     /// Ekran görüntüsü için SFTP örnek durumu (`devtools`: `sftp-demo=`).
+    /// `band=x0:y0:x1:y1`: hostlar ızgarasında sürükleyerek seçim (görüntü için).
+    pub fn show_sample_band(&self, spec: &str) {
+        let n: Vec<f64> = spec
+            .split(':')
+            .filter_map(|v| v.trim().parse().ok())
+            .collect();
+        if let [x0, y0, x1, y1] = n[..] {
+            self.home().show_sample_band((x0, y0), (x1, y1));
+        }
+    }
+
     pub fn show_sample_sftp(&self, kind: &str) {
         if let Some(page) = self.imp().sftp.get() {
             page.show_sample(kind);

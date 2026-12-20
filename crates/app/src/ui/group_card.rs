@@ -126,6 +126,16 @@ impl GroupCard {
         }
     }
 
+    /// Seçim kipi: menü düğmesi gizlenir; seçiliyse host kartı gibi vurgulanır.
+    pub fn set_selection(&self, mode: bool, selected: bool) {
+        self.imp().menu_button.set_visible(!mode);
+        if mode && selected {
+            self.add_css_class("selected");
+        } else {
+            self.remove_css_class("selected");
+        }
+    }
+
     pub fn name(&self) -> Option<GroupName> {
         self.imp().name.borrow().clone()
     }

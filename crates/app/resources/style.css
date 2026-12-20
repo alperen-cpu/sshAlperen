@@ -911,6 +911,13 @@ flowbox.host-grid > flowboxchild:hover .host-tile {
 }
 
 /* Seçim kipinde seçili kart. */
+/* Sürükleyerek seçim çerçevesi (hostlar ekranı). */
+.rubber-band {
+  border-radius: 4px;
+  background-color: alpha(var(--ls-accent), 0.12);
+  box-shadow: inset 0 0 0 1px var(--ls-accent);
+}
+
 .host-tile.selected {
   background-color: var(--ls-selected);
   box-shadow: inset 0 0 0 2px var(--ls-accent);

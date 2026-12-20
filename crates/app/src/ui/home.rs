@@ -1137,6 +1137,11 @@ impl HomePage {
         self.imp().grid.clone()
     }
 
+    /// Ekran görüntüsü için: sürüklenen seçim çerçevesi (ızgara koordinatı).
+    pub(crate) fn show_sample_band(&self, from: (f64, f64), to: (f64, f64)) {
+        self.imp().grid.show_sample_band(from, to);
+    }
+
     pub(crate) fn perf_set_selection(&self, on: bool) {
         self.imp().selection_button.set_active(on);
     }
@@ -1185,6 +1190,12 @@ impl HomePage {
             self,
             move |_| page.sync_selection_bar()
         ));
+        // Boş alandan sürükleyerek seçime başlandı.
+        grid.connect_selection_requested(glib::clone!(
+            #[weak(rename_to = page)]
+            self,
+            move |_| page.imp().selection_button.set_active(true)
+        ));
     }
 
     /// Anahtarlık ve parçacıklarda üst çubuk yok (tuvaldeki gibi); kenar
@@ -1231,7 +1242,7 @@ impl HomePage {
     fn update_count(&self) {
         let imp = self.imp();
         let mut text = imp.summary.borrow().clone();
-        let n = imp.grid.selected().len();
+        let n = imp.grid.selected().len() + imp.grid.selected_groups().len();
         if imp.selection_button.is_active() && n > 0 {
             text.push_str(&format!(" · {n} seçili"));
         }
@@ -1243,10 +1254,13 @@ impl HomePage {
     fn sync_selection_bar(&self) {
         self.update_count();
         let selected = self.imp().grid.selected();
+        let groups = self.imp().grid.selected_groups().len();
         let n = selected.len();
-        self.imp().selection_label.set_label(&match n {
-            0 => "Host seçilmedi".to_string(),
-            n => format!("{n} host seçili"),
+        self.imp().selection_label.set_label(&match (n, groups) {
+            (0, 0) => "Host seçilmedi".to_string(),
+            (n, 0) => format!("{n} host seçili"),
+            (0, g) => format!("{g} grup seçili"),
+            (n, g) => format!("{n} host, {g} grup seçili"),
         });
         for action in [
             actions::BULK_GROUP,
@@ -1257,7 +1271,7 @@ impl HomePage {
             self.action_set_enabled(action, n > 0);
         }
         self.imp().bulk_group_button.set_sensitive(n > 0);
-        let deletable = selected.iter().any(|i| matches!(i.key, HostKey::Saved(_)));
+        let deletable = groups > 0 || selected.iter().any(|i| matches!(i.key, HostKey::Saved(_)));
         self.action_set_enabled(actions::BULK_DELETE, deletable);
     }
 
@@ -1361,9 +1375,11 @@ impl HomePage {
     }
 
     /// Yalnızca uygulamada kayıtlı hostlar silinebilir; config hostlarına
-    /// dokunulmaz (ADR 0004).
+    /// dokunulmaz (ADR 0004). Seçili gruplar silinir, içindeki hostlar
+    /// grupsuz kalır (tek grup silmedeki gibi).
     fn ask_bulk_delete(&self) {
         let selected = self.imp().grid.selected();
+        let groups = self.imp().grid.selected_groups();
         let ids: Vec<u64> = selected
             .iter()
             .filter_map(|i| match i.key {
@@ -1371,20 +1387,35 @@ impl HomePage {
                 HostKey::Config(_) => None,
             })
             .collect();
-        if ids.is_empty() {
+        if ids.is_empty() && groups.is_empty() {
             return;
         }
         let skipped = selected.len() - ids.len();
-        let mut body = format!("Uygulamada kayıtlı {} host silinecek.", ids.len());
-        if skipped > 0 {
-            body.push_str(&format!(
-                " Seçimdeki {skipped} host ~/.ssh/config dosyasından geliyor; onlar silinmez."
+        let mut parts = Vec::new();
+        if !ids.is_empty() {
+            parts.push(format!("Uygulamada kayıtlı {} host silinecek.", ids.len()));
+        }
+        if !groups.is_empty() {
+            parts.push(format!(
+                "{} grup silinecek; içlerindeki hostlar grupsuz kalır, silinmez.",
+                groups.len()
             ));
         }
+        if skipped > 0 {
+            parts.push(format!(
+                "Seçimdeki {skipped} host ~/.ssh/config dosyasından geliyor; onlar silinmez."
+            ));
+        }
+        let body = parts.join(" ");
+        let title = if ids.is_empty() {
+            "Gruplar silinsin mi?"
+        } else {
+            "Hostlar silinsin mi?"
+        };
         let library = self.library().clone();
         dialogs::confirm(
             self,
-            "Hostlar silinsin mi?",
+            title,
             &body,
             "Sil",
             glib::clone!(
@@ -1394,6 +1425,9 @@ impl HomePage {
                     library.update(|lib| {
                         for id in &ids {
                             lib.remove_saved(*id);
+                        }
+                        for group in &groups {
+                            lib.delete_group(group);
                         }
                     });
                     // Tek silmedeki gibi: kasa açıksa kimlik bilgileri de gider.
