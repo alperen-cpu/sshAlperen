@@ -42,3 +42,17 @@ bu anahtarların uygulamanın kendisine (şifreli kasaya) alınmasını istedi.
 - Diskteki dosyayı taşımak/silmek: kullanıcının dosyası; başka araçlar
   (ssh-agent, git) da kullanıyor olabilir.
 - Yolu kayıtlı hostta bırakmak: eşitlemede başka cihaza ölü yol giderdi.
+
+## Ek (2026-12-22): çok sayıda anahtar ve parolalı eski anahtarlar
+- 230 dosyalık bir taşımada tarama ~15 sn sürüyor ve ekranda hiçbir şey
+  görünmüyordu (ana döngü tıkanmıyordu ama uygulama donmuş sanıldı); düğmeye
+  yeniden basmak ikinci bir tarama başlatıyordu. Artık tarama penceresi
+  "n / N dosya" ve ilerleme çubuğu gösterir, Vazgeç ile durur; dosyalar
+  6'şar paralel okunur; tarama sürerken ikinci tarama başlamaz. Aynı
+  anahtarın tekrarı tarama bitince parmak iziyle ayıklanır.
+- Parolalı ve yanında `.pub` olmayan anahtarların (eski PEM biçimi: `BEGIN
+  RSA PRIVATE KEY` + `ENCRYPTED`) genel kısmı şifrelidir; parmak izi ancak
+  parolayla çıkar. Bunlar "parolası gerekiyor" diye listelenir ve onay
+  penceresinde tek bir parola alanı çıkar: girilen parola hepsinde denenir,
+  uyanlar kasaya parolasıyla birlikte eklenir. Uymayanlar dosya yolunda
+  kalır, akış yeniden çalıştırılıp başka parolayla alınabilir.

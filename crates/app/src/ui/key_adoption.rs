@@ -4,14 +4,39 @@
 //! kullandığına ve taşımanın nasıl yazılacağına `domain::key_adoption` karar
 //! verir. Diskteki dosyalara ve `~/.ssh/config`e dokunulmaz.
 
+use std::cell::{Cell, RefCell};
+use std::collections::VecDeque;
+use std::future::Future;
+use std::rc::Rc;
+
 use adw::prelude::*;
 use domain::key_adoption::{self, KeyFileUse};
-use domain::{HostEntry, HostKey, HostLabel, KeyId, VaultData, VaultKey};
+use domain::{HostEntry, HostKey, HostLabel, KeyId, Secret, VaultData, VaultKey};
 use gtk::{gio, glib};
 
 use super::confirm_dialog::{ConfirmDialog, Look, Tone};
 use crate::model::ssh_keys::{self, KeyTools};
 use crate::model::{LibraryService, VaultService};
+
+/// Aynı anda en çok bu kadar dosya okunur (her biri birkaç `ssh-keygen`).
+const PARALLEL: usize = 6;
+
+thread_local! {
+    /// Tarama sürüyor: düğmeye yeniden basmak ikinci bir tarama başlatmaz.
+    static RUNNING: Cell<bool> = const { Cell::new(false) };
+}
+
+/// Tarama bitince (ya da yarıda bırakılınca) `RUNNING`i indirir.
+struct Running;
+
+impl Drop for Running {
+    fn drop(&mut self) {
+        RUNNING.set(false);
+    }
+}
+
+/// Kısa sonuç bildirimi.
+type Toast = Rc<dyn Fn(&str)>;
 
 /// Bir dosyanın taranma sonucu.
 enum Outcome {
@@ -19,6 +44,12 @@ enum Outcome {
     New(VaultKey),
     /// Aynı parmak izli anahtar kasada zaten var.
     Existing(KeyId, String),
+    /// Parolalı ve yanında `.pub` yok: parmak izi ancak parolayla çıkar.
+    /// Onay penceresinde girilen parolayla yeniden denenir.
+    Locked {
+        private: Secret,
+        public_hint: Option<String>,
+    },
     /// Okunamadı ya da anahtar değil: neden.
     Failed(String),
 }
@@ -37,6 +68,11 @@ pub fn start(
     config: Vec<HostEntry>,
     toast: impl Fn(&str) + 'static,
 ) {
+    let toast: Toast = Rc::new(toast);
+    if RUNNING.get() {
+        toast("Anahtar dosyaları zaten okunuyor");
+        return;
+    }
     let Some(data) = vault.data() else {
         toast("Önce kasayı aç");
         return;
@@ -46,45 +82,183 @@ pub fn start(
         toast("Diskteki anahtar dosyasını kullanan host yok");
         return;
     }
+    RUNNING.set(true);
+    let running = Running;
+    let progress = Progress::new(uses.len());
+    progress.dialog.present(Some(parent));
     let (parent, library, vault, tools) = (
         parent.clone(),
         library.clone(),
         vault.clone(),
         tools.clone(),
     );
+    let tools_for_confirm = tools.clone();
     glib::spawn_future_local(async move {
-        let mut scanned = Vec::with_capacity(uses.len());
-        // Bu turda eklenen anahtarlar: aynı dosyaya iki farklı yazımla
-        // (`~/.ssh/a`, `/home/u/.ssh/a`) gidilirse bir kez eklensin.
-        let mut fresh: Vec<VaultKey> = Vec::new();
-        for use_ in uses {
-            let outcome = scan(&use_, &data, &fresh, &tools).await;
-            if let Outcome::New(key) = &outcome {
-                fresh.push(key.clone());
-            }
-            scanned.push(Scanned { use_, outcome });
+        let existing = Rc::new(known(&data));
+        let data = Rc::new(data);
+        let step = progress.clone();
+        let stop = progress.clone();
+        let results = parallel(
+            uses,
+            move |use_| {
+                let (data, existing, tools) = (data.clone(), existing.clone(), tools.clone());
+                async move {
+                    let outcome = scan(&use_, &data, &existing, &tools).await;
+                    Scanned { use_, outcome }
+                }
+            },
+            move || step.step(),
+            move || stop.cancelled.get(),
+        )
+        .await;
+        let cancelled = progress.cancelled.get();
+        progress.dialog.close();
+        drop(running);
+        if cancelled {
+            return;
         }
-        confirm(&parent, library, vault, scanned, toast);
+        let mut scanned: Vec<Scanned> = results.into_iter().flatten().collect();
+        dedupe(&mut scanned);
+        confirm(&parent, library, vault, tools_for_confirm, scanned, toast);
     });
+}
+
+/// Tarama sırasında açık duran pencere: kaç dosyanın okunduğu ve "Vazgeç".
+#[derive(Clone)]
+struct Progress {
+    dialog: ConfirmDialog,
+    bar: gtk::ProgressBar,
+    done: Rc<Cell<usize>>,
+    total: usize,
+    cancelled: Rc<Cell<bool>>,
+}
+
+impl Progress {
+    fn new(total: usize) -> Self {
+        let dialog = ConfirmDialog::new(
+            "⚿",
+            Tone::Key,
+            "Anahtar dosyaları okunuyor",
+            &format!("0 / {total} dosya"),
+        );
+        let bar = gtk::ProgressBar::new();
+        dialog.add_extra(&bar);
+        dialog.add_response("cancel", "Vazgeç", Look::Plain);
+        dialog.set_close_response("cancel");
+        let cancelled = Rc::new(Cell::new(false));
+        dialog.connect_response(glib::clone!(
+            #[strong]
+            cancelled,
+            move |_, _| cancelled.set(true)
+        ));
+        Self {
+            dialog,
+            bar,
+            done: Rc::default(),
+            total,
+            cancelled,
+        }
+    }
+
+    fn step(&self) {
+        let done = self.done.get() + 1;
+        self.done.set(done);
+        self.dialog
+            .set_body(&format!("{done} / {} dosya", self.total));
+        self.bar
+            .set_fraction(done as f64 / self.total.max(1) as f64);
+    }
+}
+
+/// Öğeleri en çok `PARALLEL` tanesi aynı anda olacak şekilde işler; sonuçlar
+/// girdinin sırasıyla döner. `stop()` doğru dönünce yeni öğe alınmaz
+/// (alınmamışların yeri `None`).
+async fn parallel<T, R, F, Fut>(
+    items: Vec<T>,
+    work: F,
+    on_done: impl Fn() + 'static,
+    stop: impl Fn() -> bool + 'static,
+) -> Vec<Option<R>>
+where
+    T: 'static,
+    R: 'static,
+    F: Fn(T) -> Fut + 'static,
+    Fut: Future<Output = R> + 'static,
+{
+    let total = items.len();
+    let queue = Rc::new(RefCell::new(
+        items.into_iter().enumerate().collect::<VecDeque<_>>(),
+    ));
+    let slots: Rc<RefCell<Vec<Option<R>>>> =
+        Rc::new(RefCell::new((0..total).map(|_| None).collect()));
+    let work = Rc::new(work);
+    let on_done = Rc::new(on_done);
+    let stop = Rc::new(stop);
+    let workers: Vec<_> = (0..PARALLEL.min(total))
+        .map(|_| {
+            let (queue, slots, work, on_done, stop) = (
+                queue.clone(),
+                slots.clone(),
+                work.clone(),
+                on_done.clone(),
+                stop.clone(),
+            );
+            glib::spawn_future_local(async move {
+                while !stop() {
+                    let Some((i, item)) = queue.borrow_mut().pop_front() else {
+                        break;
+                    };
+                    let result = work(item).await;
+                    slots.borrow_mut()[i] = Some(result);
+                    on_done();
+                }
+            })
+        })
+        .collect();
+    for worker in workers {
+        let _ = worker.await;
+    }
+    std::mem::take(&mut *slots.borrow_mut())
+}
+
+/// Kasadaki bir anahtar: parmak izi, kimlik, ad (özel anahtar kopyalanmaz).
+type Known = (String, KeyId, String);
+
+fn known(data: &VaultData) -> Vec<Known> {
+    data.keys()
+        .into_iter()
+        .map(|k| (k.fingerprint.clone(), k.id.clone(), k.label().to_string()))
+        .collect()
 }
 
 async fn scan(
     use_: &KeyFileUse,
     data: &VaultData,
-    fresh: &[VaultKey],
+    existing: &[Known],
     tools: &KeyTools,
 ) -> Outcome {
     let path = expand_home(&use_.path);
-    let file = gio::File::for_path(&path);
     if !std::path::Path::new(&path).is_file() {
         return Outcome::Failed("dosya bu bilgisayarda yok".into());
     }
-    let (private, public_hint) = match ssh_keys::read_key_file(&file).await {
+    let (private, public_hint) = match ssh_keys::read_key_file(&gio::File::for_path(&path)).await {
         Ok(read) => read,
         Err(e) => return Outcome::Failed(e),
     };
     let passphrase = key_adoption::passphrase_for(use_, data);
-    // Önce kayıtlı parolayla; yanlışsa parolasız (genel anahtar `.pub`ten).
+    identify(&path, private, public_hint, passphrase, existing, tools).await
+}
+
+/// Anahtarı `ssh-keygen` ile doğrular: önce verilen parolayla, olmazsa
+/// parolasız (genel anahtar `.pub`ten). Parmak izi çıkmazsa `Locked`.
+async fn identify(
+    path: &str,
+    private: Secret,
+    public_hint: Option<String>,
+    passphrase: Option<Secret>,
+    existing: &[Known],
+    tools: &KeyTools,
+) -> Outcome {
     let mut info = None;
     let mut used_pass = None;
     if let Some(pass) = &passphrase
@@ -103,22 +277,18 @@ async fn scan(
         },
     };
     let Some(fp) = info.fingerprint else {
-        return Outcome::Failed(
-            "parolalı ve yanında .pub yok; Anahtarlık › Dosyadan içe aktar ile parolasını girerek al"
-                .into(),
-        );
+        return Outcome::Locked {
+            private,
+            public_hint,
+        };
     };
-    let same = |k: &VaultKey| k.fingerprint == fp.fingerprint;
-    if let Some(k) = data.keys().into_iter().find(|k| same(k)) {
-        return Outcome::Existing(k.id.clone(), k.label().to_string());
-    }
-    if let Some(k) = fresh.iter().find(|k| same(k)) {
-        return Outcome::Existing(k.id.clone(), k.label().to_string());
+    if let Some((_, id, label)) = existing.iter().find(|(f, _, _)| *f == fp.fingerprint) {
+        return Outcome::Existing(id.clone(), label.clone());
     }
     let Ok(id) = KeyId::new(&glib::uuid_string_random()) else {
         return Outcome::Failed("anahtar kimliği oluşturulamadı".into());
     };
-    let name = std::path::Path::new(&path)
+    let name = std::path::Path::new(path)
         .file_name()
         .map(|n| n.to_string_lossy().into_owned())
         .unwrap_or_default();
@@ -137,31 +307,74 @@ async fn scan(
     ))
 }
 
+/// Aynı anahtara iki yoldan gidiliyorsa (`~/.ssh/a`, `/home/u/.ssh/a` ya da
+/// kopyası) kasaya bir kez eklenir; sonrakiler onu kullanır.
+fn dedupe(scanned: &mut [Scanned]) {
+    let mut seen: Vec<Known> = Vec::new();
+    for s in scanned.iter_mut() {
+        let Outcome::New(key) = &s.outcome else {
+            continue;
+        };
+        if let Some((_, id, label)) = seen.iter().find(|(fp, _, _)| *fp == key.fingerprint) {
+            s.outcome = Outcome::Existing(id.clone(), label.clone());
+        } else {
+            seen.push((
+                key.fingerprint.clone(),
+                key.id.clone(),
+                key.label().to_string(),
+            ));
+        }
+    }
+}
+
+fn count_hosts<'a>(scanned: impl Iterator<Item = &'a Scanned>) -> usize {
+    scanned.map(|s| s.use_.hosts.len()).sum()
+}
+
+fn is_ok(s: &Scanned) -> bool {
+    matches!(s.outcome, Outcome::New(_) | Outcome::Existing(..))
+}
+
+fn is_locked(s: &Scanned) -> bool {
+    matches!(s.outcome, Outcome::Locked { .. })
+}
+
 fn confirm(
     parent: &gtk::Widget,
     library: LibraryService,
     vault: VaultService,
+    tools: KeyTools,
     scanned: Vec<Scanned>,
-    toast: impl Fn(&str) + 'static,
+    toast: Toast,
 ) {
-    let ok: Vec<&Scanned> = scanned
-        .iter()
-        .filter(|s| !matches!(s.outcome, Outcome::Failed(_)))
-        .collect();
-    let hosts: usize = ok.iter().map(|s| s.use_.hosts.len()).sum();
+    let hosts = count_hosts(scanned.iter().filter(|s| is_ok(s)));
+    let any_ok = scanned.iter().any(is_ok);
+    let locked = scanned.iter().filter(|s| is_locked(s)).count();
     let new_keys = scanned
         .iter()
         .filter(|s| matches!(s.outcome, Outcome::New(_)))
         .count();
-    let body = if ok.is_empty() {
-        "Hiçbir anahtar dosyası okunamadı; aşağıda nedenleri var.".to_string()
-    } else {
+    let mut body = if any_ok {
         format!(
             "{hosts} host kasadaki anahtarı kullanacak ({new_keys} yeni anahtar). Anahtarlar \
              şifreli kasaya kopyalanır; hostlardaki dosya yolu kaldırılır. Diskteki dosyalara \
              ve ~/.ssh/config'e dokunulmaz."
         )
+    } else if locked > 0 {
+        String::new()
+    } else {
+        "Hiçbir anahtar dosyası okunamadı; aşağıda nedenleri var.".to_string()
     };
+    if locked > 0 {
+        if !body.is_empty() {
+            body.push_str("\n\n");
+        }
+        body.push_str(&format!(
+            "{locked} anahtar parolalı ve yanında .pub dosyası yok: parolasını aşağıya yazarsan \
+             onlar da alınır (aynı parolayı kullananlar birlikte). Parola anahtarla birlikte \
+             kasada saklanır."
+        ));
+    }
     let dialog = ConfirmDialog::new("⚿", Tone::Key, "Diskteki anahtarları kasaya al", &body);
     let list = gtk::Box::builder()
         .orientation(gtk::Orientation::Vertical)
@@ -169,13 +382,11 @@ fn confirm(
         .css_classes(["dialog-box"])
         .build();
     for s in &scanned {
-        let hosts = match s.use_.hosts.len() {
-            1 => "1 host".to_string(),
-            n => format!("{n} host"),
-        };
+        let hosts = format!("{} host", s.use_.hosts.len());
         let (mark, detail) = match &s.outcome {
             Outcome::New(_) => ("✓", format!("{hosts} · kasaya eklenecek")),
             Outcome::Existing(_, label) => ("=", format!("{hosts} · anahtarlıkta var: {label}")),
+            Outcome::Locked { .. } => ("⚿", format!("{hosts} · parolalı; parolası gerekiyor")),
             Outcome::Failed(why) => ("✕", format!("{hosts} · {why}")),
         };
         let row = gtk::Box::new(gtk::Orientation::Vertical, 0);
@@ -204,17 +415,112 @@ fn confirm(
         .child(&list)
         .build();
     dialog.add_extra(&scroller);
+    let pass_row = (locked > 0).then(|| {
+        let fields = gtk::ListBox::builder()
+            .selection_mode(gtk::SelectionMode::None)
+            .css_classes(["dialog-fields"])
+            .build();
+        let row = adw::PasswordEntryRow::builder()
+            .title("Parolalı anahtarların parolası")
+            .activates_default(true)
+            .build();
+        fields.append(&row);
+        dialog.add_extra(&fields);
+        row
+    });
     dialog.add_response("cancel", "Vazgeç", Look::Plain);
-    if !ok.is_empty() {
+    if any_ok || locked > 0 {
         dialog.add_response("adopt", "Kasaya al", Look::Primary);
     }
+    // Yalnızca parolalı anahtarlar varsa parola yazılmadan alınacak bir şey yok.
+    if let Some(row) = &pass_row
+        && !any_ok
+    {
+        dialog.set_response_enabled("adopt", false);
+        row.connect_changed(glib::clone!(
+            #[weak]
+            dialog,
+            move |row| dialog.set_response_enabled("adopt", !row.text().is_empty())
+        ));
+    }
     dialog.set_close_response("cancel");
+    let scanned = RefCell::new(Some(scanned));
     dialog.connect_response(move |_, response| {
-        if response == "adopt" {
-            toast(&apply(&library, &vault, &scanned));
+        if response != "adopt" {
+            return;
         }
+        let Some(scanned) = scanned.take() else {
+            return;
+        };
+        let passphrase = pass_row
+            .as_ref()
+            .map(|r| r.text().to_string())
+            .filter(|p| !p.is_empty())
+            .map(Secret::new);
+        finish(
+            library.clone(),
+            vault.clone(),
+            tools.clone(),
+            scanned,
+            passphrase,
+            toast.clone(),
+        );
     });
     dialog.present(Some(parent));
+}
+
+/// Parola girildiyse parolalı anahtarları onunla yeniden dener, sonra yazar.
+fn finish(
+    library: LibraryService,
+    vault: VaultService,
+    tools: KeyTools,
+    mut scanned: Vec<Scanned>,
+    passphrase: Option<Secret>,
+    toast: Toast,
+) {
+    let Some(pass) = passphrase.filter(|_| scanned.iter().any(is_locked)) else {
+        toast(&apply(&library, &vault, &scanned));
+        return;
+    };
+    toast("Parolalı anahtarlar deneniyor…");
+    glib::spawn_future_local(async move {
+        let existing = Rc::new(vault.data().map(|d| known(&d)).unwrap_or_default());
+        let locked: Vec<(usize, String, Secret, Option<String>)> = scanned
+            .iter()
+            .enumerate()
+            .filter_map(|(i, s)| match &s.outcome {
+                Outcome::Locked {
+                    private,
+                    public_hint,
+                } => Some((
+                    i,
+                    expand_home(&s.use_.path),
+                    private.clone(),
+                    public_hint.clone(),
+                )),
+                _ => None,
+            })
+            .collect();
+        let results = parallel(
+            locked,
+            move |(i, path, private, hint)| {
+                let (pass, existing, tools) = (pass.clone(), existing.clone(), tools.clone());
+                async move {
+                    let outcome =
+                        identify(&path, private, hint, Some(pass), &existing, &tools).await;
+                    (i, outcome)
+                }
+            },
+            || {},
+            || false,
+        )
+        .await;
+        for (i, outcome) in results.into_iter().flatten() {
+            scanned[i].outcome = outcome;
+        }
+        dedupe(&mut scanned);
+        toast(&apply(&library, &vault, &scanned));
+    });
 }
 
 /// Önce kasa (anahtarlar ve hostların anahtar seçimi), başarılıysa
@@ -229,9 +535,17 @@ fn apply(library: &LibraryService, vault: &VaultService, scanned: &[Scanned]) ->
                 key.id.clone()
             }
             Outcome::Existing(id, _) => id.clone(),
-            Outcome::Failed(_) => continue,
+            Outcome::Locked { .. } | Outcome::Failed(_) => continue,
         };
         assignments.extend(s.use_.hosts.iter().map(|h| (h.clone(), id.clone())));
+    }
+    let locked = scanned.iter().filter(|s| is_locked(s)).count();
+    let locked_note = match locked {
+        0 => String::new(),
+        n => format!("; {n} parolalı anahtar alınamadı (parola uymadı ya da girilmedi)"),
+    };
+    if assignments.is_empty() {
+        return format!("Hiçbir anahtar alınamadı{locked_note}");
     }
     let added = keys.len();
     let mut saved = Vec::new();
@@ -251,7 +565,7 @@ fn apply(library: &LibraryService, vault: &VaultService, scanned: &[Scanned]) ->
         }
     });
     format!(
-        "{} host kasadaki anahtarı kullanıyor ({added} anahtar eklendi)",
+        "{} host kasadaki anahtarı kullanıyor ({added} anahtar eklendi){locked_note}",
         assignments.len()
     )
 }
