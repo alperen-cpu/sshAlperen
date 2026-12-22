@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Eşitleme tanıtımı, adım 2 (ADR 0027). -->
+<svg xmlns="http://www.w3.org/2000/svg" width="460" height="180" viewBox="0 0 460 180">
+<rect x="60" y="14" width="340" height="156" rx="12" fill="#ffffff" stroke="#d1d5db" stroke-width="1.5"/>
+<rect x="60" y="14" width="110" height="156" rx="12" fill="#f7f8fa"/>
+<rect x="70" y="30" width="80" height="8" rx="4" fill="#d1d5db"/><rect x="70" y="48" width="64" height="8" rx="4" fill="#d1d5db"/>
+<rect x="66" y="64" width="98" height="22" rx="6" fill="#dcf1e9"/><rect x="74" y="71" width="74" height="8" rx="4" fill="#0a7a5c"/>
+<rect x="70" y="96" width="72" height="8" rx="4" fill="#d1d5db"/><rect x="70" y="114" width="56" height="8" rx="4" fill="#d1d5db"/>
+<rect x="186" y="34" width="198" height="44" rx="10" fill="#ffffff" stroke="#0a7a5c" stroke-width="2"/>
+<circle cx="208" cy="56" r="11" fill="#e0f2fe"/><text x="208" y="61" text-anchor="middle" font-family="Inter, sans-serif" font-weight="700" font-size="13" fill="#075985">G</text>
+<rect x="226" y="46" width="86" height="8" rx="4" fill="#111827"/><rect x="226" y="60" width="60" height="6" rx="3" fill="#9ca3af"/>
+<rect x="346" y="48" width="26" height="16" rx="8" fill="#0a7a5c"/><circle cx="364" cy="56" r="6" fill="#ffffff"/>
+<rect x="186" y="88" width="198" height="34" rx="10" fill="#f7f8fa"/><rect x="198" y="101" width="70" height="8" rx="4" fill="#d1d5db"/>
+<rect x="186" y="128" width="198" height="34" rx="10" fill="#f7f8fa"/><rect x="198" y="141" width="90" height="8" rx="4" fill="#d1d5db"/>
+</svg>

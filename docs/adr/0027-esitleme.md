@@ -124,13 +124,32 @@ eşitleme anı, hata ya da çakışma sayısı. Tıklayınca kapalıysa tanıtı
 açıksa Tercihler › Eşitleme.
 
 ### Tanıtım
-Kasa açılınca (yeni oluşturulduysa da) eşitleme kapalıysa bir kez önerilir:
-ne eşitlendiği, adımlar (Çevrim İçi Hesaplar'a Google hesabı, klasör seç,
-öbür bilgisayarda aynı klasör + ana parola), kuruluysa Çevrim İçi
-Hesaplar'ı açan düğme. Diskteki anahtar dosyasını kullanan hostlar varsa
-önce kasaya alınmaları söylenir (dosyalar eşitlenmez). "Daha sonra" sonraki
-açılışta yeniden sorar, "Sorma" (`sync.never_offer`) bir daha sormaz;
-Tercihler › Eşitleme her zaman yerinde.
+Kasa açılınca (yeni oluşturulduysa da) eşitleme kapalıysa bir kez dört
+adımlı, çizimli bir pencere gösterilir (`ui/sync_intro.rs`): ne eşitlenir,
+Google hesabı (kuruluysa Çevrim İçi Hesaplar'ı açan düğme), öbür
+bilgisayarda (bulut renklerinin anlamı), klasörü seç. Diskteki anahtar
+dosyasını kullanan hostlar varsa son adımda "Kasaya al" önerilir (dosyalar
+eşitlenmez). "Daha sonra" sonraki açılışta yeniden sorar, "Bir daha sorma"
+(`sync.never_offer`) sormaz; başlıktaki gri bulut tanıtımı yeniden açar.
+
+### Ağ klasörünün bağlanması
+GNOME'un Google Drive'ı açılışta bağlı olmayabilir (Dosyalar'da açılınca
+bağlanır). Klasör seçilirken GIO adresi de (`sync.folder_uri`, ör.
+`google-drive://…`) saklanır; turda klasör yoksa bu adresle bağlanır
+(`mount_enclosing_volume`), izleyici yeniden kurulur.
+
+### Bilgisayarlar
+Paket, yazan bilgisayarın adını (`name`, bilgisayar adı) ve yazılma anını
+(`written_at`) taşır; "değişiklik yok" karşılaştırması bunları saymaz.
+Tercihler › Eşitleme › Bilgisayarlar öbür bilgisayarları son değişiklik
+anıyla listeler; kullanılmayan bir bilgisayarın paketi klasörden
+kaldırılabilir (hâlâ eşitliyorsa geri gelir). Çakışmalarda kazanan
+bilgisayarın adı yazılır.
+
+### Eksik anahtar dosyası
+Eşitlenen bir host bu bilgisayarda olmayan bir anahtar dosyasını
+gösteriyorsa (kasada kimlik de yoksa) kartında sarı anahtar simgesi, bağlanırken
+bildirim çıkar: dosyanın olduğu bilgisayarda kasaya alınması önerilir.
 
 ## Sonuçlar
 - Bulut sağlayıcısına bağımlılık yok; uygulama ağa çıkmaz.

@@ -1906,6 +1906,18 @@ impl Window {
                 .and_then(|_| os_probe::new_control_socket())
                 .map(domain::Control::Session)
         };
+        // Kasadan anahtar verilmiyor ve dosya bu bilgisayarda yok (ör. host
+        // başka bilgisayardan eşitlendi): ssh anahtarsız dener, nedeni söylenir.
+        if secrets.key_file.is_none()
+            && let Some(file) = spec.identity()
+            && !std::path::Path::new(&super::key_adoption::expand_home(file.as_str())).exists()
+        {
+            self.toast(&format!(
+                "Anahtar dosyası bu bilgisayarda yok: {}. Dosyanın olduğu bilgisayarda \
+                 Anahtarlık › Kasaya al.",
+                file.as_str()
+            ));
+        }
         let command = spec.command(&ctx.programs, control.as_ref());
         // Hostlar ekranı en son bağlanılan hosttan başlar.
         if let Some(key) = spec.host().cloned() {
@@ -2964,21 +2976,7 @@ impl Window {
     fn sync_button_clicked(&self) {
         let ctx = self.ctx();
         if !ctx.sync.is_enabled() && ctx.vault.is_unlocked() {
-            self.imp().sync_offered.set(true);
-            let owner = self.clone();
-            super::sync_ui::offer(
-                self,
-                &ctx.sync,
-                self.disk_key_hosts(),
-                {
-                    let settings = ctx.settings.clone();
-                    move || settings.update(|s| s.sync.never_offer = true)
-                },
-                move |result| match result {
-                    Ok(_) => owner.toast("Eşitleme açıldı"),
-                    Err(e) => owner.toast(&e),
-                },
-            );
+            self.show_sync_intro();
             return;
         }
         let dialog = PreferencesDialog::new(&ctx.settings, &ctx.vault, &ctx.sync);
@@ -3010,19 +3008,34 @@ impl Window {
             );
             return;
         }
+        self.show_sync_intro();
+    }
+
+    /// Eşitleme tanıtımı; seçime göre açma akışı, kasaya alma ya da "sorma".
+    fn show_sync_intro(&self) {
         self.imp().sync_offered.set(true);
-        let settings_service = ctx.settings.clone();
-        let owner = self.clone();
-        super::sync_ui::offer(
-            self,
-            &ctx.sync,
-            self.disk_key_hosts(),
-            move || settings_service.update(|s| s.sync.never_offer = true),
-            move |result| match result {
-                Ok(_) => owner.toast("Eşitleme açıldı"),
-                Err(e) => owner.toast(&e),
-            },
-        );
+        let win = self.downgrade();
+        super::sync_intro::SyncIntro::new(self.disk_key_hosts(), move |choice| {
+            let Some(win) = win.upgrade() else {
+                return;
+            };
+            let ctx = win.ctx();
+            match choice {
+                super::sync_intro::Choice::Folder => {
+                    let owner = win.clone();
+                    super::sync_ui::enable(&win, &ctx.sync, move |result| match result {
+                        Ok(_) => owner.toast("Eşitleme açıldı"),
+                        Err(e) => owner.toast(&e),
+                    });
+                }
+                super::sync_intro::Choice::AdoptKeys => win.home().adopt_keys(),
+                super::sync_intro::Choice::Never => {
+                    ctx.settings.update(|s| s.sync.never_offer = true);
+                }
+                super::sync_intro::Choice::Later => {}
+            }
+        })
+        .present(Some(self));
     }
 
     /// Diskteki (bu bilgisayarda var olan) anahtar dosyasını kullanan host sayısı.

@@ -594,7 +594,7 @@ impl HomePage {
     }
 
     /// "Diskteki anahtarları kasaya al" (ADR 0026).
-    fn adopt_keys(&self) {
+    pub(crate) fn adopt_keys(&self) {
         let Some(keychain) = self.imp().keychain.get() else {
             return;
         };

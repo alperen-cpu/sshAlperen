@@ -63,6 +63,11 @@ mod imp {
         #[template_child]
         pub sync_now_button: TemplateChild<gtk::Button>,
         #[template_child]
+        pub sync_devices_row: TemplateChild<adw::ExpanderRow>,
+        /// Bilgisayarlar listesinin satırları ve gösterilen liste.
+        pub device_rows: std::cell::RefCell<Vec<adw::ActionRow>>,
+        pub shown_peers: std::cell::RefCell<Option<Vec<crate::model::sync_service::Peer>>>,
+        #[template_child]
         pub sync_conflicts_row: TemplateChild<adw::ActionRow>,
         #[template_child]
         pub sync_conflicts_button: TemplateChild<gtk::Button>,
@@ -381,6 +386,8 @@ impl PreferencesDialog {
             .set_sensitive(unlocked && !sync.is_running());
         imp.sync_status_row.set_visible(enabled);
         imp.sync_off_row.set_visible(enabled);
+        imp.sync_devices_row.set_visible(enabled);
+        self.refresh_devices();
         let conflicts = sync.conflict_count();
         imp.sync_conflicts_row.set_visible(enabled && conflicts > 0);
         imp.sync_conflicts_row.set_subtitle(&format!(
@@ -407,6 +414,86 @@ impl PreferencesDialog {
             imp.sync_folder_row
                 .set_subtitle("Kasa kilitli; eşitleme kasayı da taşıdığı için önce kilidi aç");
         }
+    }
+
+    /// "Bilgisayarlar": bu bilgisayar başlıkta, öbürleri son değişiklik
+    /// anıyla; kullanılmayan bilgisayar listeden kaldırılabilir.
+    fn refresh_devices(&self) {
+        let imp = self.imp();
+        let sync = self.sync();
+        let peers = sync.peers();
+        let own = sync.own_name();
+        imp.sync_devices_row
+            .set_subtitle(&glib::markup_escape_text(&match peers.len() {
+                0 => format!("Bu bilgisayar: {own} · başka bilgisayar henüz yok"),
+                n => format!("Bu bilgisayar: {own} · {n} bilgisayar daha"),
+            }));
+        if imp.shown_peers.borrow().as_ref() == Some(&peers) {
+            return;
+        }
+        imp.shown_peers.replace(Some(peers.clone()));
+        for row in imp.device_rows.take() {
+            imp.sync_devices_row.remove(&row);
+        }
+        imp.sync_devices_row.set_enable_expansion(!peers.is_empty());
+        let mut rows = Vec::new();
+        for peer in peers {
+            let when = if peer.written_at > 0 {
+                format!("Son değişiklik: {}", format_time(peer.written_at))
+            } else {
+                "Son değişiklik bilinmiyor".to_string()
+            };
+            let row = adw::ActionRow::builder()
+                .title(glib::markup_escape_text(&peer.title()).as_str())
+                .subtitle(&when)
+                .build();
+            let remove = gtk::Button::builder()
+                .label("Kaldır")
+                .valign(gtk::Align::Center)
+                .css_classes(["prefs-button"])
+                .tooltip_text("Artık kullanılmıyorsa listeden kaldır")
+                .build();
+            let device = peer.device.clone();
+            let title = peer.title();
+            remove.connect_clicked(glib::clone!(
+                #[weak(rename_to = dialog)]
+                self,
+                move |_| dialog.ask_remove_peer(device.clone(), &title)
+            ));
+            row.add_suffix(&remove);
+            imp.sync_devices_row.add_row(&row);
+            rows.push(row);
+        }
+        imp.device_rows.replace(rows);
+    }
+
+    fn ask_remove_peer(&self, device: String, title: &str) {
+        let confirm = super::confirm_dialog::ConfirmDialog::new(
+            "⇄",
+            super::confirm_dialog::Tone::Danger,
+            &format!("{title} kaldırılsın mı?"),
+            "Bu bilgisayarın eşitleme dosyası klasörden silinir; hostlar ve kasa \
+             yerinde kalır. O bilgisayar hâlâ kullanılıyorsa bir sonraki \
+             eşitlemesinde listeye geri gelir.",
+        );
+        confirm.add_response("cancel", "Vazgeç", super::confirm_dialog::Look::Plain);
+        confirm.add_response("ok", "Kaldır", super::confirm_dialog::Look::Danger);
+        confirm.connect_response(glib::clone!(
+            #[weak(rename_to = dialog)]
+            self,
+            move |_, response| {
+                if response != "ok" {
+                    return;
+                }
+                let device = device.clone();
+                glib::spawn_future_local(async move {
+                    if let Err(e) = dialog.sync().remove_peer(&device).await {
+                        dialog.toast(&e);
+                    }
+                });
+            }
+        ));
+        confirm.present(Some(self));
     }
 
     fn service(&self) -> &SettingsService {

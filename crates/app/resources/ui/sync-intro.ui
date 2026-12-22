@@ -1,0 +1,302 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Eşitleme tanıtımı (ADR 0027): dört adım, üstte çizim, altta noktalar.
+     Davranış: src/ui/sync_intro.rs -->
+<interface>
+  <requires lib="gtk" version="4.0"/>
+  <requires lib="libadwaita" version="1.0"/>
+  <template class="SshAlperenSyncIntro" parent="AdwDialog">
+    <property name="content-width">520</property>
+    <property name="content-height">580</property>
+    <property name="default-widget">primary_button</property>
+    <property name="focus-widget">primary_button</property>
+    <property name="title">Eşitleme</property>
+    <style>
+      <class name="ls-dialog"/>
+      <class name="sync-intro"/>
+    </style>
+    <property name="child">
+      <object class="GtkBox">
+        <property name="orientation">vertical</property>
+        <child>
+          <object class="GtkPicture" id="art">
+            <property name="height-request">200</property>
+            <property name="content-fit">scale-down</property>
+            <property name="can-shrink">true</property>
+            <style><class name="sync-intro-art"/></style>
+          </object>
+        </child>
+        <child>
+          <object class="GtkBox">
+            <property name="orientation">vertical</property>
+            <property name="spacing">12</property>
+            <property name="vexpand">true</property>
+            <style><class name="sync-intro-content"/></style>
+            <child>
+              <object class="GtkLabel" id="step_label">
+                <property name="xalign">0</property>
+                <style><class name="sync-intro-step"/></style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkStack" id="stack">
+                <property name="transition-type">crossfade</property>
+                <property name="vhomogeneous">false</property>
+          <child>
+            <object class="GtkStackPage">
+              <property name="name">0</property>
+              <property name="child">
+                <object class="GtkBox">
+                  <property name="orientation">vertical</property>
+                  <property name="spacing">12</property>
+                  <child>
+              <object class="GtkLabel">
+                <property name="label">Hostların her bilgisayarında</property>
+                <property name="xalign">0</property>
+                <property name="wrap">true</property>
+                <style><class name="sync-intro-title"/></style>
+              </object>
+                  </child>
+                  <child>
+              <object class="GtkLabel">
+                <property name="label">Hostlar, gruplar, parçacıklar ve kasadaki parolalar ile anahtarlar başka bilgisayarlarınla eşitlenir. Birinde değiştir, öbüründe birkaç saniyede görünsün.</property>
+                <property name="xalign">0</property>
+                <property name="wrap">true</property>
+                <style><class name="sync-intro-body"/></style>
+              </object>
+                  </child>
+                  <child>
+                    <object class="GtkBox">
+                      <property name="spacing">8</property>
+                      <child><object class="GtkLabel"><property name="label">Hostlar ve gruplar</property><style><class name="sync-chip"/><class name="green"/></style></object></child>
+                      <child><object class="GtkLabel"><property name="label">Parçacıklar</property><style><class name="sync-chip"/><class name="blue"/></style></object></child>
+                      <child><object class="GtkLabel"><property name="label">Kasa: parolalar, anahtarlar</property><style><class name="sync-chip"/><class name="amber"/></style></object></child>
+                    </object>
+                  </child>
+                  <child>
+              <object class="GtkLabel">
+                <property name="label">Tercihler, oturum kayıtları ve ~/.ssh/config bu bilgisayarda kalır.</property>
+                <property name="xalign">0</property>
+                <property name="wrap">true</property>
+                <style><class name="sync-intro-note"/></style>
+              </object>
+                  </child>
+                </object>
+              </property>
+            </object>
+          </child>
+          <child>
+            <object class="GtkStackPage">
+              <property name="name">1</property>
+              <property name="child">
+                <object class="GtkBox">
+                  <property name="orientation">vertical</property>
+                  <property name="spacing">12</property>
+                  <child>
+              <object class="GtkLabel">
+                <property name="label">Google hesabını bağla</property>
+                <property name="xalign">0</property>
+                <property name="wrap">true</property>
+                <style><class name="sync-intro-title"/></style>
+              </object>
+                  </child>
+                  <child>
+              <object class="GtkLabel">
+                <property name="label">Eşitleme Drive'daki bir klasör üzerinden olur; uygulama Google'a kendisi bağlanmaz. GNOME Ayarlar › Çevrim İçi Hesaplar'dan Google hesabını ekle, “Dosyalar” açık kalsın.</property>
+                <property name="xalign">0</property>
+                <property name="wrap">true</property>
+                <style><class name="sync-intro-body"/></style>
+              </object>
+                  </child>
+                  <child>
+                    <object class="GtkBox">
+                      <property name="spacing">12</property>
+                      <child>
+                        <object class="GtkButton" id="accounts_button">
+                          <property name="label">Çevrim İçi Hesaplar'ı aç ↗</property>
+                          <style><class name="prefs-button"/></style>
+                        </object>
+                      </child>
+                      <child>
+              <object class="GtkLabel">
+                <property name="label">Nextcloud ya da Syncthing klasörü de olur.</property>
+                <property name="xalign">0</property>
+                <property name="wrap">true</property>
+                <style><class name="sync-intro-note"/></style>
+              </object>
+                      </child>
+                    </object>
+                  </child>
+                </object>
+              </property>
+            </object>
+          </child>
+          <child>
+            <object class="GtkStackPage">
+              <property name="name">2</property>
+              <property name="child">
+                <object class="GtkBox">
+                  <property name="orientation">vertical</property>
+                  <property name="spacing">12</property>
+                  <child>
+              <object class="GtkLabel">
+                <property name="label">Öbür bilgisayarda</property>
+                <property name="xalign">0</property>
+                <property name="wrap">true</property>
+                <style><class name="sync-intro-title"/></style>
+              </object>
+                  </child>
+                  <child>
+              <object class="GtkLabel">
+                <property name="label">sshAlperen'i kur, aynı klasörü seç ve bu bilgisayarın ana parolasını gir. Listeler birleşir; sonra her değişiklik kendiliğinden gider. Başlıktaki bulut durumu söyler:</property>
+                <property name="xalign">0</property>
+                <property name="wrap">true</property>
+                <style><class name="sync-intro-body"/></style>
+              </object>
+                  </child>
+                  <child>
+                    <object class="GtkBox">
+                      <property name="spacing">6</property>
+                      <property name="homogeneous">true</property>
+                      <child>
+                        <object class="GtkBox">
+                          <property name="orientation">vertical</property>
+                          <property name="spacing">5</property>
+                          <style><class name="sync-legend-cell"/></style>
+                          <child><object class="GtkImage"><property name="icon-name">sshalperen-cloud-off-symbolic</property><property name="pixel-size">20</property><style><class name="sync-state"/><class name="sync-off"/></style></object></child>
+                          <child><object class="GtkLabel"><property name="label">Kapalı</property><style><class name="sync-legend-label"/></style></object></child>
+                        </object>
+                      </child>
+                      <child>
+                        <object class="GtkBox">
+                          <property name="orientation">vertical</property>
+                          <property name="spacing">5</property>
+                          <style><class name="sync-legend-cell"/></style>
+                          <child><object class="GtkImage"><property name="icon-name">sshalperen-cloud-symbolic</property><property name="pixel-size">20</property><style><class name="sync-state"/><class name="sync-ok"/></style></object></child>
+                          <child><object class="GtkLabel"><property name="label">Eşitlendi</property><style><class name="sync-legend-label"/></style></object></child>
+                        </object>
+                      </child>
+                      <child>
+                        <object class="GtkBox">
+                          <property name="orientation">vertical</property>
+                          <property name="spacing">5</property>
+                          <style><class name="sync-legend-cell"/></style>
+                          <child><object class="GtkImage"><property name="icon-name">sshalperen-cloud-symbolic</property><property name="pixel-size">20</property><style><class name="sync-state"/><class name="sync-busy"/></style></object></child>
+                          <child><object class="GtkLabel"><property name="label">Sürüyor</property><style><class name="sync-legend-label"/></style></object></child>
+                        </object>
+                      </child>
+                      <child>
+                        <object class="GtkBox">
+                          <property name="orientation">vertical</property>
+                          <property name="spacing">5</property>
+                          <style><class name="sync-legend-cell"/></style>
+                          <child><object class="GtkImage"><property name="icon-name">sshalperen-cloud-symbolic</property><property name="pixel-size">20</property><style><class name="sync-state"/><class name="sync-locked"/></style></object></child>
+                          <child><object class="GtkLabel"><property name="label">Kasa kilitli</property><style><class name="sync-legend-label"/></style></object></child>
+                        </object>
+                      </child>
+                      <child>
+                        <object class="GtkBox">
+                          <property name="orientation">vertical</property>
+                          <property name="spacing">5</property>
+                          <style><class name="sync-legend-cell"/></style>
+                          <child><object class="GtkImage"><property name="icon-name">sshalperen-cloud-symbolic</property><property name="pixel-size">20</property><style><class name="sync-state"/><class name="sync-error"/></style></object></child>
+                          <child><object class="GtkLabel"><property name="label">Hata</property><style><class name="sync-legend-label"/></style></object></child>
+                        </object>
+                      </child>
+                    </object>
+                  </child>
+                </object>
+              </property>
+            </object>
+          </child>
+          <child>
+            <object class="GtkStackPage">
+              <property name="name">3</property>
+              <property name="child">
+                <object class="GtkBox">
+                  <property name="orientation">vertical</property>
+                  <property name="spacing">12</property>
+                  <child>
+              <object class="GtkLabel">
+                <property name="label">Klasörü seç</property>
+                <property name="xalign">0</property>
+                <property name="wrap">true</property>
+                <style><class name="sync-intro-title"/></style>
+              </object>
+                  </child>
+                  <child>
+              <object class="GtkLabel">
+                <property name="label">Drive'da bir klasör seç (ör. sshalperen). Klasöre yalnızca ana parolanla şifrelenmiş dosyalar yazılır; host adları bile açıkta durmaz.</property>
+                <property name="xalign">0</property>
+                <property name="wrap">true</property>
+                <style><class name="sync-intro-body"/></style>
+              </object>
+                  </child>
+                  <child>
+                    <object class="GtkBox" id="keys_box">
+                      <property name="spacing">12</property>
+                      <property name="visible">false</property>
+                      <style><class name="sync-keys-warning"/></style>
+                      <child>
+                        <object class="GtkImage">
+                          <property name="icon-name">sshalperen-key-symbolic</property>
+                        </object>
+                      </child>
+                      <child>
+                        <object class="GtkLabel" id="keys_label">
+                          <property name="xalign">0</property>
+                          <property name="wrap">true</property>
+                          <property name="hexpand">true</property>
+                          <property name="use-markup">true</property>
+                        </object>
+                      </child>
+                      <child>
+                        <object class="GtkButton" id="adopt_button">
+                          <property name="label">Kasaya al</property>
+                          <property name="valign">center</property>
+                          <style><class name="prefs-button"/></style>
+                        </object>
+                      </child>
+                    </object>
+                  </child>
+                </object>
+              </property>
+            </object>
+          </child>
+              </object>
+            </child>
+          </object>
+        </child>
+        <child>
+          <object class="GtkBox">
+            <property name="spacing">12</property>
+            <style><class name="sync-intro-footer"/></style>
+            <child>
+              <object class="GtkButton" id="never_button">
+                <property name="label">Bir daha sorma</property>
+                <style><class name="flat"/><class name="sync-intro-never"/></style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkBox" id="dots_box">
+                <property name="spacing">6</property>
+                <property name="hexpand">true</property>
+                <property name="halign">center</property>
+                <property name="valign">center</property>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="secondary_button">
+                <style><class name="dialog-button"/></style>
+              </object>
+            </child>
+            <child>
+              <object class="GtkButton" id="primary_button">
+                <style><class name="dialog-button"/><class name="primary"/></style>
+              </object>
+            </child>
+          </object>
+        </child>
+      </object>
+    </property>
+  </template>
+</interface>

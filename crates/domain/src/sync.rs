@@ -38,6 +38,10 @@ pub struct SyncState {
     pub version: u32,
     /// Paketi yazan cihaz.
     pub device: String,
+    /// Cihazın okunur adı (bilgisayar adı); listede ve çakışmalarda gösterilir.
+    pub name: String,
+    /// Paketin son yazıldığı an (Unix saniyesi).
+    pub written_at: u64,
     pub records: BTreeMap<String, Stamped>,
     /// Silinen kayıt → silinme anı.
     pub deleted: BTreeMap<String, u64>,
@@ -52,6 +56,11 @@ impl SyncState {
             device: device.to_string(),
             ..Self::default()
         }
+    }
+
+    /// Kayıtlar ve silinme izleri aynı mı (ad ve yazılma anı sayılmaz)?
+    pub fn same_content(&self, other: &SyncState) -> bool {
+        self.records == other.records && self.deleted == other.deleted
     }
 
     pub fn snapshot(&self) -> Snapshot {

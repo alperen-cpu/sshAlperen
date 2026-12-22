@@ -16,6 +16,7 @@
 //! parçacıklar penceresi; `toast=restore` örnek bildirim gösterir;
 //! `vault-demo` geçici ev dizininde boş bir kasa açar; `delay=ms` kalan
 //! eylemleri o kadar bekletir; `keychain-search=metin` anahtarlıkta arar;
+//! `sync-intro=adım` eşitleme tanıtımını gösterir;
 //! `key-editor=generate` anahtar panelini
 //! örnek doldurup kaydeder; `terminal-demo=exited` terminal durum ekranı; `late:home.new-group`
 //! gibi önekli ana ekran eylemi pencere çizildikten sonra çalışır).
@@ -266,6 +267,18 @@ fn run_actions(window: &gtk::Window, actions: &str) {
             if let Some(win) = window.downcast_ref::<crate::ui::Window>() {
                 win.open_sample_vault();
             }
+            continue;
+        }
+        // `sync-intro=adım`: eşitleme tanıtımı o adımda (görüntü için).
+        if action == "sync-intro" {
+            let step = param
+                .as_ref()
+                .and_then(|p| p.str())
+                .and_then(|s| s.parse().ok())
+                .unwrap_or(0);
+            let intro = crate::ui::sync_intro::SyncIntro::new(12, |_| {});
+            intro.show_sample_step(step);
+            adw::prelude::AdwDialogExt::present(&intro, Some(window));
             continue;
         }
         // `keychain-search=metin`: anahtarlıkta arama (görüntü için).

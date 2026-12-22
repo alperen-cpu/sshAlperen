@@ -35,13 +35,18 @@ pub fn enable(
     let sync = sync.clone();
     let on_done: Done = Rc::new(on_done);
     dialog.select_folder(root.as_ref(), gtk::gio::Cancellable::NONE, move |result| {
-        let Some(folder) = result.ok().and_then(|f| f.path()) else {
+        let Ok(file) = result else {
             return;
         };
+        let Some(folder) = file.path() else {
+            return;
+        };
+        // Ağ klasörü (ör. Google Drive) sonraki açılışlarda bununla bağlanır.
+        let uri = Some(file.uri().to_string());
         let (parent, sync, on_done) = (parent.clone(), sync.clone(), on_done.clone());
         glib::spawn_future_local(async move {
             let joining = SyncService::folder_has_envelope(folder.clone()).await;
-            ask_password(parent, sync, folder, joining, None, on_done);
+            ask_password(parent, sync, folder, uri, joining, None, on_done);
         });
     });
 }
@@ -50,6 +55,7 @@ fn ask_password(
     parent: gtk::Widget,
     sync: SyncService,
     folder: PathBuf,
+    uri: Option<String>,
     joining: bool,
     error: Option<String>,
     on_done: Done,
@@ -98,17 +104,18 @@ fn ask_password(
         let secret = Secret::new(password.text().as_str());
         password.set_text("");
         dialog.set_response_enabled(OK, false);
-        let (parent, sync, folder, on_done) = (
+        let (parent, sync, folder, uri, on_done) = (
             parent.clone(),
             sync.clone(),
             folder.clone(),
+            uri.clone(),
             on_done.clone(),
         );
         glib::spawn_future_local(async move {
-            match sync.enable(folder.clone(), secret).await {
+            match sync.enable(folder.clone(), uri.clone(), secret).await {
                 // Bu klasörle açılamadı (ör. parola yanlış): yeniden sor.
                 Err(e) if sync.sync_settings().folder.as_deref() != folder.to_str() => {
-                    ask_password(parent, sync, folder, joining, Some(e), on_done);
+                    ask_password(parent, sync, folder, uri, joining, Some(e), on_done);
                 }
                 // Açıldı; ilk tur başarılı ya da değil, sonucu ekran gösterir.
                 result => on_done(result),
@@ -197,10 +204,9 @@ fn conflict_row(
         .and_then(|d| d.format("%d.%m.%Y %H:%M").ok())
         .map(|s| s.to_string())
         .unwrap_or_default();
-    let fate = if conflict.winner.is_some() {
-        "başka bilgisayarda değiştirildi"
-    } else {
-        "başka bilgisayarda silindi"
+    let fate = match &conflict.winner {
+        Some(device) => format!("{} bilgisayarında değiştirildi", sync.peer_title(device)),
+        None => "başka bilgisayarda silindi".to_string(),
     };
     let row = adw::ActionRow::builder()
         .title(glib::markup_escape_text(&format!("{kind}: {name}")).as_str())
@@ -247,80 +253,4 @@ fn conflict_row(
         done();
     });
     row
-}
-
-/// GNOME Ayarlar'ın Çevrim İçi Hesaplar bölümü (kuruluysa).
-fn online_accounts() -> Option<gtk::gio::AppInfo> {
-    gtk::gio::AppInfo::all()
-        .into_iter()
-        .find(|a| a.id().as_deref() == Some("gnome-online-accounts-panel.desktop"))
-}
-
-/// Tanıtım: kasa açılınca (yeni oluşturulduysa da) bir kez eşitleme önerilir.
-/// `disk_hosts`: diskteki anahtar dosyasını kullanan host sayısı (o dosyalar
-/// eşitlenmez; önce kasaya alınmalı).
-pub fn offer(
-    parent: &impl IsA<gtk::Widget>,
-    sync: &SyncService,
-    disk_hosts: usize,
-    on_never: impl Fn() + 'static,
-    on_done: impl Fn(Result<Report, String>) + 'static,
-) {
-    let dialog = ConfirmDialog::new(
-        "⇄",
-        Tone::Info,
-        "Bilgisayarlar arasında eşitle",
-        "Hostlar, gruplar, parçacıklar ve kasadaki parolalar ile anahtarlar başka \
-         bilgisayarlarınla eşitlensin mi? Google Drive, Nextcloud ya da Syncthing \
-         klasörü kullanılır; klasöre yalnızca şifreli dosyalar yazılır.",
-    );
-    let steps = gtk::Label::builder()
-        .label(
-            "1. GNOME Ayarlar › Çevrim İçi Hesaplar'dan Google hesabını ekle \
-             (Dosyalar açık olsun).\n\
-             2. “Klasör seç…” ile Drive'da bir klasör seç, ana parolanı gir.\n\
-             3. Öbür bilgisayarda sshAlperen'de aynı klasörü seç ve bu ana \
-             parolayı gir: her şey gelir.",
-        )
-        .wrap(true)
-        .xalign(0.0)
-        .css_classes(["dim-label"])
-        .build();
-    dialog.add_extra(&steps);
-    if let Some(app) = online_accounts() {
-        let button = gtk::Button::builder()
-            .label("Çevrim İçi Hesaplar'ı aç")
-            .halign(gtk::Align::Start)
-            .css_classes(["prefs-button"])
-            .build();
-        button.connect_clicked(move |_| {
-            if let Err(e) = app.launch(&[], gtk::gio::AppLaunchContext::NONE) {
-                tracing::warn!("Çevrim İçi Hesaplar açılamadı: {e}");
-            }
-        });
-        dialog.add_extra(&button);
-    }
-    if disk_hosts > 0 {
-        dialog.set_note(&format!(
-            "{disk_hosts} host diskteki anahtar dosyasını kullanıyor; dosyalar \
-             eşitlenmez. Öbür bilgisayarda da çalışsınlar diye önce Anahtarlık › \
-             Kasaya al."
-        ));
-    }
-    dialog.add_response("never", "Sorma", Look::Plain);
-    dialog.add_response(CANCEL, "Daha sonra", Look::Plain);
-    dialog.add_response(OK, "Klasör seç…", Look::Primary);
-    let sync = sync.clone();
-    let parent: gtk::Widget = parent.clone().upcast();
-    let on_done: Done = Rc::new(on_done);
-    let present_on = parent.clone();
-    dialog.connect_response(move |_, response| match response {
-        OK => {
-            let on_done = on_done.clone();
-            enable(&parent, &sync, move |r| on_done(r));
-        }
-        "never" => on_never(),
-        _ => {}
-    });
-    dialog.present(Some(&present_on));
 }

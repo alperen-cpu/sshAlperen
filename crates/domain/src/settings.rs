@@ -69,6 +69,9 @@ impl Default for Settings {
 pub struct SyncSettings {
     /// Eşitleme klasörü (mutlak yol); `None`: eşitleme kapalı.
     pub folder: Option<String>,
+    /// Klasörün GIO adresi (ör. `google-drive://…`): ağ klasörü bağlı
+    /// değilse (açılışta GNOME Drive'ı bağlamaz) bununla bağlanır.
+    pub folder_uri: Option<String>,
     /// Bu cihazın kimliği (paket dosyasının adında); eşitleme açılırken üretilir.
     pub device: Option<String>,
     /// Son başarılı eşitlemenin anı (Unix saniyesi).
@@ -94,6 +97,9 @@ impl SyncSettings {
             .folder
             .filter(|f| f.starts_with('/') && f.len() <= 4096 && !f.chars().any(char::is_control));
         self.device = self.device.filter(|d| Self::is_device_id(d));
+        self.folder_uri = self
+            .folder_uri
+            .filter(|u| u.contains("://") && u.len() <= 4096 && !u.chars().any(char::is_control));
         if self.folder.is_none() || self.device.is_none() {
             self.folder = None;
             self.device = None;
@@ -340,5 +346,17 @@ mod tests {
             ..ok
         };
         assert!(!relative.sanitized().is_enabled());
+        let uri = SyncSettings {
+            folder: Some("/run/user/1000/gvfs/drive/ssh".into()),
+            device: Some("0a1b2c".into()),
+            folder_uri: Some("google-drive://ben@ornek/ssh".into()),
+            ..Default::default()
+        };
+        assert!(uri.clone().sanitized().folder_uri.is_some());
+        let bad_uri = SyncSettings {
+            folder_uri: Some("düz metin".into()),
+            ..uri
+        };
+        assert_eq!(bad_uri.sanitized().folder_uri, None);
     }
 }

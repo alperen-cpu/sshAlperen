@@ -478,6 +478,11 @@
                               </object>
                             </child>
                             <child>
+                              <object class="AdwExpanderRow" id="sync_devices_row">
+                                <property name="title">Bilgisayarlar</property>
+                              </object>
+                            </child>
+                            <child>
                               <object class="AdwActionRow" id="sync_conflicts_row">
                                 <property name="title">Çakışmalar</property>
                                 <child>

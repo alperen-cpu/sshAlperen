@@ -160,6 +160,7 @@
                         <style>
                           <class name="titlebar-button"/>
                           <class name="sync-button"/>
+                          <class name="sync-state"/>
                           <class name="sync-off"/>
                         </style>
                       </object>

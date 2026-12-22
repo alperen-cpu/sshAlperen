@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Eşitleme tanıtımı, adım 4 (ADR 0027). -->
+<svg xmlns="http://www.w3.org/2000/svg" width="460" height="180" viewBox="0 0 460 180">
+<path d="M120 40h70l14 14h136a10 10 0 0 1 10 10v94a10 10 0 0 1 -10 10H120a10 10 0 0 1 -10 -10V50a10 10 0 0 1 10 -10z" fill="#ffffff" stroke="#0a7a5c" stroke-width="2.5" stroke-linejoin="round"/>
+<rect x="132" y="70" width="196" height="26" rx="7" fill="#f7f8fa"/>
+<rect x="142" y="77" width="10" height="9" rx="2" fill="#0a7a5c"/><path d="M144 77v-3a3 3 0 0 1 6 0v3" fill="none" stroke="#0a7a5c" stroke-width="1.6"/>
+<text x="162" y="87" font-family="JetBrains Mono, monospace" font-size="11" fill="#111827">sshalperen-sync.key</text>
+<rect x="132" y="102" width="196" height="26" rx="7" fill="#f7f8fa"/>
+<rect x="142" y="109" width="10" height="9" rx="2" fill="#0a7a5c"/><path d="M144 109v-3a3 3 0 0 1 6 0v3" fill="none" stroke="#0a7a5c" stroke-width="1.6"/>
+<text x="162" y="119" font-family="JetBrains Mono, monospace" font-size="11" fill="#111827">sshalperen-3fa9….sync</text>
+<rect x="132" y="134" width="196" height="26" rx="7" fill="#f7f8fa"/>
+<rect x="142" y="141" width="10" height="9" rx="2" fill="#0a7a5c"/><path d="M144 141v-3a3 3 0 0 1 6 0v3" fill="none" stroke="#0a7a5c" stroke-width="1.6"/>
+<text x="162" y="151" font-family="JetBrains Mono, monospace" font-size="11" fill="#111827">sshalperen-b71c….sync</text>
+</svg>

@@ -47,6 +47,17 @@
               </object>
             </child>
             <child>
+              <!-- Anahtar dosyası bu bilgisayarda yok (ör. başka bilgisayardan eşitlendi). -->
+              <object class="GtkImage" id="missing_key_icon">
+                <property name="icon-name">sshalperen-key-symbolic</property>
+                <property name="valign">start</property>
+                <property name="visible">false</property>
+                <style>
+                  <class name="missing-key"/>
+                </style>
+              </object>
+            </child>
+            <child>
               <!-- Seçim kipinde görünür; tıklamayı kart alır (host_card.rs). -->
               <object class="GtkCheckButton" id="select_check">
                 <property name="visible">false</property>

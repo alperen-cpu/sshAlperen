@@ -3,6 +3,11 @@
   <!-- Önek src/main.rs içindeki RESOURCE_BASE ile aynı; libadwaita style.css dosyasını buradan otomatik yükler. -->
   <gresource prefix="/io/github/alperen_cpu/SshAlperen">
     <file compressed="true" preprocess="xml-stripblanks">ui/window.ui</file>
+    <file preprocess="xml-stripblanks">illustrations/sync-intro-1.svg</file>
+    <file preprocess="xml-stripblanks">illustrations/sync-intro-2.svg</file>
+    <file preprocess="xml-stripblanks">illustrations/sync-intro-3.svg</file>
+    <file preprocess="xml-stripblanks">illustrations/sync-intro-4.svg</file>
+    <file compressed="true" preprocess="xml-stripblanks">ui/sync-intro.ui</file>
     <file compressed="true" preprocess="xml-stripblanks">ui/preferences.ui</file>
     <file compressed="true" preprocess="xml-stripblanks">ui/home.ui</file>
     <file compressed="true" preprocess="xml-stripblanks">ui/host-card.ui</file>

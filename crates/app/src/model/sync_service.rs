@@ -67,6 +67,8 @@ mod imp {
         /// Klasör izleyicisi ve izlenen klasör.
         pub monitor: RefCell<Option<gio::FileMonitor>>,
         pub monitored: RefCell<Option<String>>,
+        /// Son turda klasörde paketi okunan öbür bilgisayarlar.
+        pub peers: RefCell<Vec<Peer>>,
     }
 
     #[glib::object_subclass]
@@ -94,6 +96,26 @@ mod imp {
 
 glib::wrapper! {
     pub struct SyncService(ObjectSubclass<imp::SyncService>);
+}
+
+/// Eşitlemedeki başka bir bilgisayar.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Peer {
+    pub device: String,
+    /// Okunur ad (bilgisayar adı); eski sürümün paketinde boş.
+    pub name: String,
+    /// Paketini son yazdığı an.
+    pub written_at: u64,
+}
+
+impl Peer {
+    pub fn title(&self) -> String {
+        if self.name.is_empty() {
+            format!("Bilgisayar {}", &self.device[..self.device.len().min(6)])
+        } else {
+            self.name.clone()
+        }
+    }
 }
 
 /// Bir turun sonucu.
@@ -374,7 +396,12 @@ impl SyncService {
     /// Eşitlemeyi açar. Klasörde zarf varsa `password` onu açar (eşitlemeyi
     /// ilk açan cihazın ana parolası); yoksa bu kasanın ana parolası olmalıdır
     /// ve yeni bir eşitleme anahtarı üretilir. Ardından ilk tur çalışır.
-    pub async fn enable(&self, folder: PathBuf, password: Secret) -> Result<Report, String> {
+    pub async fn enable(
+        &self,
+        folder: PathBuf,
+        folder_uri: Option<String>,
+        password: Secret,
+    ) -> Result<Report, String> {
         if !self.vault().is_unlocked() {
             return Err("Önce kasanın kilidini aç".into());
         }
@@ -426,6 +453,7 @@ impl SyncService {
         self.settings().update(|s| {
             s.sync = SyncSettings {
                 folder: Some(folder_text),
+                folder_uri: folder_uri.filter(|u| !u.starts_with("file://")),
                 device: Some(device),
                 last_sync: None,
                 never_offer: s.sync.never_offer,
@@ -503,6 +531,9 @@ impl SyncService {
         let (Some(folder), Some(device)) = (settings.folder, settings.device) else {
             return Err("Eşitleme açık değil".into());
         };
+        self.ensure_mounted(&folder, settings.folder_uri.as_deref())
+            .await?;
+        let name = computer_name();
         for _ in 0..MAX_ATTEMPTS {
             let key = self.key()?;
             let vault = self.vault().data().ok_or("Kasa kilitli")?;
@@ -510,10 +541,15 @@ impl SyncService {
             let snippets = self.snippets().get();
             let current = sync::snapshot(&library, &snippets, &vault);
 
-            let (folder_c, device_c, current_c, key_c) =
-                (folder.clone(), device.clone(), current.clone(), key.clone());
+            let (folder_c, device_c, current_c, key_c, name_c) = (
+                folder.clone(),
+                device.clone(),
+                current.clone(),
+                key.clone(),
+                name.clone(),
+            );
             let round = gtk::gio::spawn_blocking(move || {
-                read_and_merge(&folder_c, &device_c, &current_c, &key_c)
+                read_and_merge(&folder_c, &device_c, &name_c, &current_c, &key_c)
             })
             .await
             .map_err(|_| "Eşitleme yarıda kaldı".to_string())?
@@ -531,10 +567,12 @@ impl SyncService {
             let Round {
                 merged,
                 unchanged,
-                devices,
+                peers,
                 unreadable,
                 mut saved_conflicts,
             } = round;
+            let devices = peers.len();
+            self.imp().peers.replace(peers);
             let report = Report {
                 devices,
                 conflicts: merged.conflicts.len(),
@@ -575,6 +613,79 @@ impl SyncService {
             return Ok(report);
         }
         Err("Eşitleme sırasında değişiklik sürüyor; biraz sonra yeniden dene".into())
+    }
+
+    // --- Bilgisayarlar ---
+
+    /// Son turda görülen öbür bilgisayarlar (en son yazan önce).
+    pub fn peers(&self) -> Vec<Peer> {
+        let mut peers = self.imp().peers.borrow().clone();
+        peers.sort_by_key(|p| std::cmp::Reverse(p.written_at));
+        peers
+    }
+
+    /// Bu bilgisayarın listede görünen adı.
+    pub fn own_name(&self) -> String {
+        computer_name()
+    }
+
+    /// Kazanan cihazın adı (çakışmalarda); bilinmiyorsa "başka bilgisayar".
+    pub fn peer_title(&self, device: &str) -> String {
+        self.imp()
+            .peers
+            .borrow()
+            .iter()
+            .find(|p| p.device == device)
+            .map(Peer::title)
+            .unwrap_or_else(|| "başka bilgisayar".into())
+    }
+
+    /// Artık kullanılmayan bir bilgisayarın paketini klasörden siler. Hâlâ
+    /// eşitliyorsa sonraki turunda yeniden yazar; kayıtlar zaten birleşmiştir.
+    pub async fn remove_peer(&self, device: &str) -> Result<(), String> {
+        if !SyncSettings::is_device_id(device) {
+            return Err("Geçersiz cihaz kimliği".into());
+        }
+        let folder = self.sync_settings().folder.ok_or("Eşitleme açık değil")?;
+        let device_c = device.to_string();
+        gtk::gio::spawn_blocking(move || SyncFolder::new(folder).remove_state(&device_c))
+            .await
+            .map_err(|_| "Silinemedi".to_string())?
+            .map_err(|e| sync_message(&e))?;
+        self.imp().peers.borrow_mut().retain(|p| p.device != device);
+        self.emit_changed();
+        Ok(())
+    }
+
+    /// Klasör yoksa ve bir ağ adresi biliniyorsa bağlar (GNOME'un Google
+    /// Drive'ı Dosyalar'da açılana kadar bağlı olmayabilir).
+    async fn ensure_mounted(&self, folder: &str, uri: Option<&str>) -> Result<(), String> {
+        if std::path::Path::new(folder).is_dir() {
+            return Ok(());
+        }
+        let Some(uri) = uri else {
+            return Err("Eşitleme klasörü bulunamadı (bağlı değil ya da silinmiş)".into());
+        };
+        let file = gio::File::for_uri(uri);
+        let mounted = file
+            .mount_enclosing_volume_future(gio::MountMountFlags::NONE, gio::MountOperation::NONE)
+            .await;
+        if let Err(e) = mounted
+            && !e.matches(gio::IOErrorEnum::AlreadyMounted)
+        {
+            tracing::info!("eşitleme klasörü bağlanamadı: {e}");
+            return Err("Eşitleme klasörü bağlanamadı (internet ya da hesap bağlantısı?)".into());
+        }
+        if !std::path::Path::new(folder).is_dir() {
+            return Err("Eşitleme klasörü bulunamadı (bağlı değil ya da silinmiş)".into());
+        }
+        // İzleyici klasör yokken kurulmuştu; yeniden kur.
+        if let Some(old) = self.imp().monitor.take() {
+            old.cancel();
+        }
+        self.imp().monitored.replace(None);
+        self.update_monitor();
+        Ok(())
     }
 
     // --- Çakışmalar ---
@@ -657,7 +768,7 @@ struct Round {
     merged: sync::Merged,
     /// Ne yerelde ne klasörde değişiklik var: hiçbir şey yazılmaz.
     unchanged: bool,
-    devices: usize,
+    peers: Vec<Peer>,
     unreadable: Vec<String>,
     /// Daha önce saklanan çakışmalar.
     saved_conflicts: Vec<Conflict>,
@@ -667,6 +778,7 @@ struct Round {
 fn read_and_merge(
     folder: &str,
     device: &str,
+    name: &str,
     current: &sync::Snapshot,
     key: &SyncKey,
 ) -> Result<Round, SyncError> {
@@ -683,9 +795,21 @@ fn read_and_merge(
         }
     };
     let (others, bad) = SyncFolder::new(folder).read_others(key, device)?;
-    let devices = others.len();
-    let merged = sync::merge(&mine, &others, &changed, now);
-    let unchanged = base.as_ref() == Some(&merged.state) && merged.state.snapshot() == *current;
+    let peers = others
+        .iter()
+        .map(|o| Peer {
+            device: o.device.clone(),
+            name: o.name.clone(),
+            written_at: o.written_at,
+        })
+        .collect();
+    let mut merged = sync::merge(&mine, &others, &changed, now);
+    let unchanged = base
+        .as_ref()
+        .is_some_and(|b| b.same_content(&merged.state) && b.name == name)
+        && merged.state.snapshot() == *current;
+    merged.state.name = name.to_string();
+    merged.state.written_at = now;
     let unreadable = bad
         .into_iter()
         .map(|u| format!("{}: {}", u.file, u.error))
@@ -695,10 +819,22 @@ fn read_and_merge(
     Ok(Round {
         merged,
         unchanged,
-        devices,
+        peers,
         unreadable,
         saved_conflicts,
     })
+}
+
+/// Bu bilgisayarın okunur adı (paket başlığında; öbür bilgisayarlarda
+/// listede görünür). Denetim karakterleri atılır, uzunluk sınırlıdır.
+fn computer_name() -> String {
+    glib::host_name()
+        .chars()
+        .filter(|c| !c.is_control())
+        .take(64)
+        .collect::<String>()
+        .trim()
+        .to_string()
 }
 
 fn unix_now() -> u64 {

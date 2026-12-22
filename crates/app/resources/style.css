@@ -252,16 +252,63 @@ menubutton.titlebar-button > button:checked {
   background-color: var(--ls-titlebar-hover);
 }
 
+/* Host kartında: anahtar dosyası bu bilgisayarda yok. */
+.missing-key {
+  min-width: 26px;
+  min-height: 26px;
+  color: var(--ls-warn-fg);
+  -gtk-icon-size: 14px;
+}
+
 /* Başlıktaki eşitleme bulutu: durum rengi (ADR 0027). */
-.sync-button.sync-off { color: var(--ls-muted); opacity: 0.7; }
-.sync-button.sync-ok { color: var(--ls-accent-text); }
-.sync-button.sync-busy {
+.sync-state.sync-off { color: var(--ls-muted); opacity: 0.7; }
+.sync-state.sync-ok { color: var(--ls-accent-text); }
+.sync-state.sync-busy {
   color: var(--ls-snippet-fg);
   animation: sync-pulse 1.2s ease-in-out infinite;
 }
-.sync-button.sync-locked { color: var(--ls-warn-fg); }
-.sync-button.sync-error { color: var(--ls-banner-error-fg); }
+.sync-state.sync-locked { color: var(--ls-warn-fg); }
+.sync-state.sync-error { color: var(--ls-banner-error-fg); }
 @keyframes sync-pulse { 50% { opacity: 0.35; } }
+
+/* Eşitleme tanıtımı (sync-intro.ui). Çizim alanı iki temada da açık
+   yeşil zemindir (çizimler o zemine göre). */
+.sync-intro-art { background-color: #eef7f3; padding: 10px 0; }
+.sync-intro-content { padding: 22px 26px 0; }
+.sync-intro-step {
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  color: var(--ls-accent-text);
+}
+.sync-intro-title { font-size: 21px; font-weight: 700; }
+.sync-intro-body { font-size: 14px; line-height: 1.45; color: var(--ls-muted); }
+.sync-intro-note { font-size: 12.5px; color: var(--ls-muted); }
+.sync-intro-footer { padding: 16px 26px 22px; }
+.sync-intro-never { font-size: 13px; font-weight: 400; color: var(--ls-muted); padding: 6px 4px; }
+.sync-chip { padding: 5px 11px; border-radius: 999px; font-size: 13px; font-weight: 500; }
+.sync-chip.green { background-color: var(--ls-selected); color: var(--ls-selected-fg); }
+.sync-chip.blue { background-color: var(--ls-snippet-bg); color: var(--ls-snippet-fg); }
+.sync-chip.amber { background-color: var(--ls-warn-bg); color: var(--ls-warn-fg); }
+.sync-legend-cell { padding: 9px 4px; border-radius: 10px; background-color: var(--ls-surface-2); }
+.sync-legend-label { font-size: 11.5px; font-weight: 500; }
+.sync-keys-warning {
+  padding: 11px 12px;
+  border-radius: 12px;
+  background-color: var(--ls-warn-bg);
+  color: var(--ls-warn-fg);
+  font-size: 12.5px;
+}
+button.sync-dot {
+  min-width: 8px;
+  min-height: 8px;
+  padding: 0;
+  border-radius: 4px;
+  background-color: var(--ls-line);
+  box-shadow: none;
+  transition: min-width 200ms ease;
+}
+button.sync-dot.current { min-width: 22px; background-color: var(--ls-accent); }
 
 /* Pencere düğmeleri: 26 px gri daire, 10 px simge (libadwaita daireyi
    simgeye çizer). Boş denetim kutusu yer kaplamaz. */

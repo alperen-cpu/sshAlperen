@@ -26,6 +26,7 @@ mod sftp_page;
 mod snippet_presets_dialog;
 mod snippets_page;
 mod snippets_popover;
+pub(crate) mod sync_intro;
 mod sync_ui;
 mod tab_strip;
 mod terminal_page;
@@ -43,5 +44,6 @@ pub(crate) fn load_hidden_templates() {
     let _ = gtk::glib::Object::new::<logs_page::LogsPage>();
     let _ = gtk::glib::Object::new::<name_dialog::NameDialog>();
     let _ = gtk::glib::Object::new::<snippet_presets_dialog::SnippetPresetsDialog>();
+    let _ = gtk::glib::Object::new::<sync_intro::SyncIntro>();
     tracing::info!("gizli şablonlar yüklendi");
 }

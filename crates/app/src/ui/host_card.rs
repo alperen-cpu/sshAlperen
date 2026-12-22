@@ -87,6 +87,8 @@ mod imp {
         #[template_child]
         pub vault_icon: TemplateChild<gtk::Image>,
         #[template_child]
+        pub missing_key_icon: TemplateChild<gtk::Image>,
+        #[template_child]
         pub title_label: TemplateChild<gtk::Label>,
         #[template_child]
         pub subtitle_label: TemplateChild<gtk::Label>,
@@ -246,6 +248,7 @@ impl HostCard {
         imp.favorite_button.set_valign(gtk::Align::Center);
         imp.menu_button.set_valign(gtk::Align::Center);
         imp.vault_icon.set_valign(gtk::Align::Center);
+        imp.missing_key_icon.set_valign(gtk::Align::Center);
         self.add_css_class("list");
         // Durum henüz bilinmiyorsa da listede gri nokta görünür.
         if imp.reach.get() == Reachability::Unknown {
@@ -306,6 +309,23 @@ impl HostCard {
         }
         // Kasada parola/anahtar varsa başlıkta kilit.
         imp.vault_icon.set_visible(item.meta.vault);
+        // Anahtar dosyası yolu var ama dosya bu bilgisayarda yok (kasada da
+        // kimlik yok): bağlanınca ssh anahtarsız dener.
+        let missing = item
+            .identity
+            .as_ref()
+            .filter(|_| !item.meta.vault)
+            .filter(|f| {
+                !std::path::Path::new(&super::key_adoption::expand_home(f.as_str())).exists()
+            });
+        imp.missing_key_icon.set_visible(missing.is_some());
+        if let Some(file) = missing {
+            imp.missing_key_icon.set_tooltip_text(Some(&format!(
+                "Anahtar dosyası bu bilgisayarda yok: {}\nDosyanın olduğu bilgisayarda \
+                 Anahtarlık › Kasaya al; eşitlemeyle buraya da gelir.",
+                file.as_str()
+            )));
+        }
 
         // Çipler yeniden kullanılır (kart kaydırırken sık bağlanır):
         // en fazla MAX_TAGS etiket ve "+n".
