@@ -1,6 +1,8 @@
 # ADR 0027: Cihazlar arası eşitleme
 
 Durum: Kabul edildi (2026-12-22). Uygulama aşamalı; aşamalar aşağıda.
+Google Drive için ADR 0028 ile değişti: uygulama Drive'a kendisi bağlanır;
+klasör yolu Nextcloud/Syncthing için kalır.
 
 ## Bağlam
 Hostlar, gruplar, parçacıklar ve kasa (parolalar, anahtarlar) tek cihazda.
@@ -127,7 +129,7 @@ açıksa Tercihler › Eşitleme.
 Kasa açılınca (yeni oluşturulduysa da) eşitleme kapalıysa bir kez dört
 adımlı, çizimli bir pencere gösterilir (`ui/sync_intro.rs`): ne eşitlenir,
 Google hesabı (kuruluysa Çevrim İçi Hesaplar'ı açan düğme), öbür
-bilgisayarda (bulut renklerinin anlamı), eşitlemeyi aç. Diskteki anahtar
+bilgisayarda (bulut renklerinin anlamı), Google ile giriş (ADR 0028). Diskteki anahtar
 dosyasını kullanan hostlar varsa son adımda "Kasaya al" önerilir (dosyalar
 eşitlenmez). "Daha sonra" sonraki açılışta yeniden sorar, "Bir daha sorma"
 (`sync.never_offer`) sormaz; başlıktaki gri bulut tanıtımı yeniden açar.
@@ -138,17 +140,9 @@ bağlanır). Klasör seçilirken GIO adresi de (`sync.folder_uri`, ör.
 `google-drive://…`) saklanır; turda klasör yoksa bu adresle bağlanır
 (`mount_enclosing_volume`), izleyici yeniden kurulur.
 
-### Google Drive'ın kendiliğinden bulunması
-Kullanıcı klasör seçmez ("hangi klasör?" sorusu kafa karıştırıyordu).
-"Eşitlemeyi aç" GIO `VolumeMonitor` ile `google-drive://` bağlantılarını ve
-Çevrim İçi Hesaplar'ın henüz bağlanmamış Drive birimlerini bulur
-(`model/drive.rs`); gerekirse bağlar, kökte görünen adı `sshalperen` olan
-klasörü bulur, yoksa açar (Drive'da aynı adlı birden çok klasör olabilir:
-zarfı olan seçilir). Birden çok hesap varsa hangisi sorulur. Drive yoksa
-pencere ne yapılacağını anlatır (Çevrim İçi Hesaplar'ı aç, yeniden dene);
-Nextcloud ya da Syncthing için "Klasörü kendim seçeceğim…" ile klasör
-seçilir, parola penceresinde de "Başka klasör…" vardır. Tercihlerde yol
-yerine "Google Drive (hesap)" yazılır.
+### Google Drive'ın kendiliğinden bulunması (kaldırıldı)
+0.3.17'de GVFS ile bağlı Drive aranıyordu; güncel Ubuntu'da GVFS'nin Drive
+sürücüsü olmadığından çalışmadı. Yerine ADR 0028.
 
 ### Bilgisayarlar
 Paket, yazan bilgisayarın adını (`name`, bilgisayar adı) ve yazılma anını

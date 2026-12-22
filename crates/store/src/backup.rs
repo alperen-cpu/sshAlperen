@@ -87,7 +87,7 @@ pub fn file_name(stamp: &str) -> Option<String> {
     .then(|| format!("{PREFIX}{stamp}{SUFFIX}"))
 }
 
-fn stamp_of(name: &str) -> Option<String> {
+pub fn stamp_of(name: &str) -> Option<String> {
     let stamp = name.strip_prefix(PREFIX)?.strip_suffix(SUFFIX)?;
     file_name(stamp).map(|_| stamp.to_string())
 }

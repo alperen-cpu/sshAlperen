@@ -11,6 +11,7 @@ publish.workspace = true
 adw.workspace = true
 domain.workspace = true
 futures-channel.workspace = true
+getrandom.workspace = true
 gtk.workspace = true
 rustix.workspace = true
 soup3.workspace = true
@@ -28,6 +29,7 @@ tempfile.workspace = true
 
 [build-dependencies]
 glib-build-tools.workspace = true
+serde_json.workspace = true
 
 [lints]
 workspace = true

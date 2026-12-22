@@ -44,7 +44,7 @@ const SALT_LEN: usize = 16;
 const NONCE_LEN: usize = 24;
 const KEY_LEN: usize = 32;
 /// Paket için üst sınır (yüzlerce anahtarla birkaç MB).
-const MAX_PACKAGE: u64 = 64 * 1024 * 1024;
+pub const MAX_PACKAGE: u64 = 64 * 1024 * 1024;
 
 #[derive(Debug, Error)]
 pub enum SyncError {
@@ -146,14 +146,15 @@ impl SyncKey {
         Ok(Zeroizing::new(plain))
     }
 
-    fn seal_state(&self, state: &SyncState) -> Result<Vec<u8>, SyncError> {
+    /// Paket baytları (klasöre ya da Drive'a yazılır).
+    pub fn seal_state(&self, state: &SyncState) -> Result<Vec<u8>, SyncError> {
         let json = Zeroizing::new(
             serde_json::to_vec(state).map_err(|e| SyncError::Crypto(e.to_string()))?,
         );
         self.seal(PACKAGE_MAGIC, &json)
     }
 
-    fn open_state(&self, bytes: &[u8]) -> Result<SyncState, SyncError> {
+    pub fn open_state(&self, bytes: &[u8]) -> Result<SyncState, SyncError> {
         let plain = self.open(PACKAGE_MAGIC, bytes)?;
         let state: SyncState =
             serde_json::from_slice(&plain).map_err(|e| SyncError::Corrupt(e.to_string()))?;
@@ -245,69 +246,24 @@ impl SyncFolder {
     /// Anahtarı ana parolayla zarfa koyar (ilk cihaz; ana parola değişince
     /// yeniden). Yavaştır (Argon2).
     pub fn write_envelope(&self, key: &SyncKey, password: &Secret) -> Result<(), SyncError> {
-        let params = KdfParams::DEFAULT;
-        let mut salt = [0u8; SALT_LEN];
-        getrandom::fill(&mut salt).map_err(|e| SyncError::Crypto(e.to_string()))?;
-        let mut nonce = [0u8; NONCE_LEN];
-        getrandom::fill(&mut nonce).map_err(|e| SyncError::Crypto(e.to_string()))?;
-        let wrap = params.derive(password, &salt)?;
-        let mut out = Vec::new();
-        out.extend_from_slice(ENVELOPE_MAGIC);
-        out.extend_from_slice(&params.m_kib.to_le_bytes());
-        out.extend_from_slice(&params.t.to_le_bytes());
-        out.extend_from_slice(&params.p.to_le_bytes());
-        out.extend_from_slice(&salt);
-        out.extend_from_slice(&nonce);
-        let sealed = XChaCha20Poly1305::new(wrap.as_ref().into())
-            .encrypt(
-                XNonce::from_slice(&nonce),
-                Payload {
-                    msg: key.0.as_ref(),
-                    aad: &out,
-                },
-            )
-            .map_err(|e| SyncError::Crypto(e.to_string()))?;
-        out.extend_from_slice(&sealed);
-        secure_fs::write_shared(&self.envelope_path(), &out)?;
-        Ok(())
+        self.write_envelope_bytes(&seal_envelope(key, password)?)
     }
 
     /// Zarfı ana parolayla açar (katılan cihaz). Yavaştır (Argon2).
     pub fn open_envelope(&self, password: &Secret) -> Result<SyncKey, SyncError> {
-        let bytes = secure_fs::read_shared_bytes(&self.envelope_path(), 4096)?
-            .ok_or(SyncError::NoEnvelope)?;
-        let header_len = ENVELOPE_MAGIC.len() + 12 + SALT_LEN + NONCE_LEN;
-        if bytes.len() != header_len + KEY_LEN + 16 || &bytes[..8] != ENVELOPE_MAGIC {
-            return Err(SyncError::Corrupt("tanınmayan anahtar dosyası".into()));
-        }
-        let u32_at = |i: usize| {
-            let mut b = [0u8; 4];
-            b.copy_from_slice(&bytes[i..i + 4]);
-            u32::from_le_bytes(b)
-        };
-        let params = KdfParams {
-            m_kib: u32_at(8),
-            t: u32_at(12),
-            p: u32_at(16),
-        }
-        .check()?;
-        let salt = &bytes[20..20 + SALT_LEN];
-        let nonce = &bytes[20 + SALT_LEN..header_len];
-        let wrap = params.derive(password, salt)?;
-        let plain = Zeroizing::new(
-            XChaCha20Poly1305::new(wrap.as_ref().into())
-                .decrypt(
-                    XNonce::from_slice(nonce),
-                    Payload {
-                        msg: &bytes[header_len..],
-                        aad: &bytes[..header_len],
-                    },
-                )
-                .map_err(|_| SyncError::WrongPassword)?,
-        );
-        let mut key = Zeroizing::new([0u8; KEY_LEN]);
-        key.copy_from_slice(&plain);
-        Ok(SyncKey(key))
+        open_envelope(
+            &self.read_envelope_bytes()?.ok_or(SyncError::NoEnvelope)?,
+            password,
+        )
+    }
+
+    pub fn read_envelope_bytes(&self) -> Result<Option<Vec<u8>>, SyncError> {
+        Ok(secure_fs::read_shared_bytes(&self.envelope_path(), 4096)?)
+    }
+
+    pub fn write_envelope_bytes(&self, bytes: &[u8]) -> Result<(), SyncError> {
+        secure_fs::write_shared(&self.envelope_path(), bytes)?;
+        Ok(())
     }
 
     /// Bir cihazın paket dosyasının adı.
@@ -341,29 +297,120 @@ impl SyncFolder {
         key: &SyncKey,
         device: &str,
     ) -> Result<(Vec<SyncState>, Vec<Unreadable>), SyncError> {
-        let own = Self::package_name(device);
+        Ok(open_others(key, device, self.read_package_files()?))
+    }
+
+    /// Klasördeki paket dosyaları (ad ve bayt). Kaybolan dosya atlanır.
+    pub fn read_package_files(&self) -> Result<Vec<(String, Vec<u8>)>, SyncError> {
         let entries = std::fs::read_dir(&self.dir).map_err(|e| StoreError::io(&self.dir, e))?;
-        let mut states = Vec::new();
-        let mut bad = Vec::new();
+        let mut files = Vec::new();
         for entry in entries.flatten() {
             let name = entry.file_name().to_string_lossy().into_owned();
             // Bulut araçlarının "çakışan kopya" adları da (ör. `… (1).sync`)
             // aynı önek ve sonekle gelir; okunur, zararı yok.
-            if name == own || !Self::is_package(&name) {
+            if !Self::is_package(&name) {
                 continue;
             }
-            let result = secure_fs::read_shared_bytes(&entry.path(), MAX_PACKAGE)
-                .map_err(SyncError::from)
-                .and_then(|b| b.ok_or_else(|| SyncError::Corrupt("dosya kayboldu".into())))
-                .and_then(|b| key.open_state(&b));
-            match result {
-                Ok(state) if state.device != device => states.push(state),
-                Ok(_) => {}
-                Err(error) => bad.push(Unreadable { file: name, error }),
+            if let Some(bytes) = secure_fs::read_shared_bytes(&entry.path(), MAX_PACKAGE)? {
+                files.push((name, bytes));
             }
         }
-        Ok((states, bad))
+        Ok(files)
     }
+
+    /// Bir cihazın paketini hazır baytlarla yazar.
+    pub fn write_package_bytes(&self, device: &str, bytes: &[u8]) -> Result<(), SyncError> {
+        secure_fs::write_shared(&self.dir.join(Self::package_name(device)), bytes)?;
+        Ok(())
+    }
+}
+
+/// Zarf baytları: eşitleme anahtarı ana paroladan türetilen anahtarla
+/// şifreli. Yavaştır (Argon2).
+pub fn seal_envelope(key: &SyncKey, password: &Secret) -> Result<Vec<u8>, SyncError> {
+    let params = KdfParams::DEFAULT;
+    let mut salt = [0u8; SALT_LEN];
+    getrandom::fill(&mut salt).map_err(|e| SyncError::Crypto(e.to_string()))?;
+    let mut nonce = [0u8; NONCE_LEN];
+    getrandom::fill(&mut nonce).map_err(|e| SyncError::Crypto(e.to_string()))?;
+    let wrap = params.derive(password, &salt)?;
+    let mut out = Vec::new();
+    out.extend_from_slice(ENVELOPE_MAGIC);
+    out.extend_from_slice(&params.m_kib.to_le_bytes());
+    out.extend_from_slice(&params.t.to_le_bytes());
+    out.extend_from_slice(&params.p.to_le_bytes());
+    out.extend_from_slice(&salt);
+    out.extend_from_slice(&nonce);
+    let sealed = XChaCha20Poly1305::new(wrap.as_ref().into())
+        .encrypt(
+            XNonce::from_slice(&nonce),
+            Payload {
+                msg: key.0.as_ref(),
+                aad: &out,
+            },
+        )
+        .map_err(|e| SyncError::Crypto(e.to_string()))?;
+    out.extend_from_slice(&sealed);
+    Ok(out)
+}
+
+/// Zarfı ana parolayla açar. Yavaştır (Argon2).
+pub fn open_envelope(bytes: &[u8], password: &Secret) -> Result<SyncKey, SyncError> {
+    let header_len = ENVELOPE_MAGIC.len() + 12 + SALT_LEN + NONCE_LEN;
+    if bytes.len() != header_len + KEY_LEN + 16 || &bytes[..8] != ENVELOPE_MAGIC {
+        return Err(SyncError::Corrupt("tanınmayan anahtar dosyası".into()));
+    }
+    let u32_at = |i: usize| {
+        let mut b = [0u8; 4];
+        b.copy_from_slice(&bytes[i..i + 4]);
+        u32::from_le_bytes(b)
+    };
+    let params = KdfParams {
+        m_kib: u32_at(8),
+        t: u32_at(12),
+        p: u32_at(16),
+    }
+    .check()?;
+    let salt = &bytes[20..20 + SALT_LEN];
+    let nonce = &bytes[20 + SALT_LEN..header_len];
+    let wrap = params.derive(password, salt)?;
+    let plain = Zeroizing::new(
+        XChaCha20Poly1305::new(wrap.as_ref().into())
+            .decrypt(
+                XNonce::from_slice(nonce),
+                Payload {
+                    msg: &bytes[header_len..],
+                    aad: &bytes[..header_len],
+                },
+            )
+            .map_err(|_| SyncError::WrongPassword)?,
+    );
+    let mut key = Zeroizing::new([0u8; KEY_LEN]);
+    key.copy_from_slice(&plain);
+    Ok(SyncKey(key))
+}
+
+/// Öbür cihazların paketlerini açar (`files`: ad ve bayt). Okunamayanlar
+/// ayrıca döner.
+pub fn open_others(
+    key: &SyncKey,
+    device: &str,
+    files: Vec<(String, Vec<u8>)>,
+) -> (Vec<SyncState>, Vec<Unreadable>) {
+    let own = SyncFolder::package_name(device);
+    let mut states = Vec::new();
+    let mut bad = Vec::new();
+    for (name, bytes) in files {
+        if name == own || !SyncFolder::is_package(&name) {
+            continue;
+        }
+        match key.open_state(&bytes) {
+            Ok(state) if state.device != device => states.push(state),
+            Ok(_) => {}
+            Err(error) => bad.push(Unreadable { file: name, error }),
+        }
+    }
+    (states, bad)
 }
 
 /// Bu cihazın son eşitlenen durumu (veri dizininde, şifreli).

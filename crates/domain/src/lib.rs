@@ -13,6 +13,7 @@ pub mod askpass;
 pub mod authorized_keys;
 pub mod browse;
 pub mod forward;
+pub mod gdrive;
 pub mod host;
 pub mod host_transfer;
 pub mod ids;

@@ -101,7 +101,7 @@
                   </child>
                   <child>
               <object class="GtkLabel">
-                <property name="label">Eşitleme Google Drive'ındaki “sshalperen” klasörü üzerinden olur; uygulama Google'a kendisi bağlanmaz. GNOME Ayarlar › Çevrim İçi Hesaplar'dan Google hesabını ekle, “Dosyalar” açık kalsın.</property>
+                <property name="label">“Google ile giriş yap”a basınca tarayıcıda Google'ın kendi sayfası açılır; hesabını seçip izin verirsin. Parolan uygulamaya gelmez; uygulama yalnızca Drive'daki kendi gizli alanını görür.</property>
                 <property name="xalign">0</property>
                 <property name="wrap">true</property>
                 <style><class name="sync-intro-body"/></style>
@@ -111,14 +111,8 @@
                     <object class="GtkBox">
                       <property name="spacing">12</property>
                       <child>
-                        <object class="GtkButton" id="accounts_button">
-                          <property name="label">Çevrim İçi Hesaplar'ı aç ↗</property>
-                          <style><class name="prefs-button"/></style>
-                        </object>
-                      </child>
-                      <child>
               <object class="GtkLabel">
-                <property name="label">Nextcloud ya da Syncthing klasörünü de seçebilirsin.</property>
+                <property name="label">Nextcloud ya da Syncthing kullanıyorsan klasör de seçebilirsin.</property>
                 <property name="xalign">0</property>
                 <property name="wrap">true</property>
                 <style><class name="sync-intro-note"/></style>
@@ -147,7 +141,7 @@
                   </child>
                   <child>
               <object class="GtkLabel">
-                <property name="label">sshAlperen'i kur, aynı Google hesabını ekle, eşitlemeyi aç ve bu bilgisayarın ana parolasını gir. Listeler birleşir; sonra her değişiklik kendiliğinden gider. Başlıktaki bulut durumu söyler:</property>
+                <property name="label">sshAlperen'i kur, aynı Google hesabıyla giriş yap ve bu bilgisayarın ana parolasını gir. Listeler birleşir; sonra her değişiklik kendiliğinden gider. Başlıktaki bulut durumu söyler:</property>
                 <property name="xalign">0</property>
                 <property name="wrap">true</property>
                 <style><class name="sync-intro-body"/></style>
@@ -217,7 +211,7 @@
                   <property name="spacing">12</property>
                   <child>
               <object class="GtkLabel">
-                <property name="label">Eşitlemeyi aç</property>
+                <property name="label">Google ile bağlan</property>
                 <property name="xalign">0</property>
                 <property name="wrap">true</property>
                 <style><class name="sync-intro-title"/></style>
@@ -225,7 +219,7 @@
                   </child>
                   <child>
               <object class="GtkLabel">
-                <property name="label">Klasör seçmene gerek yok: Drive'ında “sshalperen” klasörü kendiliğinden açılır. Klasöre yalnızca ana parolanla şifrelenmiş dosyalar yazılır; host adları bile açıkta durmaz.</property>
+                <property name="label">Klasör seçmezsin: her şey Drive'ının görünmeyen uygulama alanına ana parolanla şifrelenmiş olarak gider; host adları bile açıkta durmaz. Her gün genel yedek de alınır.</property>
                 <property name="xalign">0</property>
                 <property name="wrap">true</property>
                 <style><class name="sync-intro-body"/></style>

@@ -30,6 +30,7 @@ erişim, kullanıcının config dosyaları.
 | Anahtar parolasının yanlış anahtar için kaydedilmesi ya da sızması | Pencerede yalnızca oturumun bildiği anahtar yolunun **tam** sorusu sorulur; parola yalnızca kasaya yazılır, kullanıcı "Kasaya kaydet"i kapatabilir; terminal girdisi okunmaz (ADR 0008 eki) |
 | Parolanın `ps`/ortam/günlükte görünmesi | Parola ortamda ve komut satırında yoktur; yalnızca belirteç vardır. Askpass soketi `0700` dizinde, bağlananın kullanıcı kimliği denetlenir; sorular ve cevaplar günlüğe yazılmaz |
 | Diskteki anahtarı kasaya alırken yanlış dosyanın ya da parolanın kullanılması | Dosya en çok 64 KiB, `ssh-keygen` ile doğrulanır; parola yalnızca o dosyayı kullanan hostta kayıtlıysa denenir ve doğruysa anahtara yazılır; önizlemede her dosya sonucuyla gösterilir, onaysız bir şey yazılmaz; diskteki dosyaya ve `~/.ssh/config`e dokunulmaz (ADR 0026) |
+| Google oturumunun çalınması ya da Drive'daki verinin okunması | Giriş sistem tarayıcısında Google'ın sayfasında (parola uygulamaya gelmez); PKCE ve rastgele `state`, dönüş yalnızca `127.0.0.1` rastgele kapıda; yalnızca `drive.appdata` izni (kullanıcının öbür dosyaları görülmez). Yenileme belirteci kasada, erişim belirteci yalnızca bellekte; günlüğe yazılmaz. Drive'a giden her dosya eşitleme anahtarıyla ya da kasa anahtarıyla şifreli; Google yanıtları `domain::gdrive`te doğrulanır, boyutları sınırlı (ADR 0028) |
 | Kasadan çıkarılan anahtarın diskte kalması | Geçici dosya `$XDG_RUNTIME_DIR` (bellekte) altında `0600`; sekme/uygulama kapanınca, çökmeden sonra açılışta silinir (ADR 0008) |
 | SFTP'de kötü niyetli sunucu (`../` içeren ad, dev paket, bağlantı döngüsü) | Paket boyu ve kayıt sayısı sınırlı; yerele yazılacak ad `/`, `.`, `..`, NUL içeremez (atlanır); gösterilen adlarda denetim karakterleri temizlenir; bağlantılı dizinler izlenmez, derinlik sınırlı; indirilen dosya `0600` geçici adla yazılıp bitince taşınır, özel izin bitleri (setuid vb.) uygulanmaz (ADR 0011) |
 | SFTP'de yerelde açılan dosyanın kendiliğinden çalışması ya da sızması | Kopya bellekteki `0700` dizinde `0600`, çalıştırılamaz; açacak uygulama her seferinde sorulur; kapanışta silinir. Sunucuya geri yazmadan önce oradaki dosyanın değişip değişmediğine bakılır (ADR 0019) |
@@ -79,7 +80,10 @@ kendisindeki açıklar (Ubuntu güncellemeleriyle kapanır).
    kapatılabilir; indirilen güncelleme imzası doğrulanmadan kurulmaz; ADR 0012)
    ve kartlardaki erişilebilirlik noktası için hostun SSH portuna kurulan
    veri göndermeyen TCP bağlantısıdır (proxy arkasındaki hostlara bakılmaz;
-   tercihlerden kapatılabilir; ADR 0014).
+   tercihlerden kapatılabilir; ADR 0014) ve kullanıcı "Google ile giriş yap"
+   dediyse Google'a yapılan eşitleme/yedek istekleridir (yalnızca
+   `drive.appdata` izni; içerik eşitleme ya da kasa anahtarıyla şifreli;
+   ADR 0028).
 6. Günlüklere terminal içeriği, parola, anahtar yazılmaz. Terminal içeriği
    yalnızca kullanıcı "Oturum çıktısını kaydet…" ya da "Oturumu sürekli
    kaydet…" deyince, seçtiği dosyaya (`0600`) yazılır; sürekli kayıt

@@ -1,5 +1,5 @@
-//! Cihazlar arası eşitleme (ADR 0027): klasör seçimi, eşitleme anahtarı,
-//! "Şimdi eşitle". Birleştirme kuralları `domain::sync`te, dosyalar
+//! Cihazlar arası eşitleme (ADR 0027, 0028): Google Drive ya da klasör,
+//! eşitleme anahtarı, "Şimdi eşitle", genel yedek. Birleştirme kuralları `domain::sync`te, dosyalar
 //! `store::sync_file`te; burada yalnızca servisler arasında taşınır.
 //!
 //! Bir eşitleme turu:
@@ -30,9 +30,11 @@ use gtk::glib::subclass::Signal;
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
 use gtk::{gio, glib};
-use store::backup::{Bundle, Stored};
-use store::sync_file::{ConflictLog, LocalBase, SyncError, SyncFolder, SyncKey};
+use store::backup::Bundle;
+use store::sync_file::{self as sync_file, ConflictLog, LocalBase, SyncError, SyncFolder, SyncKey};
 
+use super::gdrive::{self, Drive};
+use super::remote::{self, BackupItem, Remote};
 use super::{LibraryService, SettingsService, SnippetService, VaultService};
 
 /// Yerel değişiklik yüzünden en çok bu kadar kez baştan alınır.
@@ -41,8 +43,12 @@ const MAX_ATTEMPTS: u32 = 3;
 const AFTER_CHANGE: Duration = Duration::from_secs(5);
 /// Başka cihazın paketi değişince bekleme (bulut aracı yazmayı bitirsin).
 const AFTER_REMOTE: Duration = Duration::from_secs(3);
-/// İzleyici çalışmayan klasörler için (ör. bazı ağ bağlantıları) düzenli tur.
-const PERIOD_SECS: u32 = 180;
+/// Düzenli tur aralığı: Drive'da değişiklik bildirimi yok, her dakika
+/// bakılır (değişmeyen dosya indirilmez, hiçbir şey yazılmaz).
+const TICK_SECS: u32 = 60;
+/// Klasörde izleyici var; izleyici çalışmayan ağ klasörleri için bu kadar
+/// tikte bir tur.
+const FOLDER_TICKS: u32 = 3;
 /// Eşitleme klasörüne genel yedek bu sıklıkla (günde bir).
 const BACKUP_EVERY_SECS: u64 = 24 * 60 * 60;
 /// Geri yüklemeden önce şu anki hâl (veri dizininde).
@@ -74,6 +80,9 @@ mod imp {
         pub monitored: RefCell<Option<String>>,
         /// Son turda klasörde paketi okunan öbür bilgisayarlar.
         pub peers: RefCell<Vec<Peer>>,
+        /// Google Drive oturumu (erişim belirteci ve indirme önbelleği).
+        pub drive: RefCell<Option<Drive>>,
+        pub ticks: Cell<u32>,
     }
 
     #[glib::object_subclass]
@@ -134,6 +143,29 @@ pub struct Report {
     pub unreadable: Vec<String>,
 }
 
+/// Eşitlemenin açılacağı yer.
+#[derive(Debug, Clone)]
+pub enum Target {
+    /// Seçilen klasör (Nextcloud, Syncthing…); `uri` ağ klasörünü yeniden
+    /// bağlamak için.
+    Folder { path: PathBuf, uri: Option<String> },
+    /// Google Drive'ın uygulama alanı.
+    Drive {
+        drive: Drive,
+        refresh: Secret,
+        account: String,
+    },
+}
+
+impl Target {
+    fn remote(&self) -> Remote {
+        match self {
+            Target::Folder { path, .. } => Remote::Folder(path.clone()),
+            Target::Drive { drive, .. } => Remote::Drive(drive.clone()),
+        }
+    }
+}
+
 impl SyncService {
     pub fn new(
         settings: &SettingsService,
@@ -184,14 +216,18 @@ impl SyncService {
             move |_| service.update_monitor()
         ));
         glib::timeout_add_seconds_local(
-            PERIOD_SECS,
+            TICK_SECS,
             glib::clone!(
                 #[weak(rename_to = service)]
                 self,
                 #[upgrade_or]
                 glib::ControlFlow::Break,
                 move || {
-                    service.schedule(Duration::ZERO);
+                    let tick = service.imp().ticks.get().wrapping_add(1);
+                    service.imp().ticks.set(tick);
+                    if service.sync_settings().uses_drive() || tick % FOLDER_TICKS == 0 {
+                        service.schedule(Duration::ZERO);
+                    }
                     glib::ControlFlow::Continue
                 }
             ),
@@ -391,46 +427,75 @@ impl SyncService {
             })
     }
 
-    /// Klasörde başka bir cihaz eşitlemeyi açmış mı (anahtar zarfı var mı)?
-    pub async fn folder_has_envelope(folder: PathBuf) -> bool {
-        gtk::gio::spawn_blocking(move || SyncFolder::new(folder).has_envelope())
-            .await
-            .unwrap_or(false)
+    /// Eşitlemenin yazılacağı yer.
+    fn remote(&self) -> Result<Remote, String> {
+        let settings = self.sync_settings();
+        if settings.uses_drive() {
+            if let Some(drive) = self.imp().drive.borrow().as_ref() {
+                return Ok(Remote::Drive(drive.clone()));
+            }
+            let token = self
+                .vault()
+                .data()
+                .ok_or("Kasa kilitli")?
+                .drive_token
+                .clone()
+                .ok_or(gdrive::EXPIRED)?;
+            let drive = Drive::new(token);
+            self.imp().drive.replace(Some(drive.clone()));
+            return Ok(Remote::Drive(drive));
+        }
+        let enabled = settings.is_enabled();
+        settings
+            .folder
+            .filter(|_| enabled)
+            .map(|f| Remote::Folder(f.into()))
+            .ok_or_else(|| "Eşitleme açık değil".into())
     }
 
-    /// Eşitlemeyi açar. Klasörde zarf varsa `password` onu açar (eşitlemeyi
-    /// ilk açan cihazın ana parolası); yoksa bu kasanın ana parolası olmalıdır
-    /// ve yeni bir eşitleme anahtarı üretilir. Ardından ilk tur çalışır.
-    pub async fn enable(
-        &self,
-        folder: PathBuf,
-        folder_uri: Option<String>,
-        password: Secret,
-    ) -> Result<Report, String> {
+    /// Yer hazır (ağ klasörü bağlı değilse bağlanır).
+    async fn ready_remote(&self) -> Result<Remote, String> {
+        let remote = self.remote()?;
+        if let Remote::Folder(path) = &remote {
+            let folder = path.to_string_lossy().into_owned();
+            self.ensure_mounted(&folder, self.sync_settings().folder_uri.as_deref())
+                .await?;
+        }
+        Ok(remote)
+    }
+
+    /// Orada başka bir cihaz eşitlemeyi açmış mı (anahtar zarfı var mı)?
+    pub async fn has_envelope(target: &Target) -> Result<bool, String> {
+        Ok(target.remote().read_envelope().await?.is_some())
+    }
+
+    /// Eşitlemeyi açar. Zarf varsa `password` onu açar (eşitlemeyi ilk açan
+    /// cihazın ana parolası); yoksa bu kasanın ana parolası olmalıdır ve yeni
+    /// bir eşitleme anahtarı üretilir. Ardından ilk tur çalışır.
+    pub async fn enable(&self, target: Target, password: Secret) -> Result<Report, String> {
         if !self.vault().is_unlocked() {
             return Err("Önce kasanın kilidini aç".into());
         }
-        let folder_text = folder
-            .to_str()
-            .map(str::to_string)
-            .ok_or("Klasör yolu okunamıyor")?;
-        let target = SyncFolder::new(folder.clone());
-        let joining = Self::folder_has_envelope(folder.clone()).await;
+        let remote = target.remote();
+        let envelope = remote.read_envelope().await?;
+        let joining = envelope.is_some();
         if !joining && !self.vault().verify_password(password.clone()).await {
             return Err("Ana parola yanlış".into());
         }
-        let key = gtk::gio::spawn_blocking(move || {
-            if joining {
-                target.open_envelope(&password)
-            } else {
+        let (key, new_envelope) = gtk::gio::spawn_blocking(move || match envelope {
+            Some(bytes) => sync_file::open_envelope(&bytes, &password).map(|k| (k, None)),
+            None => {
                 let key = SyncKey::generate()?;
-                target.write_envelope(&key, &password)?;
-                Ok(key)
+                let sealed = sync_file::seal_envelope(&key, &password)?;
+                Ok((key, Some(sealed)))
             }
         })
         .await
         .map_err(|_| "Eşitleme açılamadı".to_string())?
         .map_err(|e| sync_message(&e))?;
+        if let Some(bytes) = new_envelope {
+            remote.write_envelope(bytes).await?;
+        }
 
         // Eski sıralı kayıt numaraları cihazlar arasında çakışır; bir kez
         // yenilerine taşınır, kasadaki kimlik bilgileri de birlikte.
@@ -441,11 +506,16 @@ impl SyncService {
             s.reassign_legacy_ids();
         });
         let secret = key.to_secret();
+        let drive_token = match &target {
+            Target::Drive { refresh, .. } => Some(refresh.clone()),
+            Target::Folder { .. } => None,
+        };
         self.vault().update(move |v| {
             for (old, new) in &moved_hosts {
                 v.move_credential(&HostKey::Saved(*old), &HostKey::Saved(*new));
             }
             v.sync_key = Some(secret);
+            v.drive_token = drive_token;
         })?;
         // Eski son durum başka bir anahtarla yazılmış olabilir: ilk tur sayılır.
         let _ = gtk::gio::spawn_blocking(|| {
@@ -454,15 +524,28 @@ impl SyncService {
         })
         .await;
 
+        let (folder, folder_uri, drive_account) = match &target {
+            Target::Folder { path, uri } => (
+                Some(path.to_str().ok_or("Klasör yolu okunamıyor")?.to_string()),
+                uri.clone().filter(|u| !u.starts_with("file://")),
+                None,
+            ),
+            Target::Drive { account, .. } => (None, None, Some(account.clone())),
+        };
+        self.imp().drive.replace(match target {
+            Target::Drive { drive, .. } => Some(drive),
+            Target::Folder { .. } => None,
+        });
         let device = self.sync_settings().device.unwrap_or_else(new_device_id);
         self.settings().update(|s| {
             s.sync = SyncSettings {
-                folder: Some(folder_text),
-                folder_uri: folder_uri.filter(|u| !u.starts_with("file://")),
+                folder,
+                folder_uri,
+                drive_account,
                 device: Some(device),
                 last_sync: None,
                 never_offer: s.sync.never_offer,
-                last_backup: s.sync.last_backup,
+                last_backup: None,
             };
         });
         self.imp().conflicts.borrow_mut().clear();
@@ -470,24 +553,33 @@ impl SyncService {
         self.sync_now().await
     }
 
-    /// Eşitlemeyi kapatır: bu cihazın paketi klasörden, son durum ve
-    /// eşitleme anahtarı bu cihazdan silinir. Hostlar yerinde kalır.
+    /// Eşitlemeyi kapatır: bu cihazın paketi oradan, son durum, eşitleme
+    /// anahtarı ve Google oturumu bu cihazdan silinir. Hostlar yerinde kalır.
     pub async fn disable(&self) {
         let settings = self.sync_settings();
-        if let (Some(folder), Some(device)) = (settings.folder, settings.device) {
-            let removed = gtk::gio::spawn_blocking(move || {
-                SyncFolder::new(folder).remove_state(&device)?;
-                LocalBase::open_default()?.remove()?;
-                ConflictLog::open_default()?.remove()?;
-                Ok::<(), SyncError>(())
-            })
-            .await;
-            if let Ok(Err(e)) = removed {
-                tracing::warn!("eşitleme dosyaları silinemedi: {e}");
+        if let (Ok(remote), Some(device)) = (self.remote(), settings.device) {
+            if let Err(e) = remote.remove_package(&device).await {
+                tracing::warn!("eşitleme dosyası silinemedi: {e}");
+            }
+            if let Remote::Drive(drive) = &remote {
+                drive.revoke().await;
             }
         }
+        let removed = gtk::gio::spawn_blocking(|| {
+            LocalBase::open_default()?.remove()?;
+            ConflictLog::open_default()?.remove()?;
+            Ok::<(), SyncError>(())
+        })
+        .await;
+        if let Ok(Err(e)) = removed {
+            tracing::warn!("eşitleme dosyaları silinemedi: {e}");
+        }
         // Kasa kilitliyse anahtar kalır; zararsızdır, yeniden açınca ezilir.
-        let _ = self.vault().update(|v| v.sync_key = None);
+        let _ = self.vault().update(|v| {
+            v.sync_key = None;
+            v.drive_token = None;
+        });
+        self.imp().drive.replace(None);
         self.settings().update(|s| {
             s.sync = SyncSettings {
                 never_offer: s.sync.never_offer,
@@ -534,12 +626,8 @@ impl SyncService {
     }
 
     async fn run(&self) -> Result<Report, String> {
-        let settings = self.sync_settings();
-        let (Some(folder), Some(device)) = (settings.folder, settings.device) else {
-            return Err("Eşitleme açık değil".into());
-        };
-        self.ensure_mounted(&folder, settings.folder_uri.as_deref())
-            .await?;
+        let device = self.sync_settings().device.ok_or("Eşitleme açık değil")?;
+        let remote = self.ready_remote().await?;
         let name = computer_name();
         for _ in 0..MAX_ATTEMPTS {
             let key = self.key()?;
@@ -548,15 +636,11 @@ impl SyncService {
             let snippets = self.snippets().get();
             let current = sync::snapshot(&library, &snippets, &vault);
 
-            let (folder_c, device_c, current_c, key_c, name_c) = (
-                folder.clone(),
-                device.clone(),
-                current.clone(),
-                key.clone(),
-                name.clone(),
-            );
+            let files = remote.packages().await?;
+            let (device_c, current_c, key_c, name_c) =
+                (device.clone(), current.clone(), key.clone(), name.clone());
             let round = gtk::gio::spawn_blocking(move || {
-                read_and_merge(&folder_c, &device_c, &name_c, &current_c, &key_c)
+                read_and_merge(files, &device_c, &name_c, &current_c, &key_c)
             })
             .await
             .map_err(|_| "Eşitleme yarıda kaldı".to_string())?
@@ -605,8 +689,13 @@ impl SyncService {
             let new_conflicts = !merged.conflicts.is_empty();
             saved_conflicts.extend(merged.conflicts);
             let (state, conflicts) = (merged.state, saved_conflicts.clone());
+            let (key_c, state_c) = (key.clone(), state.clone());
+            let package = gtk::gio::spawn_blocking(move || key_c.seal_state(&state_c))
+                .await
+                .map_err(|_| "Eşitleme yarıda kaldı".to_string())?
+                .map_err(|e| sync_message(&e))?;
+            remote.write_package(&device, package).await?;
             gtk::gio::spawn_blocking(move || {
-                SyncFolder::new(folder).write_state(&key, &state)?;
                 LocalBase::open_default()?.save(&key, &state)?;
                 if new_conflicts {
                     ConflictLog::open_default()?.save(&key, &conflicts)?;
@@ -636,28 +725,26 @@ impl SyncService {
         self.vault().seal_backup(&bundle)
     }
 
-    /// Eşitleme klasörüne yedek alır (en yeni 10 tutulur).
-    pub async fn backup_to_folder(&self) -> Result<(), String> {
-        let settings = self.sync_settings();
-        let folder = settings
-            .folder
-            .clone()
-            .filter(|_| settings.is_enabled())
-            .ok_or("Eşitleme açık değil")?;
-        self.ensure_mounted(&folder, settings.folder_uri.as_deref())
-            .await?;
+    /// Eşitlemenin yerine (Drive ya da klasör) yedek alır; en yeni 10 tutulur.
+    pub async fn backup_now(&self) -> Result<(), String> {
+        let remote = self.ready_remote().await?;
         let bytes = self.create_backup()?;
-        let stamp = stamp_now();
-        gtk::gio::spawn_blocking(move || {
-            store::backup::write_to_folder(std::path::Path::new(&folder), &stamp, &bytes)
-        })
-        .await
-        .map_err(|_| "Yedeklenemedi".to_string())?
-        .map_err(|e| format!("Yedeklenemedi: {e}"))?;
+        remote
+            .write_backup(&stamp_now(), bytes)
+            .await
+            .map_err(|e| format!("Yedeklenemedi: {e}"))?;
         let now = unix_now();
         self.settings().update(|s| s.sync.last_backup = Some(now));
         self.emit_changed();
         Ok(())
+    }
+
+    /// Yedeklerin durduğu yerin adı.
+    pub fn backup_place(&self) -> String {
+        match self.remote() {
+            Ok(Remote::Drive(_)) => "Google Drive".into(),
+            _ => "eşitleme klasörü › sshalperen-yedekler".into(),
+        }
     }
 
     /// Seçilen dosyaya yedek alır (eşitleme kapalıyken).
@@ -669,22 +756,26 @@ impl SyncService {
             .map_err(|e| format!("Yedeklenemedi: {e}"))
     }
 
-    /// Eşitleme klasöründeki yedekler, en yeni önce.
-    pub async fn list_backups(&self) -> Vec<Stored> {
-        let Some(folder) = self.sync_settings().folder else {
+    /// Kayıtlı yedekler, en yeni önce.
+    pub async fn list_backups(&self) -> Vec<BackupItem> {
+        let Ok(remote) = self.ready_remote().await else {
             return Vec::new();
         };
-        gtk::gio::spawn_blocking(move || store::backup::list(std::path::Path::new(&folder)))
-            .await
-            .unwrap_or_default()
+        remote.backups().await.unwrap_or_else(|e| {
+            tracing::info!("yedekler listelenemedi: {e}");
+            Vec::new()
+        })
+    }
+
+    /// Kayıtlı bir yedeği okur.
+    pub async fn read_backup_item(&self, item: &BackupItem) -> Result<Vec<u8>, String> {
+        let drive = self.imp().drive.borrow().clone();
+        remote::read_backup(&item.place, drive.as_ref()).await
     }
 
     /// Yedek dosyasını okur.
     pub async fn read_backup(path: PathBuf) -> Result<Vec<u8>, String> {
-        gtk::gio::spawn_blocking(move || store::backup::read(&path))
-            .await
-            .map_err(|_| "Okunamadı".to_string())?
-            .map_err(|e| format!("Yedek okunamadı: {e}"))
+        remote::read_backup(&remote::BackupPlace::File(path), None).await
     }
 
     /// Yedeği ana parolayla açar (Argon2: ayrı iş parçacığında).
@@ -741,7 +832,7 @@ impl SyncService {
             #[weak(rename_to = service)]
             self,
             async move {
-                if let Err(e) = service.backup_to_folder().await {
+                if let Err(e) = service.backup_now().await {
                     tracing::info!("günlük yedek alınamadı: {e}");
                 }
             }
@@ -779,12 +870,7 @@ impl SyncService {
         if !SyncSettings::is_device_id(device) {
             return Err("Geçersiz cihaz kimliği".into());
         }
-        let folder = self.sync_settings().folder.ok_or("Eşitleme açık değil")?;
-        let device_c = device.to_string();
-        gtk::gio::spawn_blocking(move || SyncFolder::new(folder).remove_state(&device_c))
-            .await
-            .map_err(|_| "Silinemedi".to_string())?
-            .map_err(|e| sync_message(&e))?;
+        self.ready_remote().await?.remove_package(device).await?;
         self.imp().peers.borrow_mut().retain(|p| p.device != device);
         self.emit_changed();
         Ok(())
@@ -879,18 +965,21 @@ impl SyncService {
     /// Ana parola değişti: zarf yeni parolayla yazılır (öbür cihazlar
     /// katılırken yeni parolayı girer).
     fn rewrite_envelope(&self, password: Secret) {
-        let Some(folder) = self.sync_settings().folder else {
+        let Ok(remote) = self.remote() else {
             return;
         };
         let Ok(key) = self.key() else {
             return;
         };
         glib::spawn_future_local(async move {
-            let written = gtk::gio::spawn_blocking(move || {
-                SyncFolder::new(folder).write_envelope(&key, &password)
-            })
-            .await;
-            if let Ok(Err(e)) = written {
+            let sealed =
+                gtk::gio::spawn_blocking(move || sync_file::seal_envelope(&key, &password)).await;
+            let written = match sealed {
+                Ok(Ok(bytes)) => remote.write_envelope(bytes).await,
+                Ok(Err(e)) => Err(e.to_string()),
+                Err(_) => Err("yarıda kaldı".into()),
+            };
+            if let Err(e) = written {
                 tracing::warn!("eşitleme anahtarı zarfı yeniden yazılamadı: {e}");
             }
         });
@@ -909,7 +998,7 @@ struct Round {
 
 /// İş parçacığında: son durumla karşılaştır, öbür paketleri oku, birleştir.
 fn read_and_merge(
-    folder: &str,
+    files: Vec<(String, Vec<u8>)>,
     device: &str,
     name: &str,
     current: &sync::Snapshot,
@@ -927,7 +1016,7 @@ fn read_and_merge(
             (state, Default::default())
         }
     };
-    let (others, bad) = SyncFolder::new(folder).read_others(key, device)?;
+    let (others, bad) = sync_file::open_others(key, device, files);
     let peers = others
         .iter()
         .map(|o| Peer {

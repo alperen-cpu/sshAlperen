@@ -1,1 +1,4 @@
 /target
+
+# Google OAuth istemci dosyası (derlemede okunur; depoya girmez)
+client_secret_*.json

@@ -162,6 +162,10 @@ pub struct VaultData {
     /// cihaza özgü kayıt; kendisi eşitlenmez (klasördeki zarfta durur).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sync_key: Option<Secret>,
+    /// Google Drive oturumunun yenileme belirteci (ADR 0028). Bu cihaza
+    /// özgü; eşitlenmez, yedeğe girmez.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub drive_token: Option<Secret>,
 }
 
 impl VaultData {

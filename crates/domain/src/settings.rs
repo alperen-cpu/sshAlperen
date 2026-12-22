@@ -80,15 +80,23 @@ pub struct SyncSettings {
     pub never_offer: bool,
     /// Eşitleme klasörüne son genel yedeğin alındığı an (günde bir).
     pub last_backup: Option<u64>,
+    /// Google Drive ile eşitleniyorsa hesabın adı (ADR 0028). O zaman
+    /// `folder` boştur; oturum belirteci kasada durur.
+    pub drive_account: Option<String>,
 }
 
 impl SyncSettings {
     /// Cihaz kimliğinin en büyük uzunluğu.
     pub const MAX_DEVICE_LEN: usize = 32;
 
-    /// Eşitleme açık mı (klasör ve cihaz kimliği geçerli)?
+    /// Eşitleme açık mı (klasör ya da Drive, ve cihaz kimliği geçerli)?
     pub fn is_enabled(&self) -> bool {
-        self.folder.is_some() && self.device.is_some()
+        (self.folder.is_some() || self.drive_account.is_some()) && self.device.is_some()
+    }
+
+    /// Google Drive ile mi eşitleniyor?
+    pub fn uses_drive(&self) -> bool {
+        self.drive_account.is_some() && self.device.is_some()
     }
 
     /// Cihaz kimliği yalnızca küçük harf onaltılık rakamlardır (dosya adında
@@ -102,8 +110,15 @@ impl SyncSettings {
         self.folder_uri = self
             .folder_uri
             .filter(|u| u.contains("://") && u.len() <= 4096 && !u.chars().any(char::is_control));
-        if self.folder.is_none() || self.device.is_none() {
+        self.drive_account = self.drive_account.filter(|a| crate::gdrive::is_account(a));
+        // İkisi birden olmaz: Drive varsa klasör yok sayılır.
+        if self.drive_account.is_some() {
             self.folder = None;
+            self.folder_uri = None;
+        }
+        if (self.folder.is_none() && self.drive_account.is_none()) || self.device.is_none() {
+            self.folder = None;
+            self.drive_account = None;
             self.device = None;
         }
         self
@@ -328,6 +343,25 @@ mod tests {
             TerminalSettings::MAX_SCROLLBACK
         );
         assert_eq!(s.terminal.font, None);
+    }
+
+    #[test]
+    fn drive_sync_settings() {
+        let drive = SyncSettings {
+            drive_account: Some("a@b.c".into()),
+            folder: Some("/x".into()),
+            device: Some("0a1b".into()),
+            ..Default::default()
+        }
+        .sanitized();
+        assert!(drive.is_enabled() && drive.uses_drive());
+        assert_eq!(drive.folder, None);
+        let bad = SyncSettings {
+            drive_account: Some("a\nb".into()),
+            device: Some("0a1b".into()),
+            ..Default::default()
+        };
+        assert!(!bad.sanitized().is_enabled());
     }
 
     #[test]

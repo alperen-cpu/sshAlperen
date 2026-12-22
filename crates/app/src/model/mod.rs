@@ -3,8 +3,8 @@
 
 pub mod askpass;
 pub mod connection_share;
-pub mod drive;
 pub mod files;
+pub mod gdrive;
 mod host_object;
 mod hosts_service;
 pub mod key_install;
@@ -14,6 +14,7 @@ pub mod local_edit;
 pub mod os_probe;
 mod persisted;
 mod reach_service;
+pub mod remote;
 mod session_request;
 mod sessions_service;
 mod settings_service;

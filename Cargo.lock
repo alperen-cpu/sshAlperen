@@ -1605,11 +1605,13 @@ version = "0.3.17"
 dependencies = [
  "domain",
  "futures-channel",
+ "getrandom 0.4.3",
  "glib-build-tools",
  "gtk4",
  "libadwaita",
  "oo7",
  "rustix",
+ "serde_json",
  "soup3",
  "ssh-config",
  "store",

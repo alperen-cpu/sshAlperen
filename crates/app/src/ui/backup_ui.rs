@@ -1,8 +1,9 @@
 //! Genel yedek pencereleri (ADR 0018 eki): yedek alma ve geri yükleme.
 //!
-//! Eşitleme açıksa yedekler Drive'daki eşitleme klasörüne alınır (konum
-//! sorulmaz) ve geri yüklerken oradaki yedekler listelenir. Kapalıysa dosya
-//! seçilir. Eski biçimdeki (yalnızca kasa) yedekler de geri yüklenir.
+//! Eşitleme açıksa yedekler eşitlemenin yerine (Google Drive ya da klasör)
+//! alınır, konum sorulmaz; geri yüklerken oradaki yedekler listelenir.
+//! Kapalıysa önce Google ile giriş önerilir, istenirse dosyaya kaydedilir.
+//! Eski biçimdeki (yalnızca kasa) yedekler de geri yüklenir.
 
 use std::path::PathBuf;
 use std::rc::Rc;
@@ -13,6 +14,8 @@ use gtk::glib;
 
 use super::confirm_dialog::{ConfirmDialog, Look, Tone};
 use super::vault_ui::{fields, password_row};
+use crate::model::gdrive;
+use crate::model::remote::BackupItem;
 use crate::model::sync_service::stamp_text;
 use crate::model::{SyncService, VaultService};
 
@@ -21,18 +24,52 @@ const CANCEL: &str = "cancel";
 
 type Notify = Rc<dyn Fn(&str)>;
 
-/// Yedek alır: eşitleme açıksa klasöre, değilse seçilen dosyaya.
+/// Yedek alır: eşitleme açıksa oraya; kapalıysa Google ile giriş önerilir
+/// (sonra yedekler her gün kendiliğinden alınır) ya da dosyaya kaydedilir.
 pub fn backup(parent: &impl IsA<gtk::Widget>, sync: &SyncService, notify: impl Fn(&str) + 'static) {
     let sync = sync.clone();
+    let notify: Notify = Rc::new(notify);
     if sync.is_enabled() {
         glib::spawn_future_local(async move {
-            match sync.backup_to_folder().await {
-                Ok(()) => notify("Yedek alındı: eşitleme klasörü › sshalperen-yedekler"),
+            match sync.backup_now().await {
+                Ok(()) => notify(&format!("Yedek alındı: {}", sync.backup_place())),
                 Err(e) => notify(&e),
             }
         });
         return;
     }
+    let parent: gtk::Widget = parent.clone().upcast();
+    if !gdrive::is_available() {
+        save_to_file(parent, sync, notify);
+        return;
+    }
+    let dialog = ConfirmDialog::new(
+        "⇧",
+        Tone::Info,
+        "Google Drive'a yedekle",
+        "Google ile giriş yaparsan hostlar, parçacıklar ve kasa ana parolanla \
+         şifrelenip Drive'ına gider; her gün kendiliğinden yedek alınır ve öbür \
+         bilgisayarlarınla eşitlenir. Hiçbir klasör seçmezsin.",
+    );
+    dialog.add_response(CANCEL, "Vazgeç", Look::Plain);
+    dialog.add_response("file", "Dosyaya kaydet…", Look::Plain);
+    dialog.add_response(OK, "Google ile giriş yap", Look::Primary);
+    let present_on = parent.clone();
+    dialog.connect_response(move |_, response| match response {
+        OK => {
+            let notify = notify.clone();
+            super::sync_ui::enable(&parent, &sync, move |result| match result {
+                Ok(_) => notify("Eşitleme açıldı; ilk yedek Google Drive'a alınıyor"),
+                Err(e) => notify(&e),
+            });
+        }
+        "file" => save_to_file(parent.clone(), sync.clone(), notify.clone()),
+        _ => {}
+    });
+    dialog.present(Some(&present_on));
+}
+
+fn save_to_file(parent: gtk::Widget, sync: SyncService, notify: Notify) {
     let date = glib::DateTime::now_local()
         .and_then(|d| d.format("%Y-%m-%d"))
         .map(|d| format!("-{d}"))
@@ -48,7 +85,7 @@ pub fn backup(parent: &impl IsA<gtk::Widget>, sync: &SyncService, notify: impl F
         let Some(path) = result.ok().and_then(|f| f.path()) else {
             return;
         };
-        let sync = sync.clone();
+        let (sync, notify) = (sync.clone(), notify.clone());
         glib::spawn_future_local(async move {
             match sync.backup_to_file(path).await {
                 Ok(()) => notify("Yedek alındı (açmak için şu anki ana parola gerekir)"),
@@ -83,12 +120,14 @@ pub fn restore(
             "⇧",
             Tone::Warn,
             "Yedekten geri yükle",
-            if stored.is_empty() {
-                "Eşitleme klasöründe henüz yedek yok. Yedekler günde bir kendiliğinden \
-                 alınır; başka bir yedek dosyasını da seçebilirsin."
+            &if stored.is_empty() {
+                format!(
+                    "{} içinde henüz yedek yok. Yedekler günde bir kendiliğinden \
+                     alınır; bir yedek dosyasını da seçebilirsin.",
+                    sync.backup_place()
+                )
             } else {
-                "Eşitleme klasöründeki yedekler (en yeni üstte). Başka bir yedek \
-                 dosyasını da seçebilirsin."
+                "Kayıtlı yedekler (en yeni üstte). Bir yedek dosyasını da seçebilirsin.".to_string()
             },
         );
         let list = gtk::ListBox::builder()
@@ -98,30 +137,24 @@ pub fn restore(
         for item in &stored {
             let row = adw::ActionRow::builder()
                 .title(stamp_text(&item.stamp))
-                .subtitle("Eşitleme klasörü › sshalperen-yedekler")
+                .subtitle(item.place_title())
                 .build();
             let pick = gtk::Button::builder()
                 .label("Seç")
                 .valign(gtk::Align::Center)
                 .css_classes(["prefs-button"])
                 .build();
-            let (path, parent_c, sync_c, vault_c, notify_c) = (
-                item.path.clone(),
-                parent.clone(),
-                sync.clone(),
-                vault.clone(),
-                notify.clone(),
-            );
+            let (item_c, parent_c, sync_c, notify_c) =
+                (item.clone(), parent.clone(), sync.clone(), notify.clone());
             pick.connect_clicked(glib::clone!(
                 #[weak]
                 dialog,
                 move |_| {
                     dialog.close();
-                    open_file(
+                    open_item(
                         parent_c.clone(),
                         sync_c.clone(),
-                        vault_c.clone(),
-                        path.clone(),
+                        item_c.clone(),
                         notify_c.clone(),
                     );
                 }
@@ -167,6 +200,19 @@ fn choose_file(parent: gtk::Widget, sync: SyncService, vault: VaultService, noti
                 path,
                 notify.clone(),
             );
+        }
+    });
+}
+
+/// Kayıtlı bir yedek (Drive ya da eşitleme klasörü).
+fn open_item(parent: gtk::Widget, sync: SyncService, item: BackupItem, notify: Notify) {
+    glib::spawn_future_local(async move {
+        match sync.read_backup_item(&item).await {
+            Ok(bytes) if store::backup::is_bundle(&bytes) => {
+                ask_password(parent, sync, bytes, None, notify)
+            }
+            Ok(_) => notify("Bu dosya bir sshAlperen yedeği değil"),
+            Err(e) => notify(&e),
         }
     });
 }

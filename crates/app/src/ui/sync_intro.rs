@@ -42,8 +42,6 @@ mod imp {
         #[template_child]
         pub stack: TemplateChild<gtk::Stack>,
         #[template_child]
-        pub accounts_button: TemplateChild<gtk::Button>,
-        #[template_child]
         pub keys_box: TemplateChild<gtk::Box>,
         #[template_child]
         pub keys_label: TemplateChild<gtk::Label>,
@@ -172,16 +170,6 @@ impl SyncIntro {
             self,
             move |_| dialog.finish(Choice::AdoptKeys)
         ));
-        match crate::model::drive::online_accounts() {
-            Some(app) => {
-                imp.accounts_button.connect_clicked(move |_| {
-                    if let Err(e) = app.launch(&[], gtk::gio::AppLaunchContext::NONE) {
-                        tracing::warn!("Çevrim İçi Hesaplar açılamadı: {e}");
-                    }
-                });
-            }
-            None => imp.accounts_button.set_visible(false),
-        }
         adw::StyleManager::default().connect_dark_notify(glib::clone!(
             #[weak(rename_to = dialog)]
             self,
@@ -208,7 +196,7 @@ impl SyncIntro {
         imp.secondary_button
             .set_label(if step == 0 { "Daha sonra" } else { "Geri" });
         imp.primary_button.set_label(if step + 1 == STEPS {
-            "Eşitlemeyi aç"
+            "Google ile giriş yap"
         } else {
             "İleri"
         });

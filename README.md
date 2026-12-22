@@ -96,11 +96,11 @@ ssh'ye verir. Senin dosyana dokunulmaz, bir şey sorulmaz.
 
 ### Eşitleme
 
-Önce GNOME Ayarlar › Çevrim İçi Hesaplar'dan Google hesabını ekle. Sonra
-Tercihler › Eşitleme › Eşitlemeyi aç ve ana parolayı gir: Drive'ında
-`sshalperen` klasörü kendiliğinden açılır, klasör seçmen gerekmez (Nextcloud ya
-da Syncthing kullanıyorsan klasörü kendin seçebilirsin). Öbür bilgisayarda aynı
-hesabı ekleyip eşitlemeyi açınca ve ilk bilgisayarın ana parolasını girince
+Tercihler › Eşitleme ve yedek › **Google ile giriş yap**: tarayıcıda hesabını
+seçip izin ver, sonra ana parolanı gir. Hostlar, parçacıklar ve kasa Drive'ının
+görünmeyen uygulama alanına şifreli gider; her gün yedek de alınır, klasör
+seçmezsin (Nextcloud ya da Syncthing kullanıyorsan klasör de seçebilirsin).
+Öbür bilgisayarda aynı hesapla girip ilk bilgisayarın ana parolasını girince
 listeler birleşir. Sonra her değişiklik birkaç saniye içinde kendiliğinden
 eşitlenir; başlıktaki bulut durumu gösterir (yeşil: eşitlendi, mavi: sürüyor,
 sarı: kasa kilitli, kırmızı: hata). Aynı kayıt iki yerde değiştiyse son değiştiren kazanır; öbür
@@ -108,7 +108,12 @@ sürüm Tercihler › Eşitleme › Çakışmalar'da kalır ve geri alınabilir.
 
 Eşitlenmeyenler: tercihler, oturum kayıtları, `~/.ssh/config` (config
 hostlarının favori, grup gibi bilgileri ada göre eşleşir) ve diskteki anahtar
-dosyaları (önce kasaya al). Ayrıntı: [ADR 0027](docs/adr/0027-esitleme.md).
+dosyaları (önce kasaya al). Ayrıntı: [ADR 0027](docs/adr/0027-esitleme.md),
+[ADR 0028](docs/adr/0028-google-drive.md).
+
+Kaynaktan derlerken Google girişi için Google Cloud Console'dan indirilen
+masaüstü istemci dosyasını (`client_secret_*.json`) depo köküne koy; yoksa
+yalnızca klasörle eşitleme olur.
 
 ### Bölünmüş ekran
 

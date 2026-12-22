@@ -1,188 +1,151 @@
-//! Eşitleme pencereleri: açma, kapatma onayı, çakışmalar (ADR 0027).
-//! Servis `crate::model::SyncService`. Google Drive bağlıysa kullanıcı klasör
-//! seçmez: Drive'daki "sshalperen" klasörü kendiliğinden bulunur ya da açılır.
+//! Eşitleme pencereleri: açma, kapatma onayı, çakışmalar (ADR 0027, 0028).
+//! Servis `crate::model::SyncService`. Açarken klasör sorulmaz: Google ile
+//! giriş yapılır, her şey Drive'ın görünmeyen uygulama alanına gider.
+//! Nextcloud ya da Syncthing için klasör seçmek ikinci yol olarak durur.
 
-use std::path::PathBuf;
 use std::rc::Rc;
 
 use adw::prelude::*;
 use domain::Secret;
-use gtk::glib;
+use gtk::{gio, glib};
 
 use super::confirm_dialog::{ConfirmDialog, Look, Tone};
 use super::vault_ui::{fields, password_row};
 use crate::model::SyncService;
-use crate::model::drive::{self, Account};
-use crate::model::sync_service::Report;
+use crate::model::gdrive;
+use crate::model::sync_service::{Report, Target};
 use domain::sync::Conflict;
 
 const OK: &str = "ok";
 const CANCEL: &str = "cancel";
 const MANUAL: &str = "manual";
-const RETRY: &str = "retry";
-const ACCOUNTS: &str = "accounts";
 
 type Done = Rc<dyn Fn(Result<Report, String>)>;
 
-/// Eşitlemenin yazacağı yer.
-#[derive(Clone)]
-struct Place {
-    folder: PathBuf,
-    uri: Option<String>,
-    /// Kullanıcıya gösterilen ad ("Google Drive › sshalperen" ya da yol).
-    label: String,
-    /// Drive kendiliğinden seçildiyse "Başka klasör…" önerilir.
-    automatic: bool,
-}
-
-/// Eşitlemeyi açar: Google Drive'ı bulur, içinde "sshalperen" klasörünü
-/// bulur ya da açar, ana parolayı sorar ve ilk turu çalıştırır. Drive yoksa
-/// ne yapılacağını anlatır (ya da klasörü kendin seçersin).
+/// Eşitlemeyi açar: Google ile giriş (bu derlemede yoksa klasör seçimi),
+/// ana parola, ilk tur.
 pub fn enable(
     parent: &impl IsA<gtk::Widget>,
     sync: &SyncService,
     on_done: impl Fn(Result<Report, String>) + 'static,
 ) {
-    start(parent.clone().upcast(), sync.clone(), Rc::new(on_done));
-}
-
-fn start(parent: gtk::Widget, sync: SyncService, on_done: Done) {
-    let mut accounts = drive::accounts();
-    match accounts.len() {
-        0 => no_drive(parent, sync, None, on_done),
-        1 => use_drive(parent, sync, accounts.remove(0), on_done),
-        _ => pick_account(parent, sync, accounts, on_done),
+    let parent: gtk::Widget = parent.clone().upcast();
+    let on_done: Done = Rc::new(on_done);
+    if gdrive::is_available() {
+        sign_in(parent, sync.clone(), on_done);
+    } else {
+        choose_folder(parent, sync.clone(), on_done);
     }
 }
 
-fn use_drive(parent: gtk::Widget, sync: SyncService, account: Account, on_done: Done) {
-    glib::spawn_future_local(async move {
-        match drive::prepare(&account).await {
-            Ok((folder, uri)) => {
-                let joining = SyncService::folder_has_envelope(folder.clone()).await;
-                let place = Place {
-                    folder,
-                    uri: Some(uri),
-                    label: format!("Google Drive ({}) › {}", account.name, drive::FOLDER),
-                    automatic: true,
-                };
-                ask_password(parent, sync, place, joining, None, on_done);
-            }
-            Err(e) => no_drive(parent, sync, Some(e), on_done),
-        }
-    });
-}
-
-/// Birden çok Google hesabı ekliyse hangisi.
-fn pick_account(parent: gtk::Widget, sync: SyncService, accounts: Vec<Account>, on_done: Done) {
+/// Tarayıcıda Google girişi; beklerken pencere ne olduğunu söyler.
+fn sign_in(parent: gtk::Widget, sync: SyncService, on_done: Done) {
+    let cancel = gio::Cancellable::new();
     let dialog = ConfirmDialog::new(
         "⇄",
         Tone::Info,
-        "Hangi Google hesabı?",
-        "Bu bilgisayarda birden çok Google hesabı var. Eşitleme seçtiğin hesabın \
-         Drive'ında “sshalperen” klasörüne yazılır; öbür bilgisayarlarda da aynı \
-         hesabı seç.",
+        "Google ile giriş",
+        "Tarayıcıda Google'ın giriş sayfası açılıyor. Hesabını seç ve izin ver, \
+         sonra buraya dön.\n\nsshAlperen yalnızca Drive'daki kendi gizli alanını \
+         görür; öbür dosyalarına erişemez. Oraya yazılan her şey ana parolanla \
+         şifrelidir.",
     );
     dialog.add_response(CANCEL, "Vazgeç", Look::Plain);
-    for (i, account) in accounts.iter().enumerate() {
-        let look = if i == 0 { Look::Primary } else { Look::Plain };
-        dialog.add_response(&i.to_string(), &account.name, look);
-    }
-    let present_on = parent.clone();
-    dialog.connect_response(move |_, response| {
-        if let Some(account) = response.parse::<usize>().ok().and_then(|i| accounts.get(i)) {
-            use_drive(
-                parent.clone(),
-                sync.clone(),
-                account.clone(),
-                on_done.clone(),
-            );
-        }
-    });
-    dialog.present(Some(&present_on));
-}
-
-/// Google Drive bulunamadı: ne yapılacağını anlatır.
-fn no_drive(parent: gtk::Widget, sync: SyncService, error: Option<String>, on_done: Done) {
-    let dialog = ConfirmDialog::new(
-        "⇄",
-        Tone::Info,
-        "Google Drive bulunamadı",
-        "Eşitleme Google Drive'ındaki “sshalperen” klasörü üzerinden olur; klasörü \
-         uygulama kendisi açar. Önce GNOME Ayarlar › Çevrim İçi Hesaplar'dan Google \
-         hesabını ekle (“Dosyalar” açık kalsın), sonra “Yeniden dene”ye bas.\n\n\
-         Nextcloud ya da Syncthing kullanıyorsan o klasörü kendin seçebilirsin.",
+    dialog.add_response(MANUAL, "Klasör seç (Nextcloud, Syncthing)…", Look::Plain);
+    dialog.set_default_response(CANCEL);
+    let (cancel_c, parent_c, sync_c, done_c) = (
+        cancel.clone(),
+        parent.clone(),
+        sync.clone(),
+        on_done.clone(),
     );
-    dialog.set_error(error.as_deref());
-    let accounts_app = drive::online_accounts();
-    dialog.add_response(MANUAL, "Klasörü kendim seçeceğim…", Look::Plain);
-    dialog.add_response(RETRY, "Yeniden dene", Look::Plain);
-    if accounts_app.is_some() {
-        dialog.add_response(ACCOUNTS, "Çevrim İçi Hesaplar'ı aç", Look::Primary);
-    } else {
-        dialog.set_default_response(RETRY);
-    }
-    let present_on = parent.clone();
-    dialog.connect_response(move |_, response| match response {
-        MANUAL => choose_folder(parent.clone(), sync.clone(), on_done.clone()),
-        RETRY => start(parent.clone(), sync.clone(), on_done.clone()),
-        ACCOUNTS => {
-            if let Some(app) = &accounts_app
-                && let Err(e) = app.launch(&[], gtk::gio::AppLaunchContext::NONE)
-            {
-                tracing::warn!("Çevrim İçi Hesaplar açılamadı: {e}");
-            }
+    dialog.connect_response(move |_, response| {
+        cancel_c.cancel();
+        if response == MANUAL {
+            choose_folder(parent_c.clone(), sync_c.clone(), done_c.clone());
         }
-        _ => {}
     });
-    dialog.present(Some(&present_on));
+    dialog.present(Some(&parent));
+    glib::spawn_future_local(async move {
+        let result = gdrive::sign_in(&cancel).await;
+        if cancel.is_cancelled() {
+            return;
+        }
+        cancel.cancel();
+        dialog.close();
+        let signed = match result {
+            Ok(signed) => signed,
+            Err(e) => return on_done(Err(e)),
+        };
+        let label = format!("Google Drive ({})", signed.account);
+        let target = Target::Drive {
+            drive: signed.drive,
+            refresh: signed.refresh,
+            account: signed.account,
+        };
+        match SyncService::has_envelope(&target).await {
+            Ok(joining) => ask_password(parent, sync, target, label, joining, None, on_done),
+            Err(e) => on_done(Err(e)),
+        }
+    });
 }
 
-/// Klasörü kullanıcı seçer (Nextcloud, Syncthing ya da Drive'da başka klasör).
+/// Klasörü kullanıcı seçer (Nextcloud, Syncthing…).
 fn choose_folder(parent: gtk::Widget, sync: SyncService, on_done: Done) {
     let dialog = gtk::FileDialog::builder()
-        .title("Eşitleme klasörünü seç (Nextcloud, Syncthing, Drive…)")
+        .title("Eşitleme klasörünü seç (Nextcloud, Syncthing…)")
         .accept_label("Seç")
         .modal(true)
         .build();
     let root = parent.root().and_downcast::<gtk::Window>();
-    dialog.select_folder(root.as_ref(), gtk::gio::Cancellable::NONE, move |result| {
+    dialog.select_folder(root.as_ref(), gio::Cancellable::NONE, move |result| {
         let Ok(file) = result else {
             return;
         };
-        let Some(folder) = file.path() else {
+        let Some(path) = file.path() else {
             return;
         };
-        // Ağ klasörü (ör. Google Drive) sonraki açılışlarda bununla bağlanır.
-        let place = Place {
-            label: folder.display().to_string(),
-            folder,
+        let label = format!("“{}”", path.display());
+        // Ağ klasörü sonraki açılışlarda bu adresle bağlanır.
+        let target = Target::Folder {
+            path,
             uri: Some(file.uri().to_string()),
-            automatic: false,
         };
         let (parent, sync, on_done) = (parent.clone(), sync.clone(), on_done.clone());
         glib::spawn_future_local(async move {
-            let joining = SyncService::folder_has_envelope(place.folder.clone()).await;
-            ask_password(parent, sync, place, joining, None, on_done);
+            match SyncService::has_envelope(&target).await {
+                Ok(joining) => ask_password(parent, sync, target, label, joining, None, on_done),
+                Err(e) => on_done(Err(e)),
+            }
         });
     });
+}
+
+/// Eşitleme bu yerde açık mı?
+fn is_active(sync: &SyncService, target: &Target) -> bool {
+    let settings = sync.sync_settings();
+    settings.is_enabled()
+        && match target {
+            Target::Drive { account, .. } => settings.drive_account.as_ref() == Some(account),
+            Target::Folder { path, .. } => settings.folder.as_deref() == path.to_str(),
+        }
 }
 
 fn ask_password(
     parent: gtk::Widget,
     sync: SyncService,
-    place: Place,
+    target: Target,
+    label: String,
     joining: bool,
     error: Option<String>,
     on_done: Done,
 ) {
-    let name = &place.label;
     let (heading, body, field, action) = if joining {
         (
             "Eşitlemeye katıl",
             format!(
-                "{name} içinde başka bir bilgisayarın eşitlemesi var. Hostlar, \
-                 parçacıklar ve kasa birleştirilir; aynı kayıtta klasördeki sürüm kazanır."
+                "{label} içinde başka bir bilgisayarın eşitlemesi var. Hostlar, \
+                 parçacıklar ve kasa birleştirilir; aynı kayıtta oradaki sürüm kazanır."
             ),
             "Eşitlemeyi açan bilgisayarın ana parolası",
             "Katıl",
@@ -191,8 +154,9 @@ fn ask_password(
         (
             "Eşitlemeyi aç",
             format!(
-                "Hostlar, parçacıklar ve kasa {name} içine şifreli yazılır. Öbür \
-                 bilgisayarlarda eşitlemeyi açıp bu ana parolayı girersin."
+                "Hostlar, parçacıklar ve kasa {label} içine şifreli yazılır; her gün \
+                 genel yedek de alınır. Öbür bilgisayarlarda aynı yolla girip bu ana \
+                 parolayı girersin."
             ),
             "Ana parola",
             "Aç",
@@ -203,9 +167,6 @@ fn ask_password(
     dialog.add_extra(&fields(&[&password]));
     dialog.set_error(error.as_deref());
     dialog.add_response(CANCEL, "Vazgeç", Look::Plain);
-    if place.automatic {
-        dialog.add_response(MANUAL, "Başka klasör…", Look::Plain);
-    }
     dialog.add_response(OK, action, Look::Primary);
     dialog.set_default_response(OK);
     dialog.set_response_enabled(OK, false);
@@ -217,26 +178,24 @@ fn ask_password(
     dialog.set_focus(Some(&password));
     let present_on = parent.clone();
     dialog.connect_response(move |dialog, response| {
-        if response == MANUAL {
-            choose_folder(parent.clone(), sync.clone(), on_done.clone());
-            return;
-        }
         if response != OK {
             return;
         }
         let secret = Secret::new(password.text().as_str());
         password.set_text("");
         dialog.set_response_enabled(OK, false);
-        let (parent, sync, place, on_done) =
-            (parent.clone(), sync.clone(), place.clone(), on_done.clone());
+        let (parent, sync, target, label, on_done) = (
+            parent.clone(),
+            sync.clone(),
+            target.clone(),
+            label.clone(),
+            on_done.clone(),
+        );
         glib::spawn_future_local(async move {
-            match sync
-                .enable(place.folder.clone(), place.uri.clone(), secret)
-                .await
-            {
-                // Bu klasörle açılamadı (ör. parola yanlış): yeniden sor.
-                Err(e) if sync.sync_settings().folder.as_deref() != place.folder.to_str() => {
-                    ask_password(parent, sync, place, joining, Some(e), on_done);
+            match sync.enable(target.clone(), secret).await {
+                // Açılamadı (ör. parola yanlış): yeniden sor.
+                Err(e) if !is_active(&sync, &target) => {
+                    ask_password(parent, sync, target, label, joining, Some(e), on_done);
                 }
                 // Açıldı; ilk tur başarılı ya da değil, sonucu ekran gösterir.
                 result => on_done(result),
@@ -252,8 +211,9 @@ pub fn disable(parent: &impl IsA<gtk::Widget>, sync: &SyncService, on_done: impl
         "⇄",
         Tone::Danger,
         "Eşitlemeyi kapat",
-        "Hostlar, parçacıklar ve kasa bu bilgisayarda olduğu gibi kalır. Klasördeki \
-         bu bilgisayarın dosyası silinir; öbür bilgisayarlar eşitlemeye devam eder.",
+        "Hostlar, parçacıklar ve kasa bu bilgisayarda olduğu gibi kalır. Bu \
+         bilgisayarın eşitleme dosyası silinir, Google oturumu kapanır; öbür \
+         bilgisayarlar eşitlemeye devam eder.",
     );
     dialog.add_response(CANCEL, "Vazgeç", Look::Plain);
     dialog.add_response(OK, "Kapat", Look::Danger);
