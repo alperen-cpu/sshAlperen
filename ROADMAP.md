@@ -103,6 +103,7 @@ iş "ileride" diye koda yarım bırakılmaz; buraya yazılır.
 - [x] Anahtarlıkta arama (ad, parmak izi, tür); kafa karıştıran ⋯ menüleri kaldırıldı: kasa işlemleri yalnızca Tercihler › Kasa'da, kartta kopyala düğmesi + tıkla-düzenle, silme panelde
 - [x] Host düzenleyicide "Anahtarlıktan" seçicisinde arama (yüzlerce anahtar)
 - [x] Kasaya alma: ilerleme penceresi (Vazgeç), paralel okuma, ikinci tarama engeli; parolalı .pub'sız eski anahtarlar için parola alanı (ADR 0026 eki)
+- [x] Oturum kayıtları: satıra tıklamak kaydı açar (satırın `activate`i fare tıklamasında gelmiyordu; listenin `row-activated`ine bağlandı); satırdaki ⋯ menüsü kaldırıldı (işlemler panelde)
 - [ ] Eşitleme (Google Drive vb.): uçtan uca şifreli paket, kayıt bazında birleştirme; önce veri modeli (benzersiz kimlikler, silme izleri). Tartışıldı, karar bekliyor
 - [x] Arka plan sekmesinde yeni çıktı ya da zil: sekmede mavi nokta (görülünce kalkar); zil çaldığında pencere arkadaysa masaüstü bildirimi (yalnızca sekme adı, içerik yok)
 - [x] Sekmeye ad verme: çift tık, sekmenin sağ tık menüsü (Yeniden adlandır…, Terminalde bul…, Sağa böl, Kapat) ya da ☰; bölme başlığında da görünür, ipucunda sunucunun adı; boşsa sunucunun adına döner (`domain::validate::tab_label`); "Önceki oturumları aç" adları da geri getirir (ADR 0016 eki)

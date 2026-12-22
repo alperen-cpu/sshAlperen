@@ -15,13 +15,7 @@ use gtk::{gio, glib};
 use store::session_logs::{self, LogFile};
 
 use super::dialogs;
-use super::host_card::action_item;
-use super::menus::{self, label};
 use crate::model::SettingsService;
-
-const VIEW: &str = "logs.view";
-const SHOW_FILE: &str = "logs.open-file";
-const DELETE: &str = "logs.delete";
 
 mod imp {
     use super::*;
@@ -76,21 +70,6 @@ mod imp {
 
         fn class_init(klass: &mut Self::Class) {
             klass.bind_template();
-            // Satırdaki ⋯ menüsü: hedef kaydın dosya adı.
-            for (name, run) in [
-                (
-                    super::VIEW,
-                    super::LogsPage::view as fn(&super::LogsPage, &str),
-                ),
-                (super::SHOW_FILE, super::LogsPage::open_file),
-                (super::DELETE, super::LogsPage::ask_delete),
-            ] {
-                klass.install_action(name, Some(glib::VariantTy::STRING), move |page, _, v| {
-                    if let Some(file) = v.and_then(|v| v.get::<String>()) {
-                        run(page, &file);
-                    }
-                });
-            }
         }
 
         fn instance_init(obj: &glib::subclass::InitializingObject<Self>) {
@@ -142,6 +121,13 @@ impl LogsPage {
             #[weak]
             page,
             move |_| page.rebuild()
+        ));
+        // Satıra tıklamak (ya da Enter) kaydı panelde açar. Satırın kendi
+        // `activate` sinyali fare tıklamasında gelmez; listeninki gelir.
+        imp.list.connect_row_activated(glib::clone!(
+            #[weak]
+            page,
+            move |_, row| page.view(row.widget_name().as_str())
         ));
         imp.close_button.connect_clicked(glib::clone!(
             #[weak]
@@ -327,38 +313,14 @@ impl LogsPage {
                 .css_classes(["log-size"])
                 .build(),
         );
-        let target = file.name.to_variant();
-        let menu = gio::Menu::new();
-        let main = gio::Menu::new();
-        main.append_item(&action_item(&label("≡", "Görüntüle"), VIEW, &target));
-        main.append_item(&action_item(&label("↗", "Dosyayı aç"), SHOW_FILE, &target));
-        menu.append_section(None, &main);
-        let danger = gio::Menu::new();
-        danger.append_item(&action_item(&label("✕", "Sil…"), DELETE, &target));
-        menu.append_section(None, &danger);
-        menus::tag(&menu, &[menus::DANGER_LAST]);
-        let more = gtk::MenuButton::builder()
-            .child(&gtk::Label::new(Some("⋯")))
-            .valign(gtk::Align::Center)
-            .tooltip_text("Diğer")
-            .menu_model(&menu)
-            .css_classes(["card-icon", "row-more"])
-            .build();
-        menus::style_button(&more);
-        content.append(&more);
         let row = gtk::ListBoxRow::builder()
             .child(&content)
             .activatable(true)
             .tooltip_text(&file.name)
             .css_classes(["snippet-row", "log-row"])
             .build();
+        // Tıklama/Enter: listenin `row-activated`i (`new`) paneli açar.
         row.set_widget_name(&file.name);
-        let name = file.name.clone();
-        row.connect_activate(glib::clone!(
-            #[weak(rename_to = page)]
-            self,
-            move |_| page.view(&name)
-        ));
         row
     }
 
