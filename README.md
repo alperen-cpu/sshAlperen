@@ -100,7 +100,8 @@ Tercihler › Eşitleme › Seç…: eşitlenen bir klasör seç (ör. GNOME Çe
 Hesaplar ile bağlanan Google Drive'da bir klasör) ve ana parolayı gir. Öbür
 bilgisayarda aynı klasörü seçip ilk bilgisayarın ana parolasını girince
 listeler birleşir. Sonra her değişiklik birkaç saniye içinde kendiliğinden
-eşitlenir. Aynı kayıt iki yerde değiştiyse son değiştiren kazanır; öbür
+eşitlenir; başlıktaki bulut durumu gösterir (yeşil: eşitlendi, mavi: sürüyor,
+sarı: kasa kilitli, kırmızı: hata). Aynı kayıt iki yerde değiştiyse son değiştiren kazanır; öbür
 sürüm Tercihler › Eşitleme › Çakışmalar'da kalır ve geri alınabilir.
 
 Eşitlenmeyenler: tercihler, oturum kayıtları, `~/.ssh/config` (config

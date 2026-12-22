@@ -252,6 +252,17 @@ menubutton.titlebar-button > button:checked {
   background-color: var(--ls-titlebar-hover);
 }
 
+/* Başlıktaki eşitleme bulutu: durum rengi (ADR 0027). */
+.sync-button.sync-off { color: var(--ls-muted); opacity: 0.7; }
+.sync-button.sync-ok { color: var(--ls-accent-text); }
+.sync-button.sync-busy {
+  color: var(--ls-snippet-fg);
+  animation: sync-pulse 1.2s ease-in-out infinite;
+}
+.sync-button.sync-locked { color: var(--ls-warn-fg); }
+.sync-button.sync-error { color: var(--ls-banner-error-fg); }
+@keyframes sync-pulse { 50% { opacity: 0.35; } }
+
 /* Pencere düğmeleri: 26 px gri daire, 10 px simge (libadwaita daireyi
    simgeye çizer). Boş denetim kutusu yer kaplamaz. */
 .app-titlebar windowcontrols {

@@ -73,6 +73,8 @@ pub struct SyncSettings {
     pub device: Option<String>,
     /// Son başarılı eşitlemenin anı (Unix saniyesi).
     pub last_sync: Option<u64>,
+    /// Kullanıcı "Sorma" dedi: kasa açılınca eşitleme önerilmez.
+    pub never_offer: bool,
 }
 
 impl SyncSettings {
@@ -325,7 +327,7 @@ mod tests {
         let ok = SyncSettings {
             folder: Some("/home/a/Drive/ssh".into()),
             device: Some("0a1b2c".into()),
-            last_sync: None,
+            ..Default::default()
         };
         assert!(ok.clone().sanitized().is_enabled());
         let bad_device = SyncSettings {

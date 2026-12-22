@@ -112,8 +112,25 @@ sürüm Çakışmalar'da kaldığı için veri kaybolmaz.
   şifreli (kasa kayıtları içerebilir); en çok 200. Tercihler › Eşitleme ›
   Çakışmalar: tür ve ad gösterilir (içerik asla), "Geri al" kaydı yerelde o
   sürüme döndürür ve sonraki turda yayar, "Sil" listeden kaldırır.
-- Uygulama kapanırken tur beklenmez: son değişiklik bir sonraki açılışta
-  gider.
+- Kapanışta bekleyen ya da süren tur en çok 8 sn beklenir (pencere
+  "Eşitleniyor…" der); yetişmezse son değişiklik bir sonraki açılışta gider.
+- Otomatik turdaki yeni hata ve yeni çakışma pencerede bir kez bildirilir;
+  aynı hata tekrar bildirilmez.
+
+### Durum simgesi
+Başlık çubuğunda bulut: kapalı (gri, çizili), eşitlendi (yeşil), sürüyor
+(mavi, yanıp söner), kasa kilitli (sarı), hata (kırmızı); ipucunda son
+eşitleme anı, hata ya da çakışma sayısı. Tıklayınca kapalıysa tanıtım,
+açıksa Tercihler › Eşitleme.
+
+### Tanıtım
+Kasa açılınca (yeni oluşturulduysa da) eşitleme kapalıysa bir kez önerilir:
+ne eşitlendiği, adımlar (Çevrim İçi Hesaplar'a Google hesabı, klasör seç,
+öbür bilgisayarda aynı klasör + ana parola), kuruluysa Çevrim İçi
+Hesaplar'ı açan düğme. Diskteki anahtar dosyasını kullanan hostlar varsa
+önce kasaya alınmaları söylenir (dosyalar eşitlenmez). "Daha sonra" sonraki
+açılışta yeniden sorar, "Sorma" (`sync.never_offer`) bir daha sormaz;
+Tercihler › Eşitleme her zaman yerinde.
 
 ## Sonuçlar
 - Bulut sağlayıcısına bağımlılık yok; uygulama ağa çıkmaz.

@@ -248,3 +248,79 @@ fn conflict_row(
     });
     row
 }
+
+/// GNOME Ayarlar'ın Çevrim İçi Hesaplar bölümü (kuruluysa).
+fn online_accounts() -> Option<gtk::gio::AppInfo> {
+    gtk::gio::AppInfo::all()
+        .into_iter()
+        .find(|a| a.id().as_deref() == Some("gnome-online-accounts-panel.desktop"))
+}
+
+/// Tanıtım: kasa açılınca (yeni oluşturulduysa da) bir kez eşitleme önerilir.
+/// `disk_hosts`: diskteki anahtar dosyasını kullanan host sayısı (o dosyalar
+/// eşitlenmez; önce kasaya alınmalı).
+pub fn offer(
+    parent: &impl IsA<gtk::Widget>,
+    sync: &SyncService,
+    disk_hosts: usize,
+    on_never: impl Fn() + 'static,
+    on_done: impl Fn(Result<Report, String>) + 'static,
+) {
+    let dialog = ConfirmDialog::new(
+        "⇄",
+        Tone::Info,
+        "Bilgisayarlar arasında eşitle",
+        "Hostlar, gruplar, parçacıklar ve kasadaki parolalar ile anahtarlar başka \
+         bilgisayarlarınla eşitlensin mi? Google Drive, Nextcloud ya da Syncthing \
+         klasörü kullanılır; klasöre yalnızca şifreli dosyalar yazılır.",
+    );
+    let steps = gtk::Label::builder()
+        .label(
+            "1. GNOME Ayarlar › Çevrim İçi Hesaplar'dan Google hesabını ekle \
+             (Dosyalar açık olsun).\n\
+             2. “Klasör seç…” ile Drive'da bir klasör seç, ana parolanı gir.\n\
+             3. Öbür bilgisayarda sshAlperen'de aynı klasörü seç ve bu ana \
+             parolayı gir: her şey gelir.",
+        )
+        .wrap(true)
+        .xalign(0.0)
+        .css_classes(["dim-label"])
+        .build();
+    dialog.add_extra(&steps);
+    if let Some(app) = online_accounts() {
+        let button = gtk::Button::builder()
+            .label("Çevrim İçi Hesaplar'ı aç")
+            .halign(gtk::Align::Start)
+            .css_classes(["prefs-button"])
+            .build();
+        button.connect_clicked(move |_| {
+            if let Err(e) = app.launch(&[], gtk::gio::AppLaunchContext::NONE) {
+                tracing::warn!("Çevrim İçi Hesaplar açılamadı: {e}");
+            }
+        });
+        dialog.add_extra(&button);
+    }
+    if disk_hosts > 0 {
+        dialog.set_note(&format!(
+            "{disk_hosts} host diskteki anahtar dosyasını kullanıyor; dosyalar \
+             eşitlenmez. Öbür bilgisayarda da çalışsınlar diye önce Anahtarlık › \
+             Kasaya al."
+        ));
+    }
+    dialog.add_response("never", "Sorma", Look::Plain);
+    dialog.add_response(CANCEL, "Daha sonra", Look::Plain);
+    dialog.add_response(OK, "Klasör seç…", Look::Primary);
+    let sync = sync.clone();
+    let parent: gtk::Widget = parent.clone().upcast();
+    let on_done: Done = Rc::new(on_done);
+    let present_on = parent.clone();
+    dialog.connect_response(move |_, response| match response {
+        OK => {
+            let on_done = on_done.clone();
+            enable(&parent, &sync, move |r| on_done(r));
+        }
+        "never" => on_never(),
+        _ => {}
+    });
+    dialog.present(Some(&present_on));
+}

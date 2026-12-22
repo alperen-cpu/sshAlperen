@@ -153,6 +153,18 @@
                       </object>
                     </child>
                     <child>
+                      <object class="GtkButton" id="sync_button">
+                        <property name="icon-name">sshalperen-cloud-off-symbolic</property>
+                        <property name="tooltip-text">Eşitleme kapalı</property>
+                        <property name="valign">center</property>
+                        <style>
+                          <class name="titlebar-button"/>
+                          <class name="sync-button"/>
+                          <class name="sync-off"/>
+                        </style>
+                      </object>
+                    </child>
+                    <child>
                       <object class="GtkMenuButton" id="snippets_button">
                         <property name="icon-name">sshalperen-snippets-symbolic</property>
                         <property name="tooltip-text">Komut parçacıkları (Ctrl+Shift+S)</property>

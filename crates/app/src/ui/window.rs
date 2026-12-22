@@ -128,6 +128,8 @@ mod imp {
         #[template_child]
         pub snippets_button: TemplateChild<gtk::MenuButton>,
         #[template_child]
+        pub sync_button: TemplateChild<gtk::Button>,
+        #[template_child]
         pub main_menu_button: TemplateChild<gtk::MenuButton>,
         /// Bildirilen yeni sürüm (ADR 0012).
         pub update_release: std::cell::RefCell<Option<domain::update::Release>>,
@@ -147,6 +149,12 @@ mod imp {
         pub config_monitor: OnceCell<gio::FileMonitor>,
         /// En son seçilen oturum sekmesi ("Yan bölmede aç" buraya açar).
         pub last_group: std::cell::RefCell<glib::WeakRef<SessionGroup>>,
+        /// Eşitleme bu açılışta önerildi (ADR 0027).
+        pub sync_offered: Cell<bool>,
+        /// Son gösterilen eşitleme hatası (aynısı tekrar bildirilmez).
+        pub sync_problem: std::cell::RefCell<Option<String>>,
+        /// Kapanışta bekleyen eşitleme turu bitti; pencere artık kapanır.
+        pub sync_flushed: Cell<bool>,
     }
 
     #[glib::object_subclass]
@@ -202,6 +210,7 @@ impl Window {
         win.setup_updates();
         win.setup_snippets();
         win.save_sessions_on_close();
+        win.setup_sync();
         for warning in &win.ctx().startup_warnings {
             win.toast(warning);
         }
@@ -2824,6 +2833,215 @@ impl Window {
 
 impl Window {
     // --- Komut parçacıkları (ADR 0015) ---
+
+    // --- Eşitleme (ADR 0027) ---
+
+    fn setup_sync(&self) {
+        let sync = self.ctx().sync.clone();
+        sync.connect_changed(glib::clone!(
+            #[weak(rename_to = win)]
+            self,
+            move |_| win.refresh_sync_button()
+        ));
+        self.imp().sync_button.connect_clicked(glib::clone!(
+            #[weak(rename_to = win)]
+            self,
+            move |_| win.sync_button_clicked()
+        ));
+        self.refresh_sync_button();
+        // Otomatik turdaki yeni hata bir kez bildirilir (Drive bağlı değil vb.);
+        // düzelince sessizce kalkar.
+        sync.connect_changed(glib::clone!(
+            #[weak(rename_to = win)]
+            self,
+            move |sync| {
+                let problem = sync.problem();
+                let shown = win.imp().sync_problem.replace(problem.clone());
+                if let Some(p) = problem
+                    && shown.as_ref() != Some(&p)
+                    && sync.is_enabled()
+                {
+                    win.toast(&format!("Eşitlenemedi: {p}"));
+                }
+            }
+        ));
+        sync.connect_new_conflicts(glib::clone!(
+            #[weak(rename_to = win)]
+            self,
+            move |_, n| {
+                win.toast(&format!(
+                    "Eşitleme: {n} değişikliğin yerine başka bilgisayarın daha yeni \
+                     sürümü geçti (Tercihler › Eşitleme › Çakışmalar)"
+                ));
+            }
+        ));
+        self.ctx().vault.connect_changed(glib::clone!(
+            #[weak(rename_to = win)]
+            self,
+            move |_| {
+                glib::timeout_add_local_once(
+                    Duration::from_secs(1),
+                    glib::clone!(
+                        #[weak]
+                        win,
+                        move || win.offer_sync()
+                    ),
+                );
+            }
+        ));
+        // Kapanışta bekleyen tur bitsin (en çok birkaç saniye): son değişiklik
+        // öbür bilgisayara gitmeden kapanmasın.
+        self.connect_close_request(|win| {
+            let sync = win.ctx().sync.clone();
+            if win.imp().sync_flushed.get() || !sync.has_pending() {
+                return glib::Propagation::Proceed;
+            }
+            win.imp().sync_flushed.set(true);
+            win.toast("Eşitleniyor…");
+            win.set_sensitive(false);
+            glib::spawn_future_local(glib::clone!(
+                #[weak]
+                win,
+                async move {
+                    sync.finish_pending(Duration::from_secs(8)).await;
+                    win.close();
+                }
+            ));
+            glib::Propagation::Stop
+        });
+    }
+
+    /// Başlıktaki bulut: kapalı (gri, çizili), eşitlendi (yeşil), sürüyor
+    /// (mavi, yanıp söner), kasa kilitli (sarı), hata (kırmızı).
+    fn refresh_sync_button(&self) {
+        let ctx = self.ctx();
+        let sync = &ctx.sync;
+        let settings = sync.sync_settings();
+        let (state, tooltip) = if !settings.is_enabled() {
+            ("sync-off", "Eşitleme kapalı — açmak için tıkla".to_string())
+        } else if sync.is_running() {
+            ("sync-busy", "Eşitleniyor…".to_string())
+        } else if !ctx.vault.is_unlocked() {
+            (
+                "sync-locked",
+                "Kasa kilitli; eşitleme kasa açılınca sürer".to_string(),
+            )
+        } else if let Some(problem) = sync.problem() {
+            ("sync-error", format!("Eşitlenemedi: {problem}"))
+        } else {
+            let when = settings
+                .last_sync
+                .map(|t| format!("Son eşitleme: {}", super::preferences::format_time(t)))
+                .unwrap_or_else(|| "Henüz eşitlenmedi".into());
+            let conflicts = sync.conflict_count();
+            let tooltip = if conflicts > 0 {
+                format!("Eşitlendi · {when} · {conflicts} çakışma")
+            } else {
+                format!("Eşitlendi · {when}")
+            };
+            ("sync-ok", tooltip)
+        };
+        let button = &self.imp().sync_button;
+        for class in [
+            "sync-off",
+            "sync-ok",
+            "sync-busy",
+            "sync-locked",
+            "sync-error",
+        ] {
+            button.remove_css_class(class);
+        }
+        button.add_css_class(state);
+        button.set_icon_name(if state == "sync-off" {
+            "sshalperen-cloud-off-symbolic"
+        } else {
+            "sshalperen-cloud-symbolic"
+        });
+        button.set_tooltip_text(Some(&tooltip));
+    }
+
+    /// Kapalıyken tanıtım (kasa açıksa), değilse Tercihler › Eşitleme.
+    fn sync_button_clicked(&self) {
+        let ctx = self.ctx();
+        if !ctx.sync.is_enabled() && ctx.vault.is_unlocked() {
+            self.imp().sync_offered.set(true);
+            let owner = self.clone();
+            super::sync_ui::offer(
+                self,
+                &ctx.sync,
+                self.disk_key_hosts(),
+                {
+                    let settings = ctx.settings.clone();
+                    move || settings.update(|s| s.sync.never_offer = true)
+                },
+                move |result| match result {
+                    Ok(_) => owner.toast("Eşitleme açıldı"),
+                    Err(e) => owner.toast(&e),
+                },
+            );
+            return;
+        }
+        let dialog = PreferencesDialog::new(&ctx.settings, &ctx.vault, &ctx.sync);
+        dialog.present(Some(self));
+        dialog.show_sync_section();
+    }
+
+    /// Kasa açıkken eşitleme kapalıysa bir kez önerilir ("Sorma" denmediyse).
+    /// Başka pencere açıksa o kapanınca.
+    fn offer_sync(&self) {
+        let ctx = self.ctx();
+        let settings = ctx.settings.get().sync;
+        if self.imp().sync_offered.get()
+            || crate::devtools::test_mode()
+            || !ctx.vault.is_unlocked()
+            || settings.is_enabled()
+            || settings.never_offer
+        {
+            return;
+        }
+        if self.visible_dialog().is_some() {
+            glib::timeout_add_local_once(
+                Duration::from_secs(2),
+                glib::clone!(
+                    #[weak(rename_to = win)]
+                    self,
+                    move || win.offer_sync()
+                ),
+            );
+            return;
+        }
+        self.imp().sync_offered.set(true);
+        let settings_service = ctx.settings.clone();
+        let owner = self.clone();
+        super::sync_ui::offer(
+            self,
+            &ctx.sync,
+            self.disk_key_hosts(),
+            move || settings_service.update(|s| s.sync.never_offer = true),
+            move |result| match result {
+                Ok(_) => owner.toast("Eşitleme açıldı"),
+                Err(e) => owner.toast(&e),
+            },
+        );
+    }
+
+    /// Diskteki (bu bilgisayarda var olan) anahtar dosyasını kullanan host sayısı.
+    fn disk_key_hosts(&self) -> usize {
+        let ctx = self.ctx();
+        let Some(data) = ctx.vault.data() else {
+            return 0;
+        };
+        let model = ctx.hosts.model();
+        let config: Vec<domain::HostEntry> = (0..model.n_items())
+            .filter_map(|i| model.item(i).and_downcast::<HostObject>())
+            .map(|h| h.entry().clone())
+            .collect();
+        domain::key_adoption::disk_key_uses(&ctx.library.get(), &config, &data)
+            .into_iter()
+            .filter(|u| std::path::Path::new(&super::key_adoption::expand_home(&u.path)).is_file())
+            .map(|u| u.hosts.len())
+            .sum()
+    }
 
     fn setup_snippets(&self) {
         let popover = SnippetsPopover::new(&self.ctx().snippets);

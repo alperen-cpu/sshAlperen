@@ -78,8 +78,16 @@ mod imp {
     impl ObjectImpl for SyncService {
         fn signals() -> &'static [Signal] {
             static SIGNALS: OnceLock<Vec<Signal>> = OnceLock::new();
-            // Durum değişti (açıldı, kapandı, tur başladı/bitti).
-            SIGNALS.get_or_init(|| vec![Signal::builder("changed").build()])
+            SIGNALS.get_or_init(|| {
+                vec![
+                    // Durum değişti (açıldı, kapandı, tur başladı/bitti).
+                    Signal::builder("changed").build(),
+                    // Bir turda yerel değişiklikler başka cihazın sürümüne yenildi.
+                    Signal::builder("new-conflicts")
+                        .param_types([u32::static_type()])
+                        .build(),
+                ]
+            })
         }
     }
 }
@@ -285,6 +293,46 @@ impl SyncService {
         self.connect_closure("changed", false, glib::closure_local!(move |s: &Self| f(s)))
     }
 
+    pub fn connect_new_conflicts<F: Fn(&Self, u32) + 'static>(
+        &self,
+        f: F,
+    ) -> glib::SignalHandlerId {
+        self.connect_closure(
+            "new-conflicts",
+            false,
+            glib::closure_local!(move |s: &Self, n: u32| f(s, n)),
+        )
+    }
+
+    /// Bekleyen ya da süren tur var mı (kapanışta beklenir)?
+    pub fn has_pending(&self) -> bool {
+        self.imp().pending.borrow().is_some() || self.is_running()
+    }
+
+    /// Kapanışta: süren tur bitsin, bekleyen tur hemen çalışsın. En çok
+    /// `limit` beklenir; bulut klasörü yanıt vermezse kapanış takılmaz.
+    pub async fn finish_pending(&self, limit: Duration) {
+        let had_pending = match self.imp().pending.take() {
+            Some(id) => {
+                id.remove();
+                true
+            }
+            None => false,
+        };
+        let service = self.clone();
+        let work = async move {
+            while service.is_running() {
+                glib::timeout_future(Duration::from_millis(100)).await;
+            }
+            if had_pending && service.can_run_automatically() {
+                let _ = service.sync_now().await;
+            }
+        };
+        if glib::future_with_timeout(limit, work).await.is_err() {
+            tracing::info!("kapanışta eşitleme yetişmedi; sonraki açılışta gider");
+        }
+    }
+
     pub fn sync_settings(&self) -> SyncSettings {
         self.settings().get().sync
     }
@@ -380,6 +428,7 @@ impl SyncService {
                 folder: Some(folder_text),
                 device: Some(device),
                 last_sync: None,
+                never_offer: s.sync.never_offer,
             };
         });
         self.imp().conflicts.borrow_mut().clear();
@@ -405,7 +454,12 @@ impl SyncService {
         }
         // Kasa kilitliyse anahtar kalır; zararsızdır, yeniden açınca ezilir.
         let _ = self.vault().update(|v| v.sync_key = None);
-        self.settings().update(|s| s.sync = SyncSettings::default());
+        self.settings().update(|s| {
+            s.sync = SyncSettings {
+                never_offer: s.sync.never_offer,
+                ..SyncSettings::default()
+            };
+        });
         self.imp().problem.replace(None);
         self.imp().conflicts.borrow_mut().clear();
         self.emit_changed();
@@ -428,6 +482,10 @@ impl SyncService {
                     )
                 });
                 self.imp().problem.replace(problem);
+                if report.conflicts > 0 {
+                    let n = u32::try_from(report.conflicts).unwrap_or(u32::MAX);
+                    self.emit_by_name::<()>("new-conflicts", &[&n]);
+                }
                 let now = unix_now();
                 self.settings().update(|s| s.sync.last_sync = Some(now));
             }

@@ -359,7 +359,8 @@ impl PreferencesDialog {
                 report.conflicts
             )),
             Ok(_) => self.toast("Eşitlendi"),
-            Err(e) => self.toast(&e),
+            // Hata durum satırında; yeni hatayı pencere de bildirir.
+            Err(_) => {}
         }
     }
 
@@ -491,10 +492,18 @@ impl PreferencesDialog {
 
     /// "Kasa" bölümünü gösterir (yerleşim bitince kaydırılır).
     pub fn show_vault_section(&self) {
+        self.show_section(&self.imp().vault_group);
+    }
+
+    pub fn show_sync_section(&self) {
+        self.show_section(&self.imp().sync_group);
+    }
+
+    fn show_section(&self, group: &adw::PreferencesGroup) {
         let index = self
             .groups()
             .iter()
-            .position(|g| *g == *self.imp().vault_group)
+            .position(|g| g == group)
             .and_then(|i| i32::try_from(i).ok())
             .unwrap_or(0);
         glib::idle_add_local_once(glib::clone!(
@@ -828,7 +837,7 @@ impl PreferencesDialog {
 }
 
 /// Unix saniyesini yerel saatle "22.12.2026 14:05" biçiminde yazar.
-fn format_time(at: u64) -> String {
+pub(crate) fn format_time(at: u64) -> String {
     i64::try_from(at)
         .ok()
         .and_then(|t| glib::DateTime::from_unix_local(t).ok())

@@ -30,6 +30,8 @@
     <!-- Tasarım tuvalinin simgeleri (kaynak: icons/src, scripts/icons.sh). -->
     <file preprocess="xml-stripblanks">icons/scalable/actions/sshalperen-all-hosts-symbolic.svg</file>
     <file preprocess="xml-stripblanks">icons/scalable/actions/sshalperen-broadcast-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/actions/sshalperen-cloud-symbolic.svg</file>
+    <file preprocess="xml-stripblanks">icons/scalable/actions/sshalperen-cloud-off-symbolic.svg</file>
     <file preprocess="xml-stripblanks">icons/scalable/actions/sshalperen-close-symbolic.svg</file>
     <file preprocess="xml-stripblanks">icons/scalable/actions/sshalperen-code-symbolic.svg</file>
     <file preprocess="xml-stripblanks">icons/scalable/actions/sshalperen-download-symbolic.svg</file>
