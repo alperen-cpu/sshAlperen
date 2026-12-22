@@ -1,20 +1,17 @@
 //! Anahtarlıktaki kutucuk. Düzen `resources/ui/key-card.ui` içindedir.
-//! Yalnızca gösterir; menü öğeleri `keychain.*` eylemlerini anahtar
-//! kimliğiyle tetikler (bkz. `keychain_page.rs`). Özel anahtar buraya gelmez.
+//! Yalnızca gösterir: karta tıklamak düzenleme panelini açar, ⧉ genel
+//! anahtarı kopyalar (bkz. `keychain_page.rs`). Silme panelde. Özel anahtar
+//! buraya gelmez.
 
-use std::cell::{OnceCell, RefCell};
+use std::cell::RefCell;
 
 use adw::subclass::prelude::*;
 use domain::{KeyId, VaultKey};
+use gtk::glib;
 use gtk::prelude::*;
-use gtk::{gio, glib};
-
-use super::host_card::{ContextMenu, action_item, attach_context_menu, mirror_menu_button};
 
 pub mod actions {
     pub const COPY_PUBLIC: &str = "keychain.copy-public";
-    pub const EDIT: &str = "keychain.edit";
-    pub const DELETE: &str = "keychain.delete";
 }
 
 mod imp {
@@ -31,10 +28,9 @@ mod imp {
         pub chips_box: TemplateChild<gtk::Box>,
         #[template_child]
         pub copy_button: TemplateChild<gtk::Button>,
-        #[template_child]
-        pub menu_button: TemplateChild<gtk::MenuButton>,
-        pub context_menu: OnceCell<ContextMenu>,
         pub key_id: RefCell<Option<KeyId>>,
+        /// Aramada bakılan metinler: ad, parmak izi, tür.
+        pub search: RefCell<Vec<String>>,
     }
 
     #[glib::object_subclass]
@@ -52,22 +48,7 @@ mod imp {
         }
     }
 
-    impl ObjectImpl for KeyCard {
-        fn constructed(&self) {
-            self.parent_constructed();
-            let _ = self.context_menu.set(attach_context_menu(
-                &*self.obj(),
-                mirror_menu_button(&self.menu_button),
-            ));
-        }
-
-        fn dispose(&self) {
-            if let Some(menu) = self.context_menu.get() {
-                menu.unparent();
-            }
-        }
-    }
-
+    impl ObjectImpl for KeyCard {}
     impl WidgetImpl for KeyCard {}
     impl BinImpl for KeyCard {}
 }
@@ -89,6 +70,11 @@ impl KeyCard {
         self.imp().key_id.borrow().clone()
     }
 
+    /// Arama kutusunun bakacağı metinler.
+    pub fn search_texts(&self) -> std::cell::Ref<'_, Vec<String>> {
+        self.imp().search.borrow()
+    }
+
     /// `usage`: bu anahtarı kullanan host sayısı.
     pub fn bind(&self, key: &VaultKey, usage: usize) {
         let imp = self.imp();
@@ -101,6 +87,11 @@ impl KeyCard {
         imp.fingerprint_label.set_label(&subtitle);
         imp.fingerprint_label.set_tooltip_text(Some(&subtitle));
         imp.copy_button.set_action_target_value(Some(&target));
+        imp.search.replace(vec![
+            key.label().to_string(),
+            key.fingerprint.clone(),
+            algorithm.clone(),
+        ]);
 
         while let Some(child) = imp.chips_box.first_child() {
             imp.chips_box.remove(&child);
@@ -120,27 +111,6 @@ impl KeyCard {
                 .build();
             imp.chips_box.append(&chip);
         }
-
-        use super::menus::{self, label};
-        let menu = gio::Menu::new();
-        let main = gio::Menu::new();
-        main.append_item(&action_item(
-            &label("⧉", "Genel anahtarı kopyala"),
-            actions::COPY_PUBLIC,
-            &target,
-        ));
-        main.append_item(&action_item(
-            &label("✎", "Düzenle…"),
-            actions::EDIT,
-            &target,
-        ));
-        menu.append_section(None, &main);
-        let danger = gio::Menu::new();
-        danger.append_item(&action_item(&label("✕", "Sil…"), actions::DELETE, &target));
-        menu.append_section(None, &danger);
-        menus::tag(&menu, &[menus::DANGER_LAST]);
-        imp.menu_button.set_menu_model(Some(&menu));
-        menus::style_button(&imp.menu_button);
     }
 }
 

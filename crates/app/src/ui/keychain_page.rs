@@ -17,7 +17,6 @@ use domain::KeyId;
 use gtk::glib::subclass::Signal;
 use gtk::{gio, glib};
 
-use super::dialogs;
 use super::key_card::KeyCard;
 use super::key_editor::{HostNames, KeyEditTarget, KeyEditor};
 use super::vault_ui;
@@ -49,7 +48,9 @@ mod imp {
         #[template_child]
         pub empty_status: TemplateChild<gtk::Box>,
         #[template_child]
-        pub vault_menu_button: TemplateChild<gtk::MenuButton>,
+        pub search_entry: TemplateChild<gtk::SearchEntry>,
+        #[template_child]
+        pub no_match_label: TemplateChild<gtk::Label>,
         #[template_child]
         pub add_menu_button: TemplateChild<gtk::MenuButton>,
         #[template_child]
@@ -62,6 +63,8 @@ mod imp {
         pub vault: OnceCell<VaultService>,
         pub tools: OnceCell<KeyTools>,
         pub host_names: OnceCell<HostNames>,
+        /// Arama kutusunun süzgeci; `None`: hepsi görünür.
+        pub filter: RefCell<Option<domain::name_filter::NameFilter>>,
         /// Panelde düzenlenen anahtar: kartı yeşil çerçeveyle belli olur.
         pub editing: RefCell<Option<KeyId>>,
     }
@@ -121,36 +124,6 @@ pub(crate) fn backup_done(path: &std::path::Path) -> String {
 
 fn install_actions(klass: &mut <imp::KeychainPage as ObjectSubclass>::Class) {
     klass.install_action("keychain.unlock", None, |page, _, _| page.unlock());
-    klass.install_action("keychain.change-password", None, |page, _, _| {
-        let target = page.clone();
-        vault_ui::change_password(page, page.vault(), move || {
-            target.toast("Ana parola değiştirildi");
-        });
-    });
-    klass.install_action("keychain.restore", None, |page, _, _| {
-        let target = page.clone();
-        vault_ui::restore(page, page.vault(), move || {
-            target.toast("Kasa yedekten geri yüklendi");
-        });
-    });
-    klass.install_action("keychain.backup", None, |page, _, _| {
-        let target = page.clone();
-        vault_ui::backup(page, page.vault(), move |result| match result {
-            Ok(path) => target.toast(&backup_done(&path)),
-            Err(e) => target.toast(&format!("Kasa yedeklenemedi: {e}")),
-        });
-    });
-    klass.install_action("keychain.forget-password", None, |page, _, _| {
-        let page = page.clone();
-        glib::spawn_future_local(async move {
-            match page.vault().forget_remembered().await {
-                Ok(()) => {
-                    page.toast("Ana parola artık hatırlanmıyor; bir sonraki açılışta sorulacak")
-                }
-                Err(e) => page.toast(&format!("Anahtarlıktan silinemedi: {e}")),
-            }
-        });
-    });
     klass.install_action("keychain.dismiss-disk-keys", None, |page, _, _| {
         page.imp().disk_keys_dismissed.set(true);
         page.imp().disk_keys_strip.set_visible(false);
@@ -170,24 +143,6 @@ fn install_actions(klass: &mut <imp::KeychainPage as ObjectSubclass>::Class) {
         |page, _, v| {
             if let Some(id) = key_param(v) {
                 page.copy_public(&id);
-            }
-        },
-    );
-    klass.install_action(
-        super::key_card::actions::EDIT,
-        Some(glib::VariantTy::STRING),
-        |page, _, v| {
-            if let Some(id) = key_param(v) {
-                page.open_editor(KeyEditTarget::Edit(id));
-            }
-        },
-    );
-    klass.install_action(
-        super::key_card::actions::DELETE,
-        Some(glib::VariantTy::STRING),
-        |page, _, v| {
-            if let Some(id) = key_param(v) {
-                page.ask_delete(id);
             }
         },
     );
@@ -217,8 +172,8 @@ impl KeychainPage {
                 }
             }
         ));
-        super::menus::style_button(&page.imp().vault_menu_button);
         super::menus::style_button(&page.imp().add_menu_button);
+        page.setup_search();
         page.refresh();
         page
     }
@@ -258,12 +213,6 @@ impl KeychainPage {
 
     pub(crate) fn tools(&self) -> &KeyTools {
         self.imp().tools.get().expect("new() araçları ayarlar")
-    }
-
-    fn update(&self, f: impl FnOnce(&mut domain::VaultData)) {
-        if let Err(e) = self.vault().update(f) {
-            self.toast(&e);
-        }
     }
 
     fn refresh(&self) {
@@ -312,11 +261,67 @@ impl KeychainPage {
             imp.keys_flow.append(&card);
         }
         self.mark_editing();
-        imp.keys_flow.set_visible(!keys.is_empty());
         imp.empty_status.set_visible(keys.is_empty());
+        imp.search_entry.set_visible(!keys.is_empty());
+        self.apply_search();
         imp.count_label
             .set_label(&format!("{} anahtar · şifreli kasada", keys.len()));
         imp.stack.set_visible_child_name("keys");
+    }
+
+    /// Arama kutusu: kartlar ada, parmak izine ve türe göre süzülür
+    /// (Türkçe I/ı/İ/i ve büyük/küçük harf ayrılmaz).
+    fn setup_search(&self) {
+        let imp = self.imp();
+        imp.keys_flow.set_filter_func(glib::clone!(
+            #[weak(rename_to = page)]
+            self,
+            #[upgrade_or]
+            true,
+            move |child| {
+                let filter = page.imp().filter.borrow();
+                let Some(filter) = filter.as_ref() else {
+                    return true;
+                };
+                child
+                    .child()
+                    .and_downcast::<KeyCard>()
+                    .is_some_and(|card| card.search_texts().iter().any(|t| filter.matches(t)))
+            }
+        ));
+        imp.search_entry.connect_search_changed(glib::clone!(
+            #[weak(rename_to = page)]
+            self,
+            move |_| page.apply_search()
+        ));
+        imp.search_entry
+            .connect_stop_search(|entry| entry.set_text(""));
+    }
+
+    /// Arama kutusuna yazar (ekran görüntüsü aracı).
+    pub fn set_search_text(&self, text: &str) {
+        self.imp().search_entry.set_text(text);
+        self.apply_search();
+    }
+
+    fn apply_search(&self) {
+        let imp = self.imp();
+        let filter = domain::name_filter::NameFilter::new(&imp.search_entry.text());
+        let active = filter.is_some();
+        imp.filter.replace(filter);
+        imp.keys_flow.invalidate_filter();
+        let mut any = false;
+        let mut child = imp.keys_flow.first_child();
+        while let Some(widget) = child {
+            if widget.is_child_visible() {
+                any = true;
+                break;
+            }
+            child = widget.next_sibling();
+        }
+        let has_keys = imp.keys_flow.first_child().is_some();
+        imp.keys_flow.set_visible(has_keys && any);
+        imp.no_match_label.set_visible(has_keys && active && !any);
     }
 
     /// Düzenlenen anahtarın kartını işaretler (tuvalde seçili kart).
@@ -442,7 +447,7 @@ impl KeychainPage {
         );
     }
 
-    // --- Kart menüsü ---
+    // --- Kart düğmesi ---
 
     fn copy_public(&self, id: &KeyId) {
         let Some(key) = self.vault().data().and_then(|d| d.key(id).cloned()) else {
@@ -453,28 +458,5 @@ impl KeychainPage {
         }
         self.clipboard().set_text(&key.public_key);
         self.toast("Genel anahtar panoya kopyalandı");
-    }
-
-    fn ask_delete(&self, id: KeyId) {
-        let Some(data) = self.vault().data() else {
-            return;
-        };
-        let Some(key) = data.key(&id) else {
-            return;
-        };
-        let usage = data.key_usage(&id);
-        let mut body = format!(
-            "“{}” kasadan silinecek. Yedeğin yoksa geri getirilemez.",
-            key.label()
-        );
-        if usage > 0 {
-            body.push_str(&format!(
-                " {usage} host bu anahtarı kullanıyor; o hostlarda anahtar seçimi kaldırılır."
-            ));
-        }
-        let page = self.clone();
-        dialogs::confirm(self, "Anahtar silinsin mi?", &body, "Sil", move || {
-            page.update(|v| v.remove_key(&id));
-        });
     }
 }

@@ -3494,11 +3494,6 @@ list.dialog-plain > row > box.header {
   padding: 22px 24px;
 }
 
-menubutton.header-more > button {
-  min-width: 34px;
-  min-height: 34px;
-}
-
 .host-tile.key-card {
   /* Tuvalde kart 124 px'e sabit, çipler alt kenara taşar: alt boşluk 2 px. */
   padding: 12px 8px 2px 14px;

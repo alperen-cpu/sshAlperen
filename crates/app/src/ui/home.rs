@@ -960,6 +960,14 @@ impl HomePage {
         }
     }
 
+    /// Ekran görüntüsü için anahtarlıkta arama (`devtools`, `keychain-search=`).
+    pub fn show_sample_key_search(&self, text: &str) {
+        self.show_keychain();
+        if let Some(keychain) = self.imp().keychain.get() {
+            keychain.set_search_text(text);
+        }
+    }
+
     /// Komut parçacıkları ekranı: arama ve "Yeni host" gizlenir.
     pub fn show_snippets(&self) {
         self.show_side(SidePage::Snippets);

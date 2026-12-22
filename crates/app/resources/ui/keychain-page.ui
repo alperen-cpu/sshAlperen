@@ -98,7 +98,8 @@
                       <class name="keychain-content"/>
                     </style>
                     <child>
-                      <!-- Başlık, kasa menüsü (⋯) ve "+ Yeni anahtar ▾" (tuvaldeki gibi). -->
+                      <!-- Başlık ve "+ Yeni anahtar ▾". Kasa işlemleri (ana parola, yedek,
+                           otomatik kilit) yalnızca Tercihler › Kasa'da. -->
                       <object class="GtkBox">
                         <property name="spacing">8</property>
                         <child>
@@ -123,22 +124,6 @@
                                 </style>
                               </object>
                             </child>
-                          </object>
-                        </child>
-                        <child>
-                          <object class="GtkMenuButton" id="vault_menu_button">
-                            <property name="child">
-                              <object class="GtkLabel">
-                                <property name="label">⋯</property>
-                              </object>
-                            </property>
-                            <property name="tooltip-text">Kasa işlemleri</property>
-                            <property name="menu-model">vault_menu</property>
-                            <property name="valign">center</property>
-                            <style>
-                              <class name="card-icon"/>
-                              <class name="header-more"/>
-                            </style>
                           </object>
                         </child>
                         <child>
@@ -212,6 +197,24 @@
                             </style>
                           </object>
                         </child>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkSearchEntry" id="search_entry">
+                        <property name="placeholder-text">Anahtar ara (ad, parmak izi, tür)</property>
+                        <style>
+                          <class name="logs-search"/>
+                        </style>
+                      </object>
+                    </child>
+                    <child>
+                      <object class="GtkLabel" id="no_match_label">
+                        <property name="label">Aramaya uyan anahtar yok</property>
+                        <property name="visible">false</property>
+                        <property name="margin-top">32</property>
+                        <style>
+                          <class name="empty-description"/>
+                        </style>
                       </object>
                     </child>
                     <child>
@@ -305,28 +308,4 @@
     </section>
   </menu>
 
-  <menu id="vault_menu">
-    <section>
-      <item>
-        <attribute name="label">✎&#x2002;&#x2009;Ana parolayı değiştir…</attribute>
-        <attribute name="action">keychain.change-password</attribute>
-      </item>
-      <item>
-        <attribute name="label">⊘&#x2002;&#x2009;Ana parolayı bu bilgisayarda unut</attribute>
-        <attribute name="action">keychain.forget-password</attribute>
-      </item>
-      <item>
-        <attribute name="label">⇩&#x2002;&#x2009;Kasayı yedekle…</attribute>
-        <attribute name="action">keychain.backup</attribute>
-      </item>
-      <item>
-        <attribute name="label">⇧&#x2002;&#x2009;Yedekten geri yükle…</attribute>
-        <attribute name="action">keychain.restore</attribute>
-      </item>
-      <item>
-        <attribute name="label">⏲&#x2002;&#x2009;Otomatik kilitle…</attribute>
-        <attribute name="action">win.preferences-vault</attribute>
-      </item>
-    </section>
-  </menu>
 </interface>

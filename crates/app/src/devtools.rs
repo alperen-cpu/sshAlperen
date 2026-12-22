@@ -15,7 +15,8 @@
 //! bölmeye ad verir; `snippet-presets` hazır
 //! parçacıklar penceresi; `toast=restore` örnek bildirim gösterir;
 //! `vault-demo` geçici ev dizininde boş bir kasa açar; `delay=ms` kalan
-//! eylemleri o kadar bekletir; `key-editor=generate` anahtar panelini
+//! eylemleri o kadar bekletir; `keychain-search=metin` anahtarlıkta arar;
+//! `key-editor=generate` anahtar panelini
 //! örnek doldurup kaydeder; `terminal-demo=exited` terminal durum ekranı; `late:home.new-group`
 //! gibi önekli ana ekran eylemi pencere çizildikten sonra çalışır).
 //!
@@ -264,6 +265,14 @@ fn run_actions(window: &gtk::Window, actions: &str) {
         if action == "vault-demo" {
             if let Some(win) = window.downcast_ref::<crate::ui::Window>() {
                 win.open_sample_vault();
+            }
+            continue;
+        }
+        // `keychain-search=metin`: anahtarlıkta arama (görüntü için).
+        if action == "keychain-search" {
+            if let Some(win) = window.downcast_ref::<crate::ui::Window>() {
+                win.home_page()
+                    .show_sample_key_search(param.as_ref().and_then(|p| p.str()).unwrap_or(""));
             }
             continue;
         }

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Anahtarlıktaki tek anahtar kutucuğu. Görünüm: style.css (.host-tile, .key-avatar).
-     Menü eylemleri (keychain.*) KeychainPage'de tanımlı. Davranış: src/ui/key_card.rs -->
+     Karta tıklamak düzenler; ⧉ genel anahtarı kopyalar (keychain.*). Davranış: src/ui/key_card.rs -->
 <interface>
   <requires lib="gtk" version="4.0"/>
   <requires lib="Adw" version="1.0"/>
@@ -36,20 +36,6 @@
                 <property name="label">⧉</property>
                 <property name="tooltip-text">Genel anahtarı kopyala</property>
                 <property name="action-name">keychain.copy-public</property>
-                <style>
-                  <class name="card-icon"/>
-                </style>
-              </object>
-            </child>
-            <child>
-              <object class="GtkMenuButton" id="menu_button">
-                <property name="valign">start</property>
-                <property name="child">
-                  <object class="GtkLabel">
-                    <property name="label">⋯</property>
-                  </object>
-                </property>
-                <property name="tooltip-text">Diğer işlemler</property>
                 <style>
                   <class name="card-icon"/>
                 </style>

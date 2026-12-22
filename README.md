@@ -163,7 +163,7 @@ auto_lock_minutes = 0     # 0 kapalı; 5, 15, 30, 60: işlem yoksa kasayı kilit
 
 Dizin `0700`, dosyalar `0600`; başkasının yazabildiği dosya kullanılmaz.
 
-Kasa yedeği (Anahtarlık › ⋯ › Kasayı yedekle…) kasa dosyasının şifreli
+Kasa yedeği (Tercihler › Kasa › Yedekle…) kasa dosyasının şifreli
 kopyasıdır ve alındığı andaki ana parolayla açılır. Geri yüklemek için
 Tercihler › Kasa › Geri yükle… (mevcut kasa `vault.bin.onceki` olarak saklanır).
 Ayrıntılı tehdit modeli: [SECURITY.md](SECURITY.md).
