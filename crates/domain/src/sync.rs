@@ -14,7 +14,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use serde::{Deserialize, Serialize};
 
-use crate::library::{HostLibrary, HostMeta, SavedHost};
+use crate::library::{HostKey, HostLibrary, HostMeta, SavedHost};
 use crate::snippet::{Snippet, SnippetLibrary};
 use crate::vault::{Credential, VaultData, VaultKey};
 
@@ -312,6 +312,56 @@ pub fn merge(
     Merged { state, conflicts }
 }
 
+// --- Çakışmalar ---
+
+/// Çakışmanın kullanıcıya gösterilecek türü ve adı. İçerik (parola, anahtar)
+/// asla gösterilmez; yalnızca ad.
+pub fn describe(conflict: &Conflict, library: &HostLibrary) -> (&'static str, String) {
+    let (kind, rest) = conflict.key.split_once(':').unwrap_or(("", &conflict.key));
+    let named = |field: &str| {
+        serde_json::from_str::<serde_json::Value>(&conflict.data)
+            .ok()
+            .and_then(|v| v.get(field).and_then(|n| n.as_str()).map(str::to_string))
+            .filter(|n| !n.is_empty())
+            .unwrap_or_else(|| rest.to_string())
+    };
+    match kind {
+        "host" => ("Host", named("label")),
+        "meta" => ("Host bilgileri", rest.to_string()),
+        "group" => ("Grup", rest.to_string()),
+        "hidden" => ("Gizlenen host", rest.to_string()),
+        "snip" => ("Parçacık", named("name")),
+        "key" => ("Kasa anahtarı", named("label")),
+        "cred" => {
+            let host = HostKey::from_token(rest)
+                .and_then(|k| match k {
+                    HostKey::Saved(id) => library
+                        .saved(id)
+                        .and_then(SavedHost::connection)
+                        .map(|c| c.label.to_string()),
+                    HostKey::Config(alias) => Some(alias.to_string()),
+                })
+                .unwrap_or_else(|| rest.to_string());
+            ("Kasadaki kimlik bilgisi", host)
+        }
+        _ => ("Kayıt", conflict.key.clone()),
+    }
+}
+
+/// Yenilen sürümü geri getirir: kayıt yerel belgelere o hâliyle yazılır
+/// (silinmişse yeniden oluşur). Sonraki eşitleme turunda yerel değişiklik
+/// sayılır ve öbür cihazlara gider.
+pub fn restore(
+    conflict: &Conflict,
+    library: &HostLibrary,
+    snippets: &SnippetLibrary,
+    vault: &VaultData,
+) -> (HostLibrary, SnippetLibrary, VaultData) {
+    let mut current = snapshot(library, snippets, vault);
+    current.insert(conflict.key.clone(), conflict.data.clone());
+    apply(&current, library, snippets, vault)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -465,5 +515,34 @@ mod tests {
         let on_a = merge(&a, std::slice::from_ref(&b), &BTreeSet::new(), 200);
         let on_b = merge(&b, std::slice::from_ref(&a), &BTreeSet::new(), 200);
         assert_eq!(on_a.state.records, on_b.state.records);
+    }
+
+    #[test]
+    fn conflict_is_described_without_secrets_and_restored() {
+        let mut lib = HostLibrary::default();
+        let id = lib.add_saved(conn("web", "web.example"), HostMeta::default());
+        let snippets = SnippetLibrary::default();
+        let vault = VaultData::default();
+        let host_data = snapshot(&lib, &snippets, &vault)[&format!("host:{id}")].clone();
+        let lost = Conflict {
+            key: format!("host:{id}"),
+            data: host_data,
+            at: 5,
+            winner: None,
+        };
+        assert_eq!(describe(&lost, &lib), ("Host", "web".to_string()));
+        let cred = Conflict {
+            key: format!("cred:s:{id}"),
+            data: "{\"password\":\"gizli\"}".into(),
+            at: 5,
+            winner: Some("bb".into()),
+        };
+        let (kind, name) = describe(&cred, &lib);
+        assert_eq!((kind, name.as_str()), ("Kasadaki kimlik bilgisi", "web"));
+
+        // Silinmişti; geri alınca yeniden oluşur.
+        lib.remove_saved(id);
+        let (back, _, _) = restore(&lost, &lib, &snippets, &vault);
+        assert!(back.saved(id).is_some());
     }
 }

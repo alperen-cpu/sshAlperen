@@ -63,6 +63,10 @@ mod imp {
         #[template_child]
         pub sync_now_button: TemplateChild<gtk::Button>,
         #[template_child]
+        pub sync_conflicts_row: TemplateChild<adw::ActionRow>,
+        #[template_child]
+        pub sync_conflicts_button: TemplateChild<gtk::Button>,
+        #[template_child]
         pub sync_off_row: TemplateChild<adw::ActionRow>,
         #[template_child]
         pub sync_off_button: TemplateChild<gtk::Button>,
@@ -330,6 +334,11 @@ impl PreferencesDialog {
                 });
             }
         ));
+        imp.sync_conflicts_button.connect_clicked(glib::clone!(
+            #[weak(rename_to = dialog)]
+            self,
+            move |_| sync_ui::conflicts(&dialog, dialog.sync())
+        ));
         imp.sync_off_button.connect_clicked(glib::clone!(
             #[weak(rename_to = dialog)]
             self,
@@ -371,6 +380,12 @@ impl PreferencesDialog {
             .set_sensitive(unlocked && !sync.is_running());
         imp.sync_status_row.set_visible(enabled);
         imp.sync_off_row.set_visible(enabled);
+        let conflicts = sync.conflict_count();
+        imp.sync_conflicts_row.set_visible(enabled && conflicts > 0);
+        imp.sync_conflicts_row.set_subtitle(&format!(
+            "{conflicts} kayıtta başka bilgisayarın daha yeni sürümü geçerli oldu"
+        ));
+        imp.sync_conflicts_button.set_sensitive(unlocked);
         let status = if sync.is_running() {
             "Eşitleniyor…".to_string()
         } else if !unlocked {

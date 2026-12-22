@@ -12,6 +12,7 @@ use super::confirm_dialog::{ConfirmDialog, Look, Tone};
 use super::vault_ui::{fields, password_row};
 use crate::model::SyncService;
 use crate::model::sync_service::Report;
+use domain::sync::Conflict;
 
 const OK: &str = "ok";
 const CANCEL: &str = "cancel";
@@ -141,4 +142,109 @@ pub fn disable(parent: &impl IsA<gtk::Widget>, sync: &SyncService, on_done: impl
         });
     });
     dialog.present(Some(parent));
+}
+
+/// Çakışmalar listesi: başka bilgisayarın daha yeni sürümüne yenilen yerel
+/// değişiklikler. Her biri geri alınabilir ya da silinebilir. İçerik
+/// (parola, anahtar) gösterilmez; yalnızca tür ve ad.
+pub fn conflicts(parent: &impl IsA<gtk::Widget>, sync: &SyncService) {
+    let items = sync.conflicts();
+    let dialog = ConfirmDialog::new(
+        "⇄",
+        Tone::Warn,
+        "Çakışmalar",
+        "Bu bilgisayarda değiştirdiğin ama başka bilgisayarda daha sonra \
+         değiştirilen (ya da silinen) kayıtlar. Geri alırsan bu sürüm yeniden \
+         geçerli olur ve öbür bilgisayarlara gider.",
+    );
+    let list = gtk::ListBox::builder()
+        .selection_mode(gtk::SelectionMode::None)
+        .css_classes(["dialog-fields"])
+        .build();
+    // En yeni üstte.
+    for conflict in items.iter().rev() {
+        list.append(&conflict_row(&dialog, &list, sync, conflict));
+    }
+    dialog.add_extra(
+        &gtk::ScrolledWindow::builder()
+            .hscrollbar_policy(gtk::PolicyType::Never)
+            .propagate_natural_height(true)
+            .max_content_height(320)
+            .child(&list)
+            .build(),
+    );
+    dialog.add_response(OK, "Hepsini sil", Look::Danger);
+    dialog.add_response(CANCEL, "Kapat", Look::Plain);
+    dialog.set_default_response(CANCEL);
+    let sync = sync.clone();
+    dialog.connect_response(move |_, response| {
+        if response == OK {
+            sync.dismiss_all_conflicts();
+        }
+    });
+    dialog.present(Some(parent));
+}
+
+fn conflict_row(
+    dialog: &ConfirmDialog,
+    list: &gtk::ListBox,
+    sync: &SyncService,
+    conflict: &Conflict,
+) -> adw::ActionRow {
+    let (kind, name) = sync.describe(conflict);
+    let when = glib::DateTime::from_unix_local(i64::try_from(conflict.at).unwrap_or(0))
+        .ok()
+        .and_then(|d| d.format("%d.%m.%Y %H:%M").ok())
+        .map(|s| s.to_string())
+        .unwrap_or_default();
+    let fate = if conflict.winner.is_some() {
+        "başka bilgisayarda değiştirildi"
+    } else {
+        "başka bilgisayarda silindi"
+    };
+    let row = adw::ActionRow::builder()
+        .title(glib::markup_escape_text(&format!("{kind}: {name}")).as_str())
+        .subtitle(glib::markup_escape_text(&format!("{when} · {fate}")).as_str())
+        .build();
+    let restore = gtk::Button::builder()
+        .label("Geri al")
+        .valign(gtk::Align::Center)
+        .css_classes(["prefs-button"])
+        .build();
+    let dismiss = gtk::Button::builder()
+        .label("Sil")
+        .valign(gtk::Align::Center)
+        .css_classes(["prefs-button"])
+        .build();
+    row.add_suffix(&restore);
+    row.add_suffix(&dismiss);
+    let done = glib::clone!(
+        #[weak]
+        dialog,
+        #[weak]
+        list,
+        #[weak]
+        row,
+        move || {
+            list.remove(&row);
+            if list.first_child().is_none() {
+                dialog.close();
+            }
+        }
+    );
+    let (sync_r, item_r, done_r) = (sync.clone(), conflict.clone(), done.clone());
+    restore.connect_clicked(glib::clone!(
+        #[weak]
+        dialog,
+        move |_| match sync_r.restore_conflict(&item_r) {
+            Ok(()) => done_r(),
+            Err(e) => dialog.set_error(Some(&e)),
+        }
+    ));
+    let (sync_d, item_d) = (sync.clone(), conflict.clone());
+    dismiss.connect_clicked(move |_| {
+        sync_d.dismiss_conflict(&item_d);
+        done();
+    });
+    row
 }

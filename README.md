@@ -42,6 +42,9 @@ yazıldı; Termius'un düzenini GNOME masaüstüne taşır.
   şifrelenmiş kasada; Ed25519 anahtar üretme, dosyadan ya da metinden içe
   aktarma; hostların diskteki anahtar dosyalarını tek seferde kasaya alma.
   Ana parola istenirse GNOME Anahtarlığı'nda hatırlanır.
+- **Eşitleme:** hostlar, gruplar, parçacıklar ve kasa başka bilgisayarlarla
+  Google Drive, Nextcloud ya da Syncthing klasörü üzerinden eşitlenir; klasöre
+  yalnızca şifreli dosyalar yazılır.
 - **Güvenli onaylar:** bilinmeyen sunucunun parmak izi pencerede gösterilir;
   `known_hosts` denetimi hiçbir zaman gevşetilmez.
 - **Güncelleme:** yeni sürüm çıkınca pencerenin üstünde haber verir; tek
@@ -90,6 +93,19 @@ askpass köprüsüyle ve yalnızca doğru hostun sorusuna verilir. Anahtar
 dosyasının izinleri fazla açıksa ya da dosya Windows satır sonlu (`\r\n`) ise
 uygulama bunu kendisi çözer: düzeltilmiş kopyayı bellekteki geçici bir dosyayla
 ssh'ye verir. Senin dosyana dokunulmaz, bir şey sorulmaz.
+
+### Eşitleme
+
+Tercihler › Eşitleme › Seç…: eşitlenen bir klasör seç (ör. GNOME Çevrim İçi
+Hesaplar ile bağlanan Google Drive'da bir klasör) ve ana parolayı gir. Öbür
+bilgisayarda aynı klasörü seçip ilk bilgisayarın ana parolasını girince
+listeler birleşir. Sonra her değişiklik birkaç saniye içinde kendiliğinden
+eşitlenir. Aynı kayıt iki yerde değiştiyse son değiştiren kazanır; öbür
+sürüm Tercihler › Eşitleme › Çakışmalar'da kalır ve geri alınabilir.
+
+Eşitlenmeyenler: tercihler, oturum kayıtları, `~/.ssh/config` (config
+hostlarının favori, grup gibi bilgileri ada göre eşleşir) ve diskteki anahtar
+dosyaları (önce kasaya al). Ayrıntı: [ADR 0027](docs/adr/0027-esitleme.md).
 
 ### Bölünmüş ekran
 
@@ -152,6 +168,9 @@ check = true              # açılışta ve günde bir yeni sürümü denetle
 
 [vault]
 auto_lock_minutes = 0     # 0 kapalı; 5, 15, 30, 60: işlem yoksa kasayı kilitle
+
+[sync]                    # Tercihler › Eşitleme yazar; bu bilgisayara özgü
+folder = "/home/ben/Drive/sshalperen"
 ```
 
 | Dosya | İçerik |
@@ -160,6 +179,7 @@ auto_lock_minutes = 0     # 0 kapalı; 5, 15, 30, 60: işlem yoksa kasayı kilit
 | `~/.config/sshalperen/settings.toml` | Ayarlar |
 | `~/.config/sshalperen/hosts.toml` | Uygulamada eklenen hostlar; favori, grup, etiket |
 | `~/.config/sshalperen/vault.bin` | Şifreli kasa: parolalar ve anahtarlar |
+| `<eşitleme klasörü>/sshalperen-*.sync`, `sshalperen-sync.key` | Şifreli eşitleme dosyaları |
 
 Dizin `0700`, dosyalar `0600`; başkasının yazabildiği dosya kullanılmaz.
 

@@ -108,7 +108,7 @@ iş "ileride" diye koda yarım bırakılmaz; buraya yazılır.
   - [x] Aşama 1: cihazlar arası çakışmayan kayıt numaraları (hostlar, parçacıklar); eski numaraların taşınması (eşitleme açılırken çağrılacak)
   - [x] Aşama 2: paket biçimi (eşitleme anahtarı zarfı, cihaz paketleri, yerel son durum), değişiklik izleme, birleştirme
   - [x] Aşama 3: Tercihler › Eşitleme (klasör seç ve aç/katıl, Şimdi eşitle, durum, kapat); eski numaralar açılırken taşınır; ana parola değişince zarf yeniden yazılır
-  - [ ] Aşama 4: otomatik eşitleme, Çakışmalar listesi
+  - [x] Aşama 4: otomatik eşitleme (değişiklikten 5 sn sonra, kasa açılınca, klasörde başka cihazın paketi değişince, 3 dk'da bir; değişiklik yoksa dosya yazılmaz), Çakışmalar listesi (şifreli saklanır; geri al / sil)
 - [x] Arka plan sekmesinde yeni çıktı ya da zil: sekmede mavi nokta (görülünce kalkar); zil çaldığında pencere arkadaysa masaüstü bildirimi (yalnızca sekme adı, içerik yok)
 - [x] Sekmeye ad verme: çift tık, sekmenin sağ tık menüsü (Yeniden adlandır…, Terminalde bul…, Sağa böl, Kapat) ya da ☰; bölme başlığında da görünür, ipucunda sunucunun adı; boşsa sunucunun adına döner (`domain::validate::tab_label`); "Önceki oturumları aç" adları da geri getirir (ADR 0016 eki)
 - [x] Host kartı › "Kopyasını oluştur…": bağlantı, ara sunucu, anahtar dosyası, etiketler, yönlendirmeler, grup ve kasadaki parola/anahtar seçimiyle dolu "Yeni host" paneli (favori ve işletim sistemi alınmaz)

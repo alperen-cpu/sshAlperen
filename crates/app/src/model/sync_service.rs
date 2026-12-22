@@ -11,25 +11,37 @@
 //! 4. Sonuç yerel belgelere uygulanır, belgeler hemen kaydedilir.
 //! 5. Ancak ondan sonra bu cihazın paketi ve son durum yazılır: arada
 //!    kapanırsa bir sonraki tur yerel belgeleri yeniden görür, veri kaybolmaz.
+//!
+//! Otomatik turlar (aşama 4): yerel değişiklikten birkaç saniye sonra, kasa
+//! açılınca, klasörde başka cihazın paketi değişince ve aralıklarla. Hiçbir
+//! şey değişmediyse dosya yazılmaz (izleyici kendi yazdığımızla döngüye
+//! girmesin).
 
 use std::cell::{Cell, OnceCell, RefCell};
 use std::path::PathBuf;
 use std::sync::OnceLock;
+use std::time::Duration;
 
 use domain::Secret;
 use domain::library::HostKey;
 use domain::settings::SyncSettings;
 use domain::sync::{self, Conflict, SyncState};
-use gtk::glib;
 use gtk::glib::subclass::Signal;
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
-use store::sync_file::{LocalBase, SyncError, SyncFolder, SyncKey};
+use gtk::{gio, glib};
+use store::sync_file::{ConflictLog, LocalBase, SyncError, SyncFolder, SyncKey};
 
 use super::{LibraryService, SettingsService, SnippetService, VaultService};
 
 /// Yerel değişiklik yüzünden en çok bu kadar kez baştan alınır.
 const MAX_ATTEMPTS: u32 = 3;
+/// Yerel değişiklikten sonra bekleme (art arda değişiklikler tek tur olsun).
+const AFTER_CHANGE: Duration = Duration::from_secs(5);
+/// Başka cihazın paketi değişince bekleme (bulut aracı yazmayı bitirsin).
+const AFTER_REMOTE: Duration = Duration::from_secs(3);
+/// İzleyici çalışmayan klasörler için (ör. bazı ağ bağlantıları) düzenli tur.
+const PERIOD_SECS: u32 = 180;
 
 mod imp {
     use super::*;
@@ -44,9 +56,17 @@ mod imp {
         pub running: Cell<bool>,
         /// Son turun hatası ya da uyarısı (kullanıcıya gösterilir).
         pub problem: RefCell<Option<String>>,
-        /// Bu oturumda başka cihazın sürümüne yenilen yerel değişiklikler
-        /// (aşama 4'te listelenecek).
+        /// Başka cihazın sürümüne yenilen yerel değişiklikler (son turda
+        /// dosyadan okunan liste).
         pub conflicts: RefCell<Vec<Conflict>>,
+        /// Tur sonucu yerel belgelere yazılıyor: bu sırada gelen değişiklik
+        /// sinyalleri yeni tur istemez.
+        pub applying: Cell<bool>,
+        /// Bekleyen otomatik tur.
+        pub pending: RefCell<Option<glib::SourceId>>,
+        /// Klasör izleyicisi ve izlenen klasör.
+        pub monitor: RefCell<Option<gio::FileMonitor>>,
+        pub monitored: RefCell<Option<String>>,
     }
 
     #[glib::object_subclass]
@@ -97,7 +117,148 @@ impl SyncService {
             service,
             move |password| service.rewrite_envelope(password.clone())
         ));
+        service.watch();
         service
+    }
+
+    // --- Otomatik eşitleme ---
+
+    fn watch(&self) {
+        self.library().connect_changed(glib::clone!(
+            #[weak(rename_to = service)]
+            self,
+            move |_| service.local_changed()
+        ));
+        self.snippets().connect_changed(glib::clone!(
+            #[weak(rename_to = service)]
+            self,
+            move |_| service.local_changed()
+        ));
+        // Kilit açılınca da (açılışta hatırlanan parolayla) tur çalışır.
+        self.vault().connect_changed(glib::clone!(
+            #[weak(rename_to = service)]
+            self,
+            move |_| {
+                service.local_changed();
+                service.emit_changed();
+            }
+        ));
+        self.settings().connect_changed(glib::clone!(
+            #[weak(rename_to = service)]
+            self,
+            move |_| service.update_monitor()
+        ));
+        glib::timeout_add_seconds_local(
+            PERIOD_SECS,
+            glib::clone!(
+                #[weak(rename_to = service)]
+                self,
+                #[upgrade_or]
+                glib::ControlFlow::Break,
+                move || {
+                    service.schedule(Duration::ZERO);
+                    glib::ControlFlow::Continue
+                }
+            ),
+        );
+        self.update_monitor();
+    }
+
+    fn local_changed(&self) {
+        if !self.imp().applying.get() {
+            self.schedule(AFTER_CHANGE);
+        }
+    }
+
+    fn can_run_automatically(&self) -> bool {
+        self.is_enabled() && self.vault().is_unlocked()
+    }
+
+    /// `delay` sonra bir tur; bekleyen varsa yerine geçer.
+    fn schedule(&self, delay: Duration) {
+        if !self.can_run_automatically() {
+            return;
+        }
+        if let Some(id) = self.imp().pending.take() {
+            id.remove();
+        }
+        let id = glib::timeout_add_local_once(
+            delay,
+            glib::clone!(
+                #[weak(rename_to = service)]
+                self,
+                move || {
+                    service.imp().pending.take();
+                    service.run_automatically();
+                }
+            ),
+        );
+        self.imp().pending.replace(Some(id));
+    }
+
+    fn run_automatically(&self) {
+        if !self.can_run_automatically() {
+            return;
+        }
+        if self.is_running() {
+            self.schedule(AFTER_CHANGE);
+            return;
+        }
+        glib::spawn_future_local(glib::clone!(
+            #[weak(rename_to = service)]
+            self,
+            async move {
+                let _ = service.sync_now().await;
+            }
+        ));
+    }
+
+    /// Klasörde başka cihazın paketi değişince tur. Klasör değişince
+    /// izleyici yenilenir.
+    fn update_monitor(&self) {
+        let settings = self.sync_settings();
+        let folder = settings.folder.clone().filter(|_| settings.is_enabled());
+        if *self.imp().monitored.borrow() == folder {
+            return;
+        }
+        self.imp().monitored.replace(folder.clone());
+        if let Some(old) = self.imp().monitor.take() {
+            old.cancel();
+        }
+        let (Some(folder), Some(device)) = (folder, settings.device) else {
+            return;
+        };
+        let own = SyncFolder::package_name(&device);
+        let monitor = match gio::File::for_path(&folder)
+            .monitor_directory(gio::FileMonitorFlags::NONE, gio::Cancellable::NONE)
+        {
+            Ok(m) => m,
+            Err(e) => {
+                tracing::debug!("eşitleme klasörü izlenemiyor: {e}");
+                return;
+            }
+        };
+        monitor.connect_changed(glib::clone!(
+            #[weak(rename_to = service)]
+            self,
+            move |_, file, _, event| {
+                use gio::FileMonitorEvent as E;
+                if !matches!(
+                    event,
+                    E::Created | E::ChangesDoneHint | E::MovedIn | E::Renamed
+                ) {
+                    return;
+                }
+                let name = file
+                    .basename()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                if name != own && SyncFolder::is_package(&name) {
+                    service.schedule(AFTER_REMOTE);
+                }
+            }
+        ));
+        self.imp().monitor.replace(Some(monitor));
     }
 
     fn settings(&self) -> &SettingsService {
@@ -207,7 +368,11 @@ impl SyncService {
             v.sync_key = Some(secret);
         })?;
         // Eski son durum başka bir anahtarla yazılmış olabilir: ilk tur sayılır.
-        let _ = gtk::gio::spawn_blocking(|| LocalBase::open_default().map(|b| b.remove())).await;
+        let _ = gtk::gio::spawn_blocking(|| {
+            LocalBase::open_default()?.remove()?;
+            ConflictLog::open_default()?.remove()
+        })
+        .await;
 
         let device = self.sync_settings().device.unwrap_or_else(new_device_id);
         self.settings().update(|s| {
@@ -230,6 +395,7 @@ impl SyncService {
             let removed = gtk::gio::spawn_blocking(move || {
                 SyncFolder::new(folder).remove_state(&device)?;
                 LocalBase::open_default()?.remove()?;
+                ConflictLog::open_default()?.remove()?;
                 Ok::<(), SyncError>(())
             })
             .await;
@@ -304,36 +470,108 @@ impl SyncService {
                 continue;
             }
 
-            let merged = round.merged.state.snapshot();
-            let (mut lib, snips, data) = sync::apply(&merged, &library, &snippets, &vault_now);
+            let Round {
+                merged,
+                unchanged,
+                devices,
+                unreadable,
+                mut saved_conflicts,
+            } = round;
+            let report = Report {
+                devices,
+                conflicts: merged.conflicts.len(),
+                unreadable,
+            };
+            if unchanged {
+                self.imp().conflicts.replace(saved_conflicts);
+                return Ok(report);
+            }
+
+            let snapshot = merged.state.snapshot();
+            let (mut lib, snips, data) = sync::apply(&snapshot, &library, &snippets, &vault_now);
             lib.sync_vault_flags(|k| data.credential(k).is_some());
+            self.imp().applying.set(true);
             self.library().update(|l| *l = lib);
             self.snippets().update(|s| *s = snips);
-            self.vault().update(|v| *v = data)?;
+            let saved = self.vault().update(|v| *v = data);
             self.library().flush();
             self.snippets().flush();
+            self.imp().applying.set(false);
+            saved?;
 
-            let state = round.merged.state;
+            let new_conflicts = !merged.conflicts.is_empty();
+            saved_conflicts.extend(merged.conflicts);
+            let (state, conflicts) = (merged.state, saved_conflicts.clone());
             gtk::gio::spawn_blocking(move || {
                 SyncFolder::new(folder).write_state(&key, &state)?;
-                LocalBase::open_default()?.save(&key, &state)
+                LocalBase::open_default()?.save(&key, &state)?;
+                if new_conflicts {
+                    ConflictLog::open_default()?.save(&key, &conflicts)?;
+                }
+                Ok::<(), SyncError>(())
             })
             .await
             .map_err(|_| "Eşitleme yarıda kaldı".to_string())?
             .map_err(|e| sync_message(&e))?;
-
-            let conflicts = round.merged.conflicts.len();
-            self.imp()
-                .conflicts
-                .borrow_mut()
-                .extend(round.merged.conflicts);
-            return Ok(Report {
-                devices: round.devices,
-                conflicts,
-                unreadable: round.unreadable,
-            });
+            self.imp().conflicts.replace(saved_conflicts);
+            return Ok(report);
         }
         Err("Eşitleme sırasında değişiklik sürüyor; biraz sonra yeniden dene".into())
+    }
+
+    // --- Çakışmalar ---
+
+    pub fn conflicts(&self) -> Vec<Conflict> {
+        self.imp().conflicts.borrow().clone()
+    }
+
+    /// Kullanıcıya gösterilecek tür ve ad (içerik değil).
+    pub fn describe(&self, conflict: &Conflict) -> (&'static str, String) {
+        sync::describe(conflict, &self.library().get())
+    }
+
+    /// Yenilen sürümü geri getirir; sonraki turda öbür cihazlara gider.
+    pub fn restore_conflict(&self, conflict: &Conflict) -> Result<(), String> {
+        let vault = self.vault().data().ok_or("Kasa kilitli")?;
+        let (mut lib, snips, data) = sync::restore(
+            conflict,
+            &self.library().get(),
+            &self.snippets().get(),
+            &vault,
+        );
+        lib.sync_vault_flags(|k| data.credential(k).is_some());
+        self.vault().update(|v| *v = data)?;
+        self.library().update(|l| *l = lib);
+        self.snippets().update(|s| *s = snips);
+        self.forget_conflicts(|c| c == conflict);
+        Ok(())
+    }
+
+    /// Çakışmayı listeden siler (kazanan sürüm kalır).
+    pub fn dismiss_conflict(&self, conflict: &Conflict) {
+        self.forget_conflicts(|c| c == conflict);
+    }
+
+    pub fn dismiss_all_conflicts(&self) {
+        self.forget_conflicts(|_| true);
+    }
+
+    fn forget_conflicts(&self, remove: impl Fn(&Conflict) -> bool) {
+        self.imp().conflicts.borrow_mut().retain(|c| !remove(c));
+        self.emit_changed();
+        let Ok(key) = self.key() else {
+            return;
+        };
+        let conflicts = self.conflicts();
+        glib::spawn_future_local(async move {
+            let saved = gtk::gio::spawn_blocking(move || {
+                ConflictLog::open_default()?.save(&key, &conflicts)
+            })
+            .await;
+            if let Ok(Err(e)) = saved {
+                tracing::warn!("çakışma listesi kaydedilemedi: {e}");
+            }
+        });
     }
 
     /// Ana parola değişti: zarf yeni parolayla yazılır (öbür cihazlar
@@ -359,8 +597,12 @@ impl SyncService {
 
 struct Round {
     merged: sync::Merged,
+    /// Ne yerelde ne klasörde değişiklik var: hiçbir şey yazılmaz.
+    unchanged: bool,
     devices: usize,
     unreadable: Vec<String>,
+    /// Daha önce saklanan çakışmalar.
+    saved_conflicts: Vec<Conflict>,
 }
 
 /// İş parçacığında: son durumla karşılaştır, öbür paketleri oku, birleştir.
@@ -372,8 +614,8 @@ fn read_and_merge(
 ) -> Result<Round, SyncError> {
     let base = LocalBase::open_default()?.load(key)?;
     let now = unix_now();
-    let (mine, changed) = match base {
-        Some(base) => sync::track(&base, current, now),
+    let (mine, changed) = match &base {
+        Some(base) => sync::track(base, current, now),
         // İlk tur (bu cihaz yeni katılıyor ya da eşitlemeyi ilk açan): yerel
         // kayıtlar en eski sayılır; klasörde aynı kaydın sürümü varsa o
         // kazanır, yalnızca bu cihazda olanlar eklenir. Çakışma sayılmaz.
@@ -385,14 +627,19 @@ fn read_and_merge(
     let (others, bad) = SyncFolder::new(folder).read_others(key, device)?;
     let devices = others.len();
     let merged = sync::merge(&mine, &others, &changed, now);
+    let unchanged = base.as_ref() == Some(&merged.state) && merged.state.snapshot() == *current;
     let unreadable = bad
         .into_iter()
         .map(|u| format!("{}: {}", u.file, u.error))
         .collect();
+    // Başka anahtarla yazılmış eski liste okunamaz; yok sayılır.
+    let saved_conflicts = ConflictLog::open_default()?.load(key).unwrap_or_default();
     Ok(Round {
         merged,
+        unchanged,
         devices,
         unreadable,
+        saved_conflicts,
     })
 }
 

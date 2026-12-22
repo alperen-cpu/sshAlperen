@@ -100,6 +100,21 @@ sürüm Çakışmalar'da kaldığı için veri kaybolmaz.
 - Kapatma: bu cihazın paketi klasörden, son durum ve anahtar cihazdan silinir;
   hostlar yerinde kalır.
 
+### Aşama 4 uygulaması
+- Otomatik tur: hostlar, parçacıklar ya da kasa değişince 5 sn sonra (art
+  arda değişiklikler tek tur), kasa açılınca, klasörde başka cihazın paketi
+  değişince (`GFileMonitor`, 3 sn sonra) ve izleyicinin çalışmadığı
+  bağlantılar için 3 dakikada bir. Turun kendi yazdıkları yeni tur istemez.
+- Ne yerelde ne klasörde değişiklik yoksa hiçbir dosya yazılmaz; böylece
+  izleyici kendi yazdığımız paketle döngüye girmez, bulut aracı boşuna
+  yüklemez.
+- Çakışmalar veri dizininde `sync-conflicts.bin`, eşitleme anahtarıyla
+  şifreli (kasa kayıtları içerebilir); en çok 200. Tercihler › Eşitleme ›
+  Çakışmalar: tür ve ad gösterilir (içerik asla), "Geri al" kaydı yerelde o
+  sürüme döndürür ve sonraki turda yayar, "Sil" listeden kaldırır.
+- Uygulama kapanırken tur beklenmez: son değişiklik bir sonraki açılışta
+  gider.
+
 ## Sonuçlar
 - Bulut sağlayıcısına bağımlılık yok; uygulama ağa çıkmaz.
 - Bulut aracı dosyayı geç taşırsa eşitleme de gecikir.

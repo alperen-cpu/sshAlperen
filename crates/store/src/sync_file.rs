@@ -11,13 +11,15 @@
 //!   Başlık ek doğrulanmış veridir. Açık metinde yalnızca biçim adı durur.
 //! - **Yerel son durum** (`sync-base.bin`, veri dizininde): son eşitlenen
 //!   durum, aynı biçimde eşitleme anahtarıyla şifreli.
+//! - **Çakışmalar** (`sync-conflicts.bin`, veri dizininde): yenilen yerel
+//!   sürümler, eşitleme anahtarıyla şifreli (`SSHALPSC | nonce 24 | JSON`).
 
 use std::path::{Path, PathBuf};
 
 use chacha20poly1305::aead::{Aead, KeyInit, Payload};
 use chacha20poly1305::{XChaCha20Poly1305, XNonce};
 use domain::Secret;
-use domain::sync::SyncState;
+use domain::sync::{Conflict, SyncState};
 use thiserror::Error;
 use zeroize::Zeroizing;
 
@@ -33,6 +35,11 @@ pub const BASE_NAME: &str = "sync-base.bin";
 
 const ENVELOPE_MAGIC: &[u8; 8] = b"SSHALPSK";
 const PACKAGE_MAGIC: &[u8; 8] = b"SSHALPSY";
+const CONFLICTS_MAGIC: &[u8; 8] = b"SSHALPSC";
+/// Çakışma listesi (veri dizininde).
+pub const CONFLICTS_NAME: &str = "sync-conflicts.bin";
+/// Saklanan en çok çakışma; fazlası en eskiden atılır.
+pub const MAX_CONFLICTS: usize = 200;
 const SALT_LEN: usize = 16;
 const NONCE_LEN: usize = 24;
 const KEY_LEN: usize = 32;
@@ -159,6 +166,51 @@ impl SyncKey {
     }
 }
 
+/// Yenilen yerel sürümler (Çakışmalar listesi). İçlerinde kasa kayıtları da
+/// olabileceğinden eşitleme anahtarıyla şifreli saklanır.
+#[derive(Debug, Clone)]
+pub struct ConflictLog {
+    path: PathBuf,
+}
+
+impl ConflictLog {
+    pub fn open_default() -> Result<Self, StoreError> {
+        Ok(Self::at(paths::data_dir()?.join(CONFLICTS_NAME)))
+    }
+
+    pub fn at(path: impl Into<PathBuf>) -> Self {
+        Self { path: path.into() }
+    }
+
+    /// Yoksa boş liste. Başka anahtarla yazılmışsa (eşitleme yeniden açıldı)
+    /// `WrongKey`.
+    pub fn load(&self, key: &SyncKey) -> Result<Vec<Conflict>, SyncError> {
+        match secure_fs::read_private_bytes_up_to(&self.path, MAX_PACKAGE)? {
+            None => Ok(Vec::new()),
+            Some(bytes) => {
+                let plain = key.open(CONFLICTS_MAGIC, &bytes)?;
+                serde_json::from_slice(&plain).map_err(|e| SyncError::Corrupt(e.to_string()))
+            }
+        }
+    }
+
+    /// Listeyi yazar (en yeni `MAX_CONFLICTS` tanesi); boşsa dosyayı siler.
+    pub fn save(&self, key: &SyncKey, conflicts: &[Conflict]) -> Result<(), SyncError> {
+        if conflicts.is_empty() {
+            return Ok(self.remove()?);
+        }
+        let kept = &conflicts[conflicts.len().saturating_sub(MAX_CONFLICTS)..];
+        let json =
+            Zeroizing::new(serde_json::to_vec(kept).map_err(|e| SyncError::Crypto(e.to_string()))?);
+        secure_fs::write_private_atomic(&self.path, &key.seal(CONFLICTS_MAGIC, &json)?)?;
+        Ok(())
+    }
+
+    pub fn remove(&self) -> Result<(), StoreError> {
+        secure_fs::remove_private(&self.path)
+    }
+}
+
 /// Bir cihazın paketi okunamadı: dosya adı ve neden.
 #[derive(Debug)]
 pub struct Unreadable {
@@ -258,8 +310,14 @@ impl SyncFolder {
         Ok(SyncKey(key))
     }
 
-    fn package_name(device: &str) -> String {
+    /// Bir cihazın paket dosyasının adı.
+    pub fn package_name(device: &str) -> String {
         format!("{PACKAGE_PREFIX}{device}{PACKAGE_SUFFIX}")
+    }
+
+    /// Dosya adı bir cihaz paketi mi (bulut araçlarının çakışan kopyaları dahil)?
+    pub fn is_package(name: &str) -> bool {
+        name.starts_with(PACKAGE_PREFIX) && name.ends_with(PACKAGE_SUFFIX)
     }
 
     /// Bu cihazın paketini yazar.
@@ -291,7 +349,7 @@ impl SyncFolder {
             let name = entry.file_name().to_string_lossy().into_owned();
             // Bulut araçlarının "çakışan kopya" adları da (ör. `… (1).sync`)
             // aynı önek ve sonekle gelir; okunur, zararı yok.
-            if name == own || !name.starts_with(PACKAGE_PREFIX) || !name.ends_with(PACKAGE_SUFFIX) {
+            if name == own || !Self::is_package(&name) {
                 continue;
             }
             let result = secure_fs::read_shared_bytes(&entry.path(), MAX_PACKAGE)
@@ -506,5 +564,33 @@ mod tests {
         a = round(&folder, &base_a, "aa", &key, &a, 220);
         assert_eq!(labels(&a), ["db"]);
         assert_eq!(labels(&b), ["db"]);
+    }
+
+    #[test]
+    fn conflicts_are_sealed_and_capped() {
+        let dir = tempfile::tempdir().unwrap();
+        let log = ConflictLog::at(dir.path().join("c.bin"));
+        let key = SyncKey::generate().unwrap();
+        assert!(log.load(&key).unwrap().is_empty());
+        let many: Vec<Conflict> = (0..MAX_CONFLICTS as u64 + 5)
+            .map(|i| Conflict {
+                key: format!("cred:s:{i}"),
+                data: "sunucu-parolası".into(),
+                at: i,
+                winner: None,
+            })
+            .collect();
+        log.save(&key, &many).unwrap();
+        let raw = std::fs::read(dir.path().join("c.bin")).unwrap();
+        assert!(!raw.windows(7).any(|w| w == b"sunucu-"));
+        let back = log.load(&key).unwrap();
+        assert_eq!(back.len(), MAX_CONFLICTS);
+        assert_eq!(back[0].at, 5);
+        assert!(matches!(
+            log.load(&SyncKey::generate().unwrap()),
+            Err(SyncError::WrongKey)
+        ));
+        log.save(&key, &[]).unwrap();
+        assert!(!dir.path().join("c.bin").exists());
     }
 }
