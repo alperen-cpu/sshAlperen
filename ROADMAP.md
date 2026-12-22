@@ -113,6 +113,7 @@ iş "ileride" diye koda yarım bırakılmaz; buraya yazılır.
   - [x] Başlıkta eşitleme bulutu: durum rengi (kapalı/eşitlendi/sürüyor/kasa kilitli/hata), ipucu, tıklayınca tanıtım ya da Tercihler › Eşitleme
   - [x] Çizimli dört adımlı tanıtım penceresi; ağ klasörü (Google Drive) bağlı değilse kendiliğinden bağlanır; Tercihler › Eşitleme › Bilgisayarlar (ad, son değişiklik, kaldır); çakışmada kazanan bilgisayarın adı; hostta eksik anahtar dosyası uyarısı (kart ve bağlanırken)
   - [x] Genel yedek (hostlar, parçacıklar, kasa; ADR 0018 eki): eşitleme açıksa her gün eşitleme klasörüne (son 10), geri yüklemede liste; kapalıysa dosyaya. Tanıtım çizimlerinin koyu tema sürümleri
+  - [x] Klasör seçtirilmez: Google Drive kendiliğinden bulunur (birden çok hesapta sorulur), içinde `sshalperen` klasörü açılır; Drive yoksa ne yapılacağı anlatılır, Nextcloud/Syncthing için klasör elle seçilir
 - [x] Arka plan sekmesinde yeni çıktı ya da zil: sekmede mavi nokta (görülünce kalkar); zil çaldığında pencere arkadaysa masaüstü bildirimi (yalnızca sekme adı, içerik yok)
 - [x] Sekmeye ad verme: çift tık, sekmenin sağ tık menüsü (Yeniden adlandır…, Terminalde bul…, Sağa böl, Kapat) ya da ☰; bölme başlığında da görünür, ipucunda sunucunun adı; boşsa sunucunun adına döner (`domain::validate::tab_label`); "Önceki oturumları aç" adları da geri getirir (ADR 0016 eki)
 - [x] Host kartı › "Kopyasını oluştur…": bağlantı, ara sunucu, anahtar dosyası, etiketler, yönlendirmeler, grup ve kasadaki parola/anahtar seçimiyle dolu "Yeni host" paneli (favori ve işletim sistemi alınmaz)

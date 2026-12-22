@@ -1,9 +1,9 @@
 //! Eşitleme tanıtımı (ADR 0027). Düzen `resources/ui/sync-intro.ui`.
 //!
-//! Dört adım: ne eşitlenir, Google hesabı, öbür bilgisayarda, klasörü seç.
+//! Dört adım: ne eşitlenir, Google hesabı, öbür bilgisayarda, eşitlemeyi aç.
 //! Üstte adımın çizimi, altta noktalar (tıklanınca o adıma geçer) ve
 //! İleri/Geri. Pencere kararı kendisi uygulamaz; `connect_choice` ile
-//! bildirir: klasör seç, kasaya al, bir daha sorma ya da daha sonra.
+//! bildirir: eşitlemeyi aç, kasaya al, bir daha sorma ya da daha sonra.
 
 use std::cell::{Cell, RefCell};
 
@@ -17,7 +17,7 @@ const RESOURCE: &str = "/io/github/alperen_cpu/SshAlperen/illustrations";
 /// Kullanıcının seçimi.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Choice {
-    /// "Klasör seç…": eşitlemeyi açma akışı.
+    /// "Eşitlemeyi aç": eşitlemeyi açma akışı.
     Folder,
     /// Diskteki anahtarları kasaya al.
     AdoptKeys,
@@ -172,7 +172,7 @@ impl SyncIntro {
             self,
             move |_| dialog.finish(Choice::AdoptKeys)
         ));
-        match online_accounts() {
+        match crate::model::drive::online_accounts() {
             Some(app) => {
                 imp.accounts_button.connect_clicked(move |_| {
                     if let Err(e) = app.launch(&[], gtk::gio::AppLaunchContext::NONE) {
@@ -208,7 +208,7 @@ impl SyncIntro {
         imp.secondary_button
             .set_label(if step == 0 { "Daha sonra" } else { "Geri" });
         imp.primary_button.set_label(if step + 1 == STEPS {
-            "Klasör seç…"
+            "Eşitlemeyi aç"
         } else {
             "İleri"
         });
@@ -247,11 +247,4 @@ impl SyncIntro {
     pub(crate) fn show_sample_step(&self, step: u32) {
         self.show_step(step);
     }
-}
-
-/// GNOME Ayarlar'ın Çevrim İçi Hesaplar bölümü (kuruluysa).
-fn online_accounts() -> Option<gtk::gio::AppInfo> {
-    gtk::gio::AppInfo::all()
-        .into_iter()
-        .find(|a| a.id().as_deref() == Some("gnome-online-accounts-panel.desktop"))
 }

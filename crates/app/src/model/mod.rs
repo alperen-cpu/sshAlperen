@@ -3,6 +3,7 @@
 
 pub mod askpass;
 pub mod connection_share;
+pub mod drive;
 pub mod files;
 mod host_object;
 mod hosts_service;

@@ -424,13 +424,13 @@
                         <child>
                           <object class="AdwPreferencesGroup" id="sync_group">
                             <property name="title">EŞİTLEME VE YEDEK</property>
-                            <property name="description">Hostlar, parçacıklar ve kasa başka bilgisayarlarla Google Drive, Nextcloud ya da Syncthing klasörü üzerinden eşitlenir. Klasöre yalnızca şifreli dosyalar yazılır. Değişiklikler birkaç saniye içinde kendiliğinden eşitlenir.</property>
+                            <property name="description">Hostlar, parçacıklar ve kasa başka bilgisayarlarla Google Drive'daki “sshalperen” klasörü üzerinden eşitlenir (Nextcloud ya da Syncthing klasörü de olur). Klasöre yalnızca şifreli dosyalar yazılır. Değişiklikler birkaç saniye içinde kendiliğinden eşitlenir.</property>
                             <child>
                               <object class="AdwActionRow" id="sync_folder_row">
                                 <property name="title">Klasör</property>
                                 <child>
                                   <object class="GtkButton" id="sync_folder_button">
-                                    <property name="label">Seç…</property>
+                                    <property name="label">Eşitlemeyi aç</property>
                                     <property name="valign">center</property>
                                     <style>
                                       <class name="prefs-button"/>

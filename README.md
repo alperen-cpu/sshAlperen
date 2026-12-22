@@ -96,9 +96,11 @@ ssh'ye verir. Senin dosyana dokunulmaz, bir şey sorulmaz.
 
 ### Eşitleme
 
-Tercihler › Eşitleme › Seç…: eşitlenen bir klasör seç (ör. GNOME Çevrim İçi
-Hesaplar ile bağlanan Google Drive'da bir klasör) ve ana parolayı gir. Öbür
-bilgisayarda aynı klasörü seçip ilk bilgisayarın ana parolasını girince
+Önce GNOME Ayarlar › Çevrim İçi Hesaplar'dan Google hesabını ekle. Sonra
+Tercihler › Eşitleme › Eşitlemeyi aç ve ana parolayı gir: Drive'ında
+`sshalperen` klasörü kendiliğinden açılır, klasör seçmen gerekmez (Nextcloud ya
+da Syncthing kullanıyorsan klasörü kendin seçebilirsin). Öbür bilgisayarda aynı
+hesabı ekleyip eşitlemeyi açınca ve ilk bilgisayarın ana parolasını girince
 listeler birleşir. Sonra her değişiklik birkaç saniye içinde kendiliğinden
 eşitlenir; başlıktaki bulut durumu gösterir (yeşil: eşitlendi, mavi: sürüyor,
 sarı: kasa kilitli, kırmızı: hata). Aynı kayıt iki yerde değiştiyse son değiştiren kazanır; öbür

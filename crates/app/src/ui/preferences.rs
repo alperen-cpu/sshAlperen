@@ -14,6 +14,7 @@ use domain::settings::{ColorScheme, SessionLogSettings, TerminalSettings, VaultS
 use gtk::{glib, pango};
 
 use super::{sync_ui, vault_ui};
+use crate::model::drive;
 use crate::model::{SettingsService, SyncService, VaultService};
 
 /// Kaydırma geçmişi düğmelerinin adımı.
@@ -369,12 +370,22 @@ impl PreferencesDialog {
         let enabled = settings.is_enabled();
         let unlocked = self.vault().is_unlocked();
         imp.sync_folder_row.set_subtitle(&match &settings.folder {
-            Some(folder) if enabled => glib::markup_escape_text(folder).to_string(),
-            _ => "Seçilmedi — Google Drive (GNOME Çevrim İçi Hesaplar), Nextcloud ya da                   Syncthing klasörü"
-                .to_string(),
+            Some(folder) if enabled => glib::markup_escape_text(&match settings
+                .folder_uri
+                .as_deref()
+                .and_then(drive::account_of)
+            {
+                Some(account) => format!("Google Drive ({account})"),
+                None => folder.clone(),
+            })
+            .to_string(),
+            _ => "Kapalı — Google Drive'ında “sshalperen” klasörü kendiliğinden açılır".to_string(),
         });
-        imp.sync_folder_button
-            .set_label(if enabled { "Değiştir…" } else { "Seç…" });
+        imp.sync_folder_button.set_label(if enabled {
+            "Değiştir…"
+        } else {
+            "Eşitlemeyi aç"
+        });
         imp.sync_folder_button
             .set_sensitive(unlocked && !sync.is_running());
         imp.sync_status_row.set_visible(enabled);

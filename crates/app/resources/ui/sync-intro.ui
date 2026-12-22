@@ -101,7 +101,7 @@
                   </child>
                   <child>
               <object class="GtkLabel">
-                <property name="label">Eşitleme Drive'daki bir klasör üzerinden olur; uygulama Google'a kendisi bağlanmaz. GNOME Ayarlar › Çevrim İçi Hesaplar'dan Google hesabını ekle, “Dosyalar” açık kalsın.</property>
+                <property name="label">Eşitleme Google Drive'ındaki “sshalperen” klasörü üzerinden olur; uygulama Google'a kendisi bağlanmaz. GNOME Ayarlar › Çevrim İçi Hesaplar'dan Google hesabını ekle, “Dosyalar” açık kalsın.</property>
                 <property name="xalign">0</property>
                 <property name="wrap">true</property>
                 <style><class name="sync-intro-body"/></style>
@@ -118,7 +118,7 @@
                       </child>
                       <child>
               <object class="GtkLabel">
-                <property name="label">Nextcloud ya da Syncthing klasörü de olur.</property>
+                <property name="label">Nextcloud ya da Syncthing klasörünü de seçebilirsin.</property>
                 <property name="xalign">0</property>
                 <property name="wrap">true</property>
                 <style><class name="sync-intro-note"/></style>
@@ -147,7 +147,7 @@
                   </child>
                   <child>
               <object class="GtkLabel">
-                <property name="label">sshAlperen'i kur, aynı klasörü seç ve bu bilgisayarın ana parolasını gir. Listeler birleşir; sonra her değişiklik kendiliğinden gider. Başlıktaki bulut durumu söyler:</property>
+                <property name="label">sshAlperen'i kur, aynı Google hesabını ekle, eşitlemeyi aç ve bu bilgisayarın ana parolasını gir. Listeler birleşir; sonra her değişiklik kendiliğinden gider. Başlıktaki bulut durumu söyler:</property>
                 <property name="xalign">0</property>
                 <property name="wrap">true</property>
                 <style><class name="sync-intro-body"/></style>
@@ -217,7 +217,7 @@
                   <property name="spacing">12</property>
                   <child>
               <object class="GtkLabel">
-                <property name="label">Klasörü seç</property>
+                <property name="label">Eşitlemeyi aç</property>
                 <property name="xalign">0</property>
                 <property name="wrap">true</property>
                 <style><class name="sync-intro-title"/></style>
@@ -225,7 +225,7 @@
                   </child>
                   <child>
               <object class="GtkLabel">
-                <property name="label">Drive'da bir klasör seç (ör. sshalperen). Klasöre yalnızca ana parolanla şifrelenmiş dosyalar yazılır; host adları bile açıkta durmaz.</property>
+                <property name="label">Klasör seçmene gerek yok: Drive'ında “sshalperen” klasörü kendiliğinden açılır. Klasöre yalnızca ana parolanla şifrelenmiş dosyalar yazılır; host adları bile açıkta durmaz.</property>
                 <property name="xalign">0</property>
                 <property name="wrap">true</property>
                 <style><class name="sync-intro-body"/></style>
