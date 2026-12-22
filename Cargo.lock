@@ -1630,6 +1630,7 @@ dependencies = [
  "getrandom 0.4.3",
  "rustix",
  "serde",
+ "serde_json",
  "tempfile",
  "thiserror",
  "toml",

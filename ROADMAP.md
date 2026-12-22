@@ -106,7 +106,7 @@ iş "ileride" diye koda yarım bırakılmaz; buraya yazılır.
 - [x] Oturum kayıtları: satıra tıklamak kaydı açar (satırın `activate`i fare tıklamasında gelmiyordu; listenin `row-activated`ine bağlandı); satırdaki ⋯ menüsü kaldırıldı (işlemler panelde)
 - Eşitleme (ADR 0027: klasör üzerinden, kasa dahil uçtan uca şifreli, son değiştiren kazanır)
   - [x] Aşama 1: cihazlar arası çakışmayan kayıt numaraları (hostlar, parçacıklar); eski numaraların taşınması (eşitleme açılırken çağrılacak)
-  - [ ] Aşama 2: paket biçimi, değişiklik izleme, birleştirme
+  - [x] Aşama 2: paket biçimi (eşitleme anahtarı zarfı, cihaz paketleri, yerel son durum), değişiklik izleme, birleştirme
   - [ ] Aşama 3: Tercihler › Eşitleme (klasör, Şimdi eşitle, durum)
   - [ ] Aşama 4: otomatik eşitleme, Çakışmalar listesi
 - [x] Arka plan sekmesinde yeni çıktı ya da zil: sekmede mavi nokta (görülünce kalkar); zil çaldığında pencere arkadaysa masaüstü bildirimi (yalnızca sekme adı, içerik yok)

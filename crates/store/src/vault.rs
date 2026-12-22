@@ -69,7 +69,7 @@ impl KdfParams {
         p: 1,
     };
 
-    fn check(self) -> Result<Self, VaultError> {
+    pub(crate) fn check(self) -> Result<Self, VaultError> {
         let ok = (8 * 1024..=1024 * 1024).contains(&self.m_kib)
             && (1..=10).contains(&self.t)
             && (1..=4).contains(&self.p);
@@ -77,7 +77,11 @@ impl KdfParams {
             .ok_or_else(|| VaultError::Corrupt("geçersiz anahtar türetme ayarları".into()))
     }
 
-    fn derive(self, password: &Secret, salt: &[u8]) -> Result<Zeroizing<[u8; 32]>, VaultError> {
+    pub(crate) fn derive(
+        self,
+        password: &Secret,
+        salt: &[u8],
+    ) -> Result<Zeroizing<[u8; 32]>, VaultError> {
         let params = Params::new(self.m_kib, self.t, self.p, Some(32))
             .map_err(|e| VaultError::Crypto(e.to_string()))?;
         let mut key = Zeroizing::new([0u8; 32]);

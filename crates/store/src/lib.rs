@@ -19,6 +19,7 @@ pub mod paths;
 pub mod runtime;
 pub mod secure_fs;
 pub mod session_logs;
+pub mod sync_file;
 pub mod vault;
 
 pub use document::{LibraryStore, SettingsStore, TomlStore, Versioned};

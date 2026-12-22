@@ -36,10 +36,17 @@ Her cihaz klasöre yalnızca kendi dosyasını yazar:
 okur. Böylece iki cihaz hiçbir zaman aynı dosyaya yazmaz; bulut aracının
 "çakışan kopya" dosyaları oluşmaz.
 
-Dosya, kasayla aynı yöntemle şifrelenir (ADR 0007: Argon2id ile ana
-paroladan türetilen anahtar, XChaCha20-Poly1305); yeni şifreleme yazılmaz.
-Açık metin olarak yalnızca biçim sürümü, tuz ve Argon2 parametreleri durur;
-host adları dahil her şey şifreli. Bütün cihazlar aynı ana parolayı kullanır.
+Şifreleme kasanınkiyle aynı ilkellerle (ADR 0007); yeni şifreleme yazılmaz.
+Her eşitlemede Argon2 çalışmasın diye: eşitlemeyi ilk açan cihaz rastgele 32
+baytlık bir **eşitleme anahtarı** üretir. Cihazda kasanın içinde durur;
+klasörde `sshalperen-sync.key` **zarfında**, ana paroladan Argon2id ile
+türetilen anahtarla XChaCha20-Poly1305 ile şifreli durur. Paketler eşitleme
+anahtarıyla XChaCha20-Poly1305 ile şifrelenir; açık metinde yalnızca biçim adı
+durur, host adları dahil her şey şifreli. Katılan cihaz zarfı ana parolayla
+açar (ilk cihazın ana parolası). Ana parola değişince zarf yeniden yazılır.
+Bulut klasöründe izinler farklı görünebildiğinden bu dosyalarda sahiplik/izin
+denetimi yapılmaz; bütünlüğü şifreleme (AEAD) doğrular. Bazı bulut
+bağlantıları atomik `rename`i desteklemediğinden gerekirse doğrudan yazılır.
 
 İçerik: kayıtların tam listesi; her kaydın son değişme anı; silinen
 kayıtların izleri (kimlik + silinme anı).
@@ -55,7 +62,8 @@ bilgileri de aynı anda taşınır).
 
 ### Değişiklik izleme
 Her değiştirme işlevine zaman damgası eklenmez. Cihaz, son eşitlemede
-gönderdiği durumu (yerel, şifreli kasa dizininde) tutar; eşitleme anında
+gönderdiği durumu (veri dizininde `sync-base.bin`, eşitleme anahtarıyla
+şifreli) tutar; eşitleme anında
 bugünkü durumla karşılaştırır: farklı olan kayıt o anın zamanını, kaybolan
 kayıt silinme izini alır. Eşitleme her değişiklikten kısa süre sonra
 çalıştığından zaman yeterince yakındır.

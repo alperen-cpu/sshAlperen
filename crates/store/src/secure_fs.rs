@@ -244,6 +244,55 @@ pub fn export_private(path: &Path, contents: &[u8]) -> Result<(), StoreError> {
     Ok(())
 }
 
+/// Eşitleme klasöründeki (ADR 0027) bir dosyayı okur. Bu klasör bulut aracının
+/// ya da başka cihazların yazdığı yerdir: sahiplik ve izin denetlenmez (bulut
+/// bağlantıları izinleri farklı gösterebilir). İçeriğin bütünlüğünü şifreleme
+/// (AEAD) doğrular; yalnızca normal dosya olması ve boyut sınırı denetlenir.
+/// Dosya yoksa `None`.
+pub fn read_shared_bytes(path: &Path, limit: u64) -> Result<Option<Vec<u8>>, StoreError> {
+    let file = match File::open(path) {
+        Ok(f) => f,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(StoreError::io(path, e)),
+    };
+    let meta = file.metadata().map_err(|e| StoreError::io(path, e))?;
+    if !meta.is_file() {
+        return Err(insecure(path, "normal dosya değil"));
+    }
+    if meta.len() > limit {
+        return Err(StoreError::TooLarge {
+            path: path.into(),
+            size: meta.len(),
+            limit,
+        });
+    }
+    let mut bytes = Vec::new();
+    file.take(limit + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| StoreError::io(path, e))?;
+    Ok(Some(bytes))
+}
+
+/// Eşitleme klasörüne yazar: önce [`export_private`] gibi atomik; bazı bulut
+/// bağlantıları (ör. GVFS Google Drive) geçici dosya + `rename`i
+/// desteklemez, o zaman doğrudan yazılır.
+pub fn write_shared(path: &Path, contents: &[u8]) -> Result<(), StoreError> {
+    match export_private(path, contents) {
+        Ok(()) => Ok(()),
+        Err(_) => {
+            let mut file = fs::OpenOptions::new()
+                .write(true)
+                .create(true)
+                .truncate(true)
+                .open(path)
+                .map_err(|e| StoreError::io(path, e))?;
+            file.write_all(contents)
+                .and_then(|()| file.sync_all())
+                .map_err(|e| StoreError::io(path, e))
+        }
+    }
+}
+
 fn insecure(path: &Path, reason: &str) -> StoreError {
     StoreError::InsecurePermissions {
         path: path.into(),
