@@ -46,6 +46,8 @@ pub mod actions {
     pub const NEW_SNIPPET: &str = "home.new-snippet";
     /// Parametresiz: kasanın kilidini açar.
     pub const UNLOCK_VAULT: &str = "home.unlock-vault";
+    /// Parametresiz: diskteki anahtar dosyalarını kasaya alır (ADR 0026).
+    pub const ADOPT_KEYS: &str = "home.adopt-keys";
     /// Parametresiz: aramaya yazılan adresi yeni host formuna doldurur.
     pub const SAVE_ADDRESS: &str = "home.save-address";
     pub const RENAME_GROUP: &str = "home.rename-group";

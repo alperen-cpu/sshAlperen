@@ -15,6 +15,7 @@ pub mod browse;
 pub mod forward;
 pub mod host;
 pub mod host_transfer;
+pub mod key_adoption;
 pub mod keygen;
 pub mod layout;
 pub mod library;

@@ -24,6 +24,12 @@ mkdir -p "$WORK/Belgeler" "$WORK/İndirilenler" "$WORK/projeler"
 for f in app-v2.4.1.tar.gz:48M nginx.conf:3K notlar.md:9K ekran.png:640K .bashrc:4K; do
   truncate -s "${f#*:}" "$WORK/${f%%:*}"
 done
+# "Diskteki anahtarları kasaya al" için (ADR 0026): kayıtlı hostun yolundaki
+# anahtar gerçekten var (geçici, parolasız); db'nin yolundaki dosya yok.
+if command -v ssh-keygen >/dev/null; then
+  ssh-keygen -q -t ed25519 -N '' -C ornek -f "$WORK/.ssh/id_ed25519" >/dev/null
+fi
+printf 'Host db\n  IdentityFile ~/.ssh/eski_anahtar\n' >> "$WORK/.ssh/config"
 # Oturum kayıtları ekranı için örnek kayıtlar (ADR 0024 biçimi).
 LOGS="$WORK/.local/share/sshalperen/oturum-kayitlari"
 mkdir -p "$LOGS" && chmod 700 "$WORK/.local/share/sshalperen" "$LOGS"

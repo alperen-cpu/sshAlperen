@@ -960,6 +960,17 @@ impl HostLibrary {
         }
     }
 
+    /// Anahtar dosyası yolunu kaldırır (anahtar kasaya alındı). Host yoksa `false`.
+    pub fn clear_saved_identity(&mut self, id: SavedId) -> bool {
+        match self.saved.iter_mut().find(|h| h.id == id) {
+            Some(host) => {
+                host.identity_file = None;
+                true
+            }
+            None => false,
+        }
+    }
+
     /// Kayıtlı hostu siler. Config'ten aktarılmışsa oradaki host yeniden görünür.
     pub fn remove_saved(&mut self, id: SavedId) {
         if let Some(alias) = self.saved(id).and_then(|h| h.imported_from.clone()) {

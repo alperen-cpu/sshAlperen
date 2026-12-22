@@ -52,6 +52,12 @@ mod imp {
         pub vault_menu_button: TemplateChild<gtk::MenuButton>,
         #[template_child]
         pub add_menu_button: TemplateChild<gtk::MenuButton>,
+        #[template_child]
+        pub disk_keys_strip: TemplateChild<gtk::Box>,
+        #[template_child]
+        pub disk_keys_label: TemplateChild<gtk::Label>,
+        /// Şerit bu oturumda kapatıldı.
+        pub disk_keys_dismissed: std::cell::Cell<bool>,
 
         pub vault: OnceCell<VaultService>,
         pub tools: OnceCell<KeyTools>,
@@ -145,6 +151,10 @@ fn install_actions(klass: &mut <imp::KeychainPage as ObjectSubclass>::Class) {
             }
         });
     });
+    klass.install_action("keychain.dismiss-disk-keys", None, |page, _, _| {
+        page.imp().disk_keys_dismissed.set(true);
+        page.imp().disk_keys_strip.set_visible(false);
+    });
     klass.install_action("keychain.generate", None, |page, _, _| {
         page.open_editor(KeyEditTarget::Generate);
     });
@@ -229,7 +239,24 @@ impl KeychainPage {
         self.imp().vault.get().expect("new() servisi ayarlar")
     }
 
-    fn tools(&self) -> &KeyTools {
+    /// Diskteki anahtar dosyasını kullanan host sayısı (ADR 0026); 0: şerit gizli.
+    pub fn set_disk_keys(&self, hosts: usize, files: usize) {
+        let imp = self.imp();
+        imp.disk_keys_strip
+            .set_visible(hosts > 0 && !imp.disk_keys_dismissed.get());
+        if hosts > 0 {
+            let files = match files {
+                1 => "bir dosyadan".to_string(),
+                n => format!("{n} dosyadan"),
+            };
+            imp.disk_keys_label.set_label(&format!(
+                "{hosts} host anahtarını diskteki {files} okuyor; bu anahtarlar yalnızca bu \
+                 bilgisayarda. Kasaya alırsan şifreli kasada durur."
+            ));
+        }
+    }
+
+    pub(crate) fn tools(&self) -> &KeyTools {
         self.imp().tools.get().expect("new() araçları ayarlar")
     }
 

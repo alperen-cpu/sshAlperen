@@ -343,6 +343,7 @@ fn install_actions(klass: &mut <imp::HomePage as ObjectSubclass>::Class) {
         page.imp().selection_button.set_active(true);
         page.imp().grid.toggle_select_all();
     });
+    klass.install_action(actions::ADOPT_KEYS, None, |page, _, _| page.adopt_keys());
     klass.install_action(actions::SELECTION_DONE, None, |page, _, _| {
         page.imp().selection_button.set_active(false);
     });
@@ -434,6 +435,7 @@ impl HomePage {
                     });
                 }
                 page.rebuild_nav();
+                page.update_disk_keys_hint();
             }
         ));
 
@@ -591,6 +593,53 @@ impl HomePage {
         self.emit_by_name::<()>("toast", &[&msg.to_string()]);
     }
 
+    /// "Diskteki anahtarları kasaya al" (ADR 0026).
+    fn adopt_keys(&self) {
+        let Some(keychain) = self.imp().keychain.get() else {
+            return;
+        };
+        let page = self.downgrade();
+        super::key_adoption::start(
+            self.upcast_ref(),
+            self.library(),
+            self.vault(),
+            keychain.tools(),
+            self.config_entries(),
+            move |msg| {
+                if let Some(page) = page.upgrade() {
+                    page.toast(msg);
+                }
+            },
+        );
+    }
+
+    /// Anahtarlık'taki "diskteki anahtarlar" şeridi: kasa açıkken, yolu
+    /// olan ve kasadan anahtar seçilmemiş hostlar.
+    fn update_disk_keys_hint(&self) {
+        let Some(keychain) = self.imp().keychain.get() else {
+            return;
+        };
+        let (hosts, files) = match self.vault().data() {
+            Some(data) => {
+                // Yalnızca bu bilgisayarda var olan dosyalar: olmayanı kasaya
+                // almak mümkün değil, şerit boşuna görünmesin.
+                let uses: Vec<_> = domain::key_adoption::disk_key_uses(
+                    &self.library().get(),
+                    &self.config_entries(),
+                    &data,
+                )
+                .into_iter()
+                .filter(|u| {
+                    std::path::Path::new(&super::key_adoption::expand_home(&u.path)).is_file()
+                })
+                .collect();
+                (uses.iter().map(|u| u.hosts.len()).sum(), uses.len())
+            }
+            None => (0, 0),
+        };
+        keychain.set_disk_keys(hosts, files);
+    }
+
     fn config_entries(&self) -> Vec<HostEntry> {
         let model = self.hosts().model();
         (0..model.n_items())
@@ -645,6 +694,7 @@ impl HomePage {
         self.imp().items.replace(items);
         self.rebuild_nav();
         self.rebuild_content();
+        self.update_disk_keys_hint();
     }
 
     // --- Kenar çubuğu ---

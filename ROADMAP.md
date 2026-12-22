@@ -99,6 +99,8 @@ iş "ileride" diye koda yarım bırakılmaz; buraya yazılır.
 - [x] Kısayollar penceresinde sekme geçişleri (AdwTabView) ve SFTP paneli kısayolları da listelenir
 - [x] Ana menü (☰) sadeleşti: terminal işleri "Terminal ▸" alt menüsünde; parçacıklar (kenar çubuğu) ve içe/dışa aktarma ("Yeni host ▾") burada tekrarlanmaz
 - [x] Sürükleyerek seçim: hostlar ekranında boş alandan çerçeve çizilir, değen host ve grup kartları seçilir (Ctrl: seçime ekle; kenarda liste kayar; boş alana tıklama seçimi temizler). Gruplar da seçilebilir; toplu silme seçili grupları da siler (hostlar grupsuz kalır)
+- [x] Diskteki anahtar dosyalarını kasaya alma (Anahtarlık; aynı dosya bir kez, parmak izi tekrarı yok, dosya parolası anahtara taşınır; diskteki dosyalara ve ~/.ssh/config'e dokunulmaz — ADR 0026)
+- [ ] Eşitleme (Google Drive vb.): uçtan uca şifreli paket, kayıt bazında birleştirme; önce veri modeli (benzersiz kimlikler, silme izleri). Tartışıldı, karar bekliyor
 - [x] Arka plan sekmesinde yeni çıktı ya da zil: sekmede mavi nokta (görülünce kalkar); zil çaldığında pencere arkadaysa masaüstü bildirimi (yalnızca sekme adı, içerik yok)
 - [x] Sekmeye ad verme: çift tık, sekmenin sağ tık menüsü (Yeniden adlandır…, Terminalde bul…, Sağa böl, Kapat) ya da ☰; bölme başlığında da görünür, ipucunda sunucunun adı; boşsa sunucunun adına döner (`domain::validate::tab_label`); "Önceki oturumları aç" adları da geri getirir (ADR 0016 eki)
 - [x] Host kartı › "Kopyasını oluştur…": bağlantı, ara sunucu, anahtar dosyası, etiketler, yönlendirmeler, grup ve kasadaki parola/anahtar seçimiyle dolu "Yeni host" paneli (favori ve işletim sistemi alınmaz)

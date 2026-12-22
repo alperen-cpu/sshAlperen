@@ -40,7 +40,8 @@ yazıldı; Termius'un düzenini GNOME masaüstüne taşır.
   klasörde süzme (Ctrl+F, `*.log` gibi kalıplar), izinleri değiştirme.
 - **Kasa ve anahtarlık:** parolalar ve SSH anahtarları ana parolayla
   şifrelenmiş kasada; Ed25519 anahtar üretme, dosyadan ya da metinden içe
-  aktarma. Ana parola istenirse GNOME Anahtarlığı'nda hatırlanır.
+  aktarma; hostların diskteki anahtar dosyalarını tek seferde kasaya alma.
+  Ana parola istenirse GNOME Anahtarlığı'nda hatırlanır.
 - **Güvenli onaylar:** bilinmeyen sunucunun parmak izi pencerede gösterilir;
   `known_hosts` denetimi hiçbir zaman gevşetilmez.
 - **Güncelleme:** yeni sürüm çıkınca pencerenin üstünde haber verir; tek

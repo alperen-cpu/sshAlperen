@@ -176,6 +176,45 @@
                       </object>
                     </child>
                     <child>
+                      <!-- Diskteki anahtar dosyalarını kullanan hostlar (ADR 0026). -->
+                      <object class="GtkBox" id="disk_keys_strip">
+                        <property name="visible">false</property>
+                        <property name="spacing">12</property>
+                        <style>
+                          <class name="notice-strip"/>
+                        </style>
+                        <child>
+                          <object class="GtkLabel" id="disk_keys_label">
+                            <property name="xalign">0</property>
+                            <property name="wrap">true</property>
+                            <property name="hexpand">true</property>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkButton">
+                            <property name="label">Kasaya al…</property>
+                            <property name="action-name">home.adopt-keys</property>
+                            <property name="valign">center</property>
+                            <style>
+                              <class name="pill"/>
+                              <class name="pill-primary"/>
+                            </style>
+                          </object>
+                        </child>
+                        <child>
+                          <object class="GtkButton">
+                            <property name="label">✕</property>
+                            <property name="tooltip-text">Bu oturumda gösterme</property>
+                            <property name="action-name">keychain.dismiss-disk-keys</property>
+                            <property name="valign">center</property>
+                            <style>
+                              <class name="icon-button"/>
+                            </style>
+                          </object>
+                        </child>
+                      </object>
+                    </child>
+                    <child>
                       <object class="GtkFlowBox" id="keys_flow">
                         <property name="selection-mode">none</property>
                         <property name="activate-on-single-click">true</property>
@@ -254,6 +293,10 @@
       <item>
         <attribute name="label">⇪&#x2002;&#x2009;Dosyadan içe aktar…</attribute>
         <attribute name="action">keychain.import-file</attribute>
+      </item>
+      <item>
+        <attribute name="label">⚿&#x2002;&#x2009;Diskteki anahtarları kasaya al…</attribute>
+        <attribute name="action">home.adopt-keys</attribute>
       </item>
       <item>
         <attribute name="label">⎘&#x2002;&#x2009;Metin olarak yapıştır…</attribute>

@@ -11,6 +11,7 @@ mod home;
 mod host_card;
 mod host_editor;
 mod host_grid;
+mod key_adoption;
 mod key_card;
 mod key_editor;
 mod keychain_page;
