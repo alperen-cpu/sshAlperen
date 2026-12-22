@@ -1878,6 +1878,9 @@ button.transfer-cancel.gone {
 /* --- Renkler (koyu) --- */
 
 @media (prefers-color-scheme: dark) {
+  /* Eşitleme tanıtımının çizim alanı (çizimlerin koyu sürümleri). */
+  .sync-intro-art { background-color: #13221e; }
+
   :root {
     --ls-bg: #111419;
     --ls-titlebar: #0e1115;

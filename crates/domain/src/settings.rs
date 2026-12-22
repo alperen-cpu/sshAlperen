@@ -78,6 +78,8 @@ pub struct SyncSettings {
     pub last_sync: Option<u64>,
     /// Kullanıcı "Sorma" dedi: kasa açılınca eşitleme önerilmez.
     pub never_offer: bool,
+    /// Eşitleme klasörüne son genel yedeğin alındığı an (günde bir).
+    pub last_backup: Option<u64>,
 }
 
 impl SyncSettings {

@@ -402,30 +402,6 @@
                               </object>
                             </child>
                             <child>
-                              <object class="AdwActionRow" id="vault_backup_row">
-                                <property name="title">Yedek</property>
-                                <property name="subtitle">Kasa dosyası şifreli hâliyle kopyalanır; geri yüklerken yedeğin ana parolası sorulur</property>
-                                <child>
-                                  <object class="GtkButton" id="vault_restore_button">
-                                    <property name="label">Geri yükle…</property>
-                                    <property name="valign">center</property>
-                                    <style>
-                                      <class name="prefs-button"/>
-                                    </style>
-                                  </object>
-                                </child>
-                                <child>
-                                  <object class="GtkButton" id="vault_backup_button">
-                                    <property name="label">Yedekle…</property>
-                                    <property name="valign">center</property>
-                                    <style>
-                                      <class name="prefs-button"/>
-                                    </style>
-                                  </object>
-                                </child>
-                              </object>
-                            </child>
-                            <child>
                               <object class="AdwComboRow" id="auto_lock_row">
                                 <property name="title">Otomatik kilitle</property>
                                 <property name="subtitle">Bu süre tuşa basılmaz, tıklanmazsa kasa kilitlenir; açık oturumlar sürer</property>
@@ -447,7 +423,7 @@
 
                         <child>
                           <object class="AdwPreferencesGroup" id="sync_group">
-                            <property name="title">EŞİTLEME</property>
+                            <property name="title">EŞİTLEME VE YEDEK</property>
                             <property name="description">Hostlar, parçacıklar ve kasa başka bilgisayarlarla Google Drive, Nextcloud ya da Syncthing klasörü üzerinden eşitlenir. Klasöre yalnızca şifreli dosyalar yazılır. Değişiklikler birkaç saniye içinde kendiliğinden eşitlenir.</property>
                             <child>
                               <object class="AdwActionRow" id="sync_folder_row">
@@ -488,6 +464,29 @@
                                 <child>
                                   <object class="GtkButton" id="sync_conflicts_button">
                                     <property name="label">Göster…</property>
+                                    <property name="valign">center</property>
+                                    <style>
+                                      <class name="prefs-button"/>
+                                    </style>
+                                  </object>
+                                </child>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="AdwActionRow" id="backup_row">
+                                <property name="title">Yedek</property>
+                                                                <child>
+                                  <object class="GtkButton" id="restore_button">
+                                    <property name="label">Geri yükle…</property>
+                                    <property name="valign">center</property>
+                                    <style>
+                                      <class name="prefs-button"/>
+                                    </style>
+                                  </object>
+                                </child>
+                                <child>
+                                  <object class="GtkButton" id="backup_button">
+                                    <property name="label">Yedekle…</property>
                                     <property name="valign">center</property>
                                     <style>
                                       <class name="prefs-button"/>

@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Eşitleme tanıtımı, adım 3, koyu tema (ADR 0027). -->
+<svg xmlns="http://www.w3.org/2000/svg" width="460" height="180" viewBox="0 0 460 180">
+<rect x="40" y="40" width="128" height="80" rx="8" fill="#1d2530" stroke="#d1d5db" stroke-width="2"/>
+<rect x="50" y="50" width="50" height="22" rx="5" fill="#164e3f"/><rect x="106" y="50" width="50" height="22" rx="5" fill="#143a55"/>
+<rect x="50" y="78" width="50" height="22" rx="5" fill="#4a3a14"/><rect x="106" y="78" width="50" height="22" rx="5" fill="#164e3f"/>
+<path d="M28 120h152l-8 6H36z" fill="#d1d5db"/>
+<path d="M186 82h80" stroke="#34c49a" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="4 6"/>
+<path d="M258 74l10 8-10 8" fill="none" stroke="#34c49a" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+<rect x="290" y="40" width="128" height="80" rx="8" fill="#1d2530" stroke="#d1d5db" stroke-width="2"/>
+<rect x="302" y="58" width="104" height="26" rx="7" fill="#262f3a" stroke="#4b5563"/>
+<circle cx="316" cy="71" r="3" fill="#d1d5db"/><circle cx="326" cy="71" r="3" fill="#d1d5db"/><circle cx="336" cy="71" r="3" fill="#d1d5db"/><circle cx="346" cy="71" r="3" fill="#d1d5db"/><circle cx="356" cy="71" r="3" fill="#d1d5db"/>
+<rect x="330" y="92" width="48" height="16" rx="6" fill="#34c49a"/>
+<path d="M278 120h152l-8 6H286z" fill="#d1d5db"/>
+<circle cx="404" cy="40" r="13" fill="#34c49a"/><path d="M398 40l4 4 8-8" fill="none" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

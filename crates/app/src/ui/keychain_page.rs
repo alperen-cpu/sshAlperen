@@ -113,15 +113,6 @@ fn key_param(v: Option<&glib::Variant>) -> Option<KeyId> {
         .and_then(|s| KeyId::new(&s).ok())
 }
 
-/// Yedek bildirimi: dosya adı (tam yol uzun olabilir).
-pub(crate) fn backup_done(path: &std::path::Path) -> String {
-    let name = path
-        .file_name()
-        .map(|n| n.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    format!("Kasa yedeklendi: {name} (açmak için o anki ana parola gerekir)")
-}
-
 fn install_actions(klass: &mut <imp::KeychainPage as ObjectSubclass>::Class) {
     klass.install_action("keychain.unlock", None, |page, _, _| page.unlock());
     klass.install_action("keychain.dismiss-disk-keys", None, |page, _, _| {

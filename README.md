@@ -184,9 +184,12 @@ folder = "/home/ben/Drive/sshalperen"
 
 Dizin `0700`, dosyalar `0600`; başkasının yazabildiği dosya kullanılmaz.
 
-Kasa yedeği (Tercihler › Kasa › Yedekle…) kasa dosyasının şifreli
-kopyasıdır ve alındığı andaki ana parolayla açılır. Geri yüklemek için
-Tercihler › Kasa › Geri yükle… (mevcut kasa `vault.bin.onceki` olarak saklanır).
+Yedek (Tercihler › Eşitleme ve yedek › Yedek) hostları, parçacıkları ve
+kasayı tek şifreli dosyada tutar; alındığı andaki ana parolayla açılır.
+Eşitleme açıksa yedekler her gün eşitleme klasöründeki `sshalperen-yedekler`
+klasörüne kendiliğinden alınır (son 10 tutulur), "Geri yükle…" onları
+listeler. Eşitleme kapalıysa "Yedekle…" dosya sorar. Geri yüklemeden önce
+şu anki hâl `~/.local/share/sshalperen/geri-yukleme-oncesi.bak` olarak saklanır.
 Ayrıntılı tehdit modeli: [SECURITY.md](SECURITY.md).
 
 ## Geliştirme

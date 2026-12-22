@@ -7,6 +7,10 @@
     <file preprocess="xml-stripblanks">illustrations/sync-intro-2.svg</file>
     <file preprocess="xml-stripblanks">illustrations/sync-intro-3.svg</file>
     <file preprocess="xml-stripblanks">illustrations/sync-intro-4.svg</file>
+    <file preprocess="xml-stripblanks">illustrations/sync-intro-1-dark.svg</file>
+    <file preprocess="xml-stripblanks">illustrations/sync-intro-2-dark.svg</file>
+    <file preprocess="xml-stripblanks">illustrations/sync-intro-3-dark.svg</file>
+    <file preprocess="xml-stripblanks">illustrations/sync-intro-4-dark.svg</file>
     <file compressed="true" preprocess="xml-stripblanks">ui/sync-intro.ui</file>
     <file compressed="true" preprocess="xml-stripblanks">ui/preferences.ui</file>
     <file compressed="true" preprocess="xml-stripblanks">ui/home.ui</file>

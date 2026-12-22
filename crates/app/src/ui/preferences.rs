@@ -88,11 +88,11 @@ mod imp {
         #[template_child]
         pub vault_forget_button: TemplateChild<gtk::Button>,
         #[template_child]
-        pub vault_backup_row: TemplateChild<adw::ActionRow>,
+        pub backup_row: TemplateChild<adw::ActionRow>,
         #[template_child]
-        pub vault_backup_button: TemplateChild<gtk::Button>,
+        pub backup_button: TemplateChild<gtk::Button>,
         #[template_child]
-        pub vault_restore_button: TemplateChild<gtk::Button>,
+        pub restore_button: TemplateChild<gtk::Button>,
         #[template_child]
         pub auto_lock_row: TemplateChild<adw::ComboRow>,
         #[template_child]
@@ -225,29 +225,6 @@ impl PreferencesDialog {
                 });
             }
         ));
-        imp.vault_restore_button.connect_clicked(glib::clone!(
-            #[weak(rename_to = dialog)]
-            self,
-            move |_| {
-                let target = dialog.clone();
-                vault_ui::restore(&dialog, dialog.vault(), move || {
-                    target.toast("Kasa yedekten geri yüklendi");
-                });
-            }
-        ));
-        imp.vault_backup_button.connect_clicked(glib::clone!(
-            #[weak(rename_to = dialog)]
-            self,
-            move |_| {
-                let target = dialog.clone();
-                vault_ui::backup(&dialog, dialog.vault(), move |result| {
-                    target.toast(&match result {
-                        Ok(path) => super::keychain_page::backup_done(&path),
-                        Err(e) => format!("Kasa yedeklenemedi: {e}"),
-                    });
-                });
-            }
-        ));
         imp.vault_forget_button.connect_clicked(glib::clone!(
             #[weak(rename_to = dialog)]
             self,
@@ -288,8 +265,6 @@ impl PreferencesDialog {
         imp.vault_state_button.set_visible(button.is_some());
         imp.vault_state_button.set_label(button.unwrap_or_default());
         imp.vault_password_row.set_sensitive(vault.is_unlocked());
-        imp.vault_backup_row.set_sensitive(vault.is_available());
-        imp.vault_backup_button.set_sensitive(vault.exists());
         let remembered = vault.is_remembered();
         imp.vault_remember_row.set_subtitle(if remembered {
             "Ana parola GNOME Anahtarlığı'nda; oturum açınca sorulmaz"
@@ -336,6 +311,24 @@ impl PreferencesDialog {
                 glib::spawn_future_local(async move {
                     let result = dialog.sync().sync_now().await;
                     dialog.sync_finished(result);
+                });
+            }
+        ));
+        imp.backup_button.connect_clicked(glib::clone!(
+            #[weak(rename_to = dialog)]
+            self,
+            move |_| {
+                let target = dialog.clone();
+                super::backup_ui::backup(&dialog, dialog.sync(), move |msg| target.toast(msg));
+            }
+        ));
+        imp.restore_button.connect_clicked(glib::clone!(
+            #[weak(rename_to = dialog)]
+            self,
+            move |_| {
+                let target = dialog.clone();
+                super::backup_ui::restore(&dialog, dialog.sync(), dialog.vault(), move |msg| {
+                    target.toast(msg);
                 });
             }
         ));
@@ -387,6 +380,28 @@ impl PreferencesDialog {
         imp.sync_status_row.set_visible(enabled);
         imp.sync_off_row.set_visible(enabled);
         imp.sync_devices_row.set_visible(enabled);
+        // Genel yedek: eşitleme açıksa klasöre (konum sorulmaz), değilse dosyaya.
+        imp.backup_row.set_subtitle(&if enabled {
+            let last = settings
+                .last_backup
+                .map(|t| format!("Son yedek: {}", format_time(t)))
+                .unwrap_or_else(|| "Henüz yedek yok".into());
+            format!(
+                "Hostlar, parçacıklar ve kasa her gün eşitleme klasörüne şifreli \
+                 yedeklenir (son 10 tutulur). {last}"
+            )
+        } else {
+            "Hostlar, parçacıklar ve kasa tek şifreli dosyaya yedeklenir. Eşitleme \
+             açılınca yedekler her gün Drive'a kendiliğinden alınır."
+                .to_string()
+        });
+        imp.backup_button.set_label(if enabled {
+            "Şimdi yedekle"
+        } else {
+            "Yedekle…"
+        });
+        imp.backup_button.set_sensitive(unlocked);
+        imp.restore_button.set_sensitive(unlocked);
         self.refresh_devices();
         let conflicts = sync.conflict_count();
         imp.sync_conflicts_row.set_visible(enabled && conflicts > 0);
@@ -536,7 +551,7 @@ impl PreferencesDialog {
             ("⌨", "Terminal"),
             ("▤", "Hostlar"),
             ("⚿", "Kasa"),
-            ("⇄", "Eşitleme"),
+            ("⇄", "Eşitleme ve yedek"),
             ("⇩", "Güncellemeler"),
         ];
         for (glyph, title) in sections {

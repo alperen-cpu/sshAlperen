@@ -182,6 +182,11 @@ impl SyncIntro {
             }
             None => imp.accounts_button.set_visible(false),
         }
+        adw::StyleManager::default().connect_dark_notify(glib::clone!(
+            #[weak(rename_to = dialog)]
+            self,
+            move |_| dialog.show_art()
+        ));
         self.show_step(0);
     }
 
@@ -190,8 +195,7 @@ impl SyncIntro {
         let step = step.min(STEPS - 1);
         imp.step.set(step);
         imp.stack.set_visible_child_name(&step.to_string());
-        imp.art
-            .set_resource(Some(&format!("{RESOURCE}/sync-intro-{}.svg", step + 1)));
+        self.show_art();
         imp.step_label
             .set_label(&format!("ADIM {} / {STEPS}", step + 1));
         for (i, dot) in imp.dots.borrow().iter().enumerate() {
@@ -208,6 +212,20 @@ impl SyncIntro {
         } else {
             "İleri"
         });
+    }
+
+    /// Adımın çizimi; koyu temada koyu sürümü.
+    fn show_art(&self) {
+        let imp = self.imp();
+        let dark = if adw::StyleManager::default().is_dark() {
+            "-dark"
+        } else {
+            ""
+        };
+        imp.art.set_resource(Some(&format!(
+            "{RESOURCE}/sync-intro-{}{dark}.svg",
+            imp.step.get() + 1
+        )));
     }
 
     fn choose(&self, choice: Choice) {

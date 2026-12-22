@@ -1,6 +1,7 @@
 //! Arayüz bileşenleri. Her bileşen kendi dosyasında, GObject alt sınıfı olarak;
 //! düzeni `resources/ui/<ad>.ui` şablonunda.
 
+mod backup_ui;
 mod batched;
 mod columns_layout;
 mod confirm_dialog;

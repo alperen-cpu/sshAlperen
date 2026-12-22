@@ -11,6 +11,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod backup;
 mod document;
 mod error;
 pub mod host_transfer;

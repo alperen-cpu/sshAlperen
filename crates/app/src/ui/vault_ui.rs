@@ -309,62 +309,22 @@ fn show_change(
     dialog.present(Some(&present_on));
 }
 
-/// Kasayı yedekler (ADR 0018): kaydedilecek yer sorulur, kasa dosyası olduğu
-/// gibi (şifreli) kopyalanır. `on_result` başarıda yedeğin yolunu alır.
-pub fn backup(
+/// Eski biçimdeki (yalnızca kasa) yedeği geri yükler (ADR 0018 eki):
+/// yedeğin ana parolası sorulur (yanlışsa pencere hatayla yeniden açılır).
+/// Mevcut kasa `vault.bin.onceki` olarak saklanır. `on_restored` yalnızca başarıda.
+pub fn restore_vault_file(
     parent: &impl IsA<gtk::Widget>,
     vault: &VaultService,
-    on_result: impl FnOnce(Result<std::path::PathBuf, String>) + 'static,
-) {
-    if !vault.exists() {
-        on_result(Err("Henüz kasa yok".into()));
-        return;
-    }
-    let date = glib::DateTime::now_local()
-        .and_then(|d| d.format("%Y-%m-%d"))
-        .map(|d| format!("-{d}"))
-        .unwrap_or_default();
-    let dialog = gtk::FileDialog::builder()
-        .title("Kasayı yedekle")
-        .accept_label("Yedekle")
-        .initial_name(format!("sshalperen-kasa{date}.bin"))
-        .modal(true)
-        .build();
-    let root = parent.root().and_downcast::<gtk::Window>();
-    let vault = vault.clone();
-    dialog.save(root.as_ref(), gtk::gio::Cancellable::NONE, move |result| {
-        let Some(path) = result.ok().and_then(|f| f.path()) else {
-            return;
-        };
-        glib::spawn_future_local(async move {
-            let result = vault.backup(path.clone()).await.map(|()| path);
-            on_result(result);
-        });
-    });
-}
-
-/// Yedekten geri yükler (ADR 0018 eki): dosya seçilir, yedeğin ana parolası
-/// sorulur (yanlışsa pencere hatayla yeniden açılır). Mevcut kasa
-/// `vault.bin.onceki` olarak saklanır. `on_restored` yalnızca başarıda.
-pub fn restore(
-    parent: &impl IsA<gtk::Widget>,
-    vault: &VaultService,
+    path: std::path::PathBuf,
     on_restored: impl Fn() + 'static,
 ) {
-    let dialog = gtk::FileDialog::builder()
-        .title("Kasa yedeğini seç")
-        .accept_label("Seç")
-        .modal(true)
-        .build();
-    let root = parent.root().and_downcast::<gtk::Window>();
-    let parent: gtk::Widget = parent.clone().upcast();
-    let vault = vault.clone();
-    let on_restored: Rc<dyn Fn()> = Rc::new(on_restored);
-    dialog.open(root.as_ref(), gtk::gio::Cancellable::NONE, move |result| {
-        if let Some(path) = result.ok().and_then(|f| f.path()) {
-            show_restore(parent, vault, path, None, on_restored);
-        }
-    });
+    show_restore(
+        parent.clone().upcast(),
+        vault.clone(),
+        path,
+        None,
+        Rc::new(on_restored),
+    );
 }
 
 fn show_restore(

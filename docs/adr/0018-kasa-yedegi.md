@@ -43,3 +43,25 @@ doğrulanır; yanlış parola ya da bozuk dosya hiçbir şeyi değiştirmez. Mev
 kasa silinmez, aynı dizinde `vault.bin.onceki` (`0600`) olarak saklanır;
 yedek atomik olarak `vault.bin`in yerine yazılır ve kasa açık kalır. Ana
 parola anahtarlıkta hatırlanıyorsa yedeğin parolasıyla güncellenir.
+
+## Ek (2026-12-22): genel yedek, eşitleme klasörüne
+
+Yedek artık yalnızca kasa değil: hostlar, parçacıklar ve kasa tek dosyada
+(`store::backup`, `SSHALPB1`). İçerik eşitlemenin anlık görüntüsüdür; geri
+yüklerken `domain::sync::apply` ile uygulanır, cihaza özgü olanlar (son
+bağlanma, eşitleme anahtarı, numara tohumları) korunur.
+
+- Şifreleme kasanın o anki anahtarı ve başlığıyla (Argon2 ayarları, tuz):
+  yedek alırken parola sorulmaz, dosya alındığı andaki ana parolayla açılır.
+- Eşitleme açıksa yedekler eşitleme klasöründe `sshalperen-yedekler/`
+  altına alınır: her eşitleme turundan sonra son yedek bir günden eskiyse
+  kendiliğinden, ya da "Şimdi yedekle" ile; en yeni 10 tutulur. Geri yükleme
+  oradaki yedekleri listeler (ya da dosya seçilir). Konum sorulmaz.
+- Eşitleme kapalıysa "Yedekle…" dosya sorar.
+- Geri yüklemeden önce şu anki hâl veri dizinine
+  (`geri-yukleme-oncesi.bak`) yedeklenir. Eşitleme açıksa geri yükleme yerel
+  değişiklik sayılır ve öbür bilgisayarlara da gider.
+- Eski biçimdeki (yalnızca kasa, `SSHALPV1`) yedekler eskisi gibi geri
+  yüklenir.
+- Arayüz: Tercihler › Eşitleme ve yedek › Yedek.
+

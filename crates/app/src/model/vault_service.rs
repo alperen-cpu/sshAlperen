@@ -154,13 +154,12 @@ impl VaultService {
         Ok(())
     }
 
-    /// Kasa dosyasını olduğu gibi (şifreli) `dest`e kopyalar (ADR 0018).
-    pub async fn backup(&self, dest: std::path::PathBuf) -> Result<(), String> {
-        let file = self.file().cloned().ok_or("Kasa konumu yok")?;
-        gtk::gio::spawn_blocking(move || file.backup_to(&dest))
-            .await
-            .map_err(|_| "Yedeklenemedi".to_string())?
-            .map_err(|e| message(&e))
+    /// Genel yedeği kasanın o anki anahtarıyla şifreler (parola sorulmaz;
+    /// yedek o anki ana parolayla açılır).
+    pub fn seal_backup(&self, bundle: &store::backup::Bundle) -> Result<Vec<u8>, String> {
+        let guard = self.imp().unlocked.borrow();
+        let vault = guard.as_ref().ok_or("Kasa kilitli")?;
+        store::backup::seal(vault, bundle).map_err(|e| message(&e))
     }
 
     /// Yedekten geri yükler; mevcut kasa `vault.bin.onceki` olur. Başarıda

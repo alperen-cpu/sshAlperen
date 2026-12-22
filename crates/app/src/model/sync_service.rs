@@ -30,6 +30,7 @@ use gtk::glib::subclass::Signal;
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
 use gtk::{gio, glib};
+use store::backup::{Bundle, Stored};
 use store::sync_file::{ConflictLog, LocalBase, SyncError, SyncFolder, SyncKey};
 
 use super::{LibraryService, SettingsService, SnippetService, VaultService};
@@ -42,6 +43,10 @@ const AFTER_CHANGE: Duration = Duration::from_secs(5);
 const AFTER_REMOTE: Duration = Duration::from_secs(3);
 /// İzleyici çalışmayan klasörler için (ör. bazı ağ bağlantıları) düzenli tur.
 const PERIOD_SECS: u32 = 180;
+/// Eşitleme klasörüne genel yedek bu sıklıkla (günde bir).
+const BACKUP_EVERY_SECS: u64 = 24 * 60 * 60;
+/// Geri yüklemeden önce şu anki hâl (veri dizininde).
+pub const SAFETY_BACKUP: &str = "geri-yukleme-oncesi.bak";
 
 mod imp {
     use super::*;
@@ -457,6 +462,7 @@ impl SyncService {
                 device: Some(device),
                 last_sync: None,
                 never_offer: s.sync.never_offer,
+                last_backup: s.sync.last_backup,
             };
         });
         self.imp().conflicts.borrow_mut().clear();
@@ -516,6 +522,7 @@ impl SyncService {
                 }
                 let now = unix_now();
                 self.settings().update(|s| s.sync.last_sync = Some(now));
+                self.backup_if_due();
             }
             Err(e) => {
                 tracing::info!("eşitleme olmadı: {e}");
@@ -613,6 +620,132 @@ impl SyncService {
             return Ok(report);
         }
         Err("Eşitleme sırasında değişiklik sürüyor; biraz sonra yeniden dene".into())
+    }
+
+    // --- Genel yedek (ADR 0018 eki) ---
+
+    /// Hostlar, parçacıklar ve kasa; kasanın anahtarıyla şifreli.
+    fn create_backup(&self) -> Result<Vec<u8>, String> {
+        let vault = self.vault().data().ok_or("Önce kasanın kilidini aç")?;
+        let bundle = Bundle {
+            version: Bundle::CURRENT_VERSION,
+            created_at: unix_now(),
+            computer: computer_name(),
+            snapshot: sync::snapshot(&self.library().get(), &self.snippets().get(), &vault),
+        };
+        self.vault().seal_backup(&bundle)
+    }
+
+    /// Eşitleme klasörüne yedek alır (en yeni 10 tutulur).
+    pub async fn backup_to_folder(&self) -> Result<(), String> {
+        let settings = self.sync_settings();
+        let folder = settings
+            .folder
+            .clone()
+            .filter(|_| settings.is_enabled())
+            .ok_or("Eşitleme açık değil")?;
+        self.ensure_mounted(&folder, settings.folder_uri.as_deref())
+            .await?;
+        let bytes = self.create_backup()?;
+        let stamp = stamp_now();
+        gtk::gio::spawn_blocking(move || {
+            store::backup::write_to_folder(std::path::Path::new(&folder), &stamp, &bytes)
+        })
+        .await
+        .map_err(|_| "Yedeklenemedi".to_string())?
+        .map_err(|e| format!("Yedeklenemedi: {e}"))?;
+        let now = unix_now();
+        self.settings().update(|s| s.sync.last_backup = Some(now));
+        self.emit_changed();
+        Ok(())
+    }
+
+    /// Seçilen dosyaya yedek alır (eşitleme kapalıyken).
+    pub async fn backup_to_file(&self, path: PathBuf) -> Result<(), String> {
+        let bytes = self.create_backup()?;
+        gtk::gio::spawn_blocking(move || store::secure_fs::export_private(&path, &bytes))
+            .await
+            .map_err(|_| "Yedeklenemedi".to_string())?
+            .map_err(|e| format!("Yedeklenemedi: {e}"))
+    }
+
+    /// Eşitleme klasöründeki yedekler, en yeni önce.
+    pub async fn list_backups(&self) -> Vec<Stored> {
+        let Some(folder) = self.sync_settings().folder else {
+            return Vec::new();
+        };
+        gtk::gio::spawn_blocking(move || store::backup::list(std::path::Path::new(&folder)))
+            .await
+            .unwrap_or_default()
+    }
+
+    /// Yedek dosyasını okur.
+    pub async fn read_backup(path: PathBuf) -> Result<Vec<u8>, String> {
+        gtk::gio::spawn_blocking(move || store::backup::read(&path))
+            .await
+            .map_err(|_| "Okunamadı".to_string())?
+            .map_err(|e| format!("Yedek okunamadı: {e}"))
+    }
+
+    /// Yedeği ana parolayla açar (Argon2: ayrı iş parçacığında).
+    pub async fn open_backup(bytes: Vec<u8>, password: Secret) -> Result<Bundle, String> {
+        gtk::gio::spawn_blocking(move || store::backup::open(&bytes, &password))
+            .await
+            .map_err(|_| "Açılamadı".to_string())?
+            .map_err(|e| match e {
+                store::vault::VaultError::WrongPassword => {
+                    "Parola yanlış (yedeğin alındığı andaki ana parola gerekir)".to_string()
+                }
+                e => format!("Yedek açılamadı: {e}"),
+            })
+    }
+
+    /// Yedeği uygular: hostlar, parçacıklar ve kasa yedekteki hâline döner;
+    /// cihaza özgü olanlar korunur. Önce şu anki hâl veri dizinine yedeklenir.
+    /// Eşitleme açıksa sonraki turda öbür bilgisayarlara da gider.
+    pub async fn restore_backup(&self, bundle: Bundle) -> Result<(), String> {
+        let safety = self.create_backup()?;
+        gtk::gio::spawn_blocking(move || {
+            let path = store::paths::data_dir()?.join(SAFETY_BACKUP);
+            store::secure_fs::write_private_atomic(&path, &safety)
+        })
+        .await
+        .map_err(|_| "Şu anki hâl yedeklenemedi".to_string())?
+        .map_err(|e| format!("Şu anki hâl yedeklenemedi: {e}"))?;
+        let vault = self.vault().data().ok_or("Önce kasanın kilidini aç")?;
+        let (mut lib, snips, data) = sync::apply(
+            &bundle.snapshot,
+            &self.library().get(),
+            &self.snippets().get(),
+            &vault,
+        );
+        lib.sync_vault_flags(|k| data.credential(k).is_some());
+        self.vault().update(|v| *v = data)?;
+        self.library().update(|l| *l = lib);
+        self.snippets().update(|s| *s = snips);
+        self.library().flush();
+        self.snippets().flush();
+        Ok(())
+    }
+
+    /// Eşitleme turundan sonra: son yedek bir günden eskiyse klasöre yedek.
+    fn backup_if_due(&self) {
+        let settings = self.sync_settings();
+        let due = settings
+            .last_backup
+            .is_none_or(|at| unix_now().saturating_sub(at) >= BACKUP_EVERY_SECS);
+        if !due || !self.can_run_automatically() {
+            return;
+        }
+        glib::spawn_future_local(glib::clone!(
+            #[weak(rename_to = service)]
+            self,
+            async move {
+                if let Err(e) = service.backup_to_folder().await {
+                    tracing::info!("günlük yedek alınamadı: {e}");
+                }
+            }
+        ));
     }
 
     // --- Bilgisayarlar ---
@@ -835,6 +968,31 @@ fn computer_name() -> String {
         .collect::<String>()
         .trim()
         .to_string()
+}
+
+/// Yedek dosyası adındaki an: `YYYYMMDD-HHMMSS` (yerel saat).
+fn stamp_now() -> String {
+    glib::DateTime::now_local()
+        .and_then(|d| d.format("%Y%m%d-%H%M%S"))
+        .map(|s| s.to_string())
+        .unwrap_or_else(|_| unix_now().to_string())
+}
+
+/// `YYYYMMDD-HHMMSS` → `22.12.2026 14:05`.
+pub fn stamp_text(stamp: &str) -> String {
+    let d = |a: usize, b: usize| stamp.get(a..b).unwrap_or("");
+    if stamp.len() >= 13 {
+        format!(
+            "{}.{}.{} {}:{}",
+            d(6, 8),
+            d(4, 6),
+            d(0, 4),
+            d(9, 11),
+            d(11, 13)
+        )
+    } else {
+        stamp.to_string()
+    }
 }
 
 fn unix_now() -> u64 {

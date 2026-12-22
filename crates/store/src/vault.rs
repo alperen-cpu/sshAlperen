@@ -237,6 +237,46 @@ impl VaultFile {
     }
 }
 
+/// `seal_with_password_key` ile şifrelenmiş içeriği ana parolayla açar.
+/// Yavaştır (Argon2).
+pub fn open_sealed(
+    magic: &[u8; 8],
+    bytes: &[u8],
+    password: &Secret,
+) -> Result<Zeroizing<Vec<u8>>, VaultError> {
+    if bytes.len() < HEADER_LEN + 16 || &bytes[..magic.len()] != magic {
+        return Err(VaultError::Corrupt("tanınmayan biçim".into()));
+    }
+    let header = &bytes[..HEADER_LEN];
+    let u32_at = |i: usize| {
+        let mut b = [0u8; 4];
+        b.copy_from_slice(&header[i..i + 4]);
+        u32::from_le_bytes(b)
+    };
+    let params = KdfParams {
+        m_kib: u32_at(8),
+        t: u32_at(12),
+        p: u32_at(16),
+    }
+    .check()?;
+    let key = params.derive(password, &header[20..20 + SALT_LEN])?;
+    let plain = XChaCha20Poly1305::new(key.as_ref().into())
+        .decrypt(
+            XNonce::from_slice(&header[20 + SALT_LEN..HEADER_LEN]),
+            Payload {
+                msg: &bytes[HEADER_LEN..],
+                aad: header,
+            },
+        )
+        .map_err(|_| VaultError::WrongPassword)?;
+    Ok(Zeroizing::new(plain))
+}
+
+/// Dosya eski biçimde (yalnızca kasa) bir yedek mi?
+pub fn is_vault_file(bytes: &[u8]) -> bool {
+    bytes.starts_with(MAGIC)
+}
+
 /// Kilidi açık kasa. Bırakılınca türetilmiş anahtar ve içerik bellekten silinir.
 pub struct UnlockedVault {
     path: PathBuf,
@@ -305,6 +345,36 @@ impl UnlockedVault {
         out.extend_from_slice(&sealed);
         secure_fs::write_private_atomic(&self.path, &out)?;
         Ok(())
+    }
+
+    /// Kasanın anahtarıyla ve başlığıyla (Argon2 ayarları, tuz) başka bir
+    /// içeriği şifreler: genel yedek (ADR 0018 eki). Ana parola sorulmaz;
+    /// dosya o anki ana parolayla açılır (`open_sealed`).
+    pub fn seal_with_password_key(
+        &self,
+        magic: &[u8; 8],
+        plain: &[u8],
+    ) -> Result<Vec<u8>, VaultError> {
+        let mut nonce = [0u8; NONCE_LEN];
+        getrandom::fill(&mut nonce).map_err(|e| VaultError::Crypto(e.to_string()))?;
+        let mut out = Vec::with_capacity(HEADER_LEN + plain.len() + 16);
+        out.extend_from_slice(magic);
+        out.extend_from_slice(&self.params.m_kib.to_le_bytes());
+        out.extend_from_slice(&self.params.t.to_le_bytes());
+        out.extend_from_slice(&self.params.p.to_le_bytes());
+        out.extend_from_slice(&self.salt);
+        out.extend_from_slice(&nonce);
+        let sealed = XChaCha20Poly1305::new(self.key.as_ref().into())
+            .encrypt(
+                XNonce::from_slice(&nonce),
+                Payload {
+                    msg: plain,
+                    aad: &out,
+                },
+            )
+            .map_err(|e| VaultError::Crypto(e.to_string()))?;
+        out.extend_from_slice(&sealed);
+        Ok(out)
     }
 
     /// Ana parolayı değiştirir: yeni tuz, yeni anahtar; dosya yeniden yazılır.
