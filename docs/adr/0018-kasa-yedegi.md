@@ -55,7 +55,8 @@ bağlanma, eşitleme anahtarı, numara tohumları) korunur.
   yedek alırken parola sorulmaz, dosya alındığı andaki ana parolayla açılır.
 - Eşitleme açıksa yedekler eşitleme klasöründe `sshalperen-yedekler/`
   altına alınır: her eşitleme turundan sonra son yedek bir günden eskiyse
-  kendiliğinden, ya da "Şimdi yedekle" ile; en yeni 10 tutulur. Geri yükleme
+  kendiliğinden, ya da "Şimdi yedekle" ile; 3 günden eskiler kendiliğinden silinir
+  (en yenisi hep kalır, en çok 10). Geri yükleme
   oradaki yedekleri listeler (ya da dosya seçilir). Konum sorulmaz.
 - Eşitleme kapalıysa "Yedekle…" dosya sorar.
 - Geri yüklemeden önce şu anki hâl veri dizinine

@@ -136,13 +136,14 @@ impl Remote {
         }
     }
 
-    /// Yedeği yazar; en yeni `store::backup::KEEP` tanesi dışındakiler silinir.
-    pub async fn write_backup(&self, stamp: &str, bytes: Vec<u8>) -> Result<()> {
+    /// Yedeği yazar; `cutoff`tan eskiler silinir (en yenisi hep kalır,
+    /// `store::backup::expired`).
+    pub async fn write_backup(&self, stamp: &str, cutoff: &str, bytes: Vec<u8>) -> Result<()> {
         match self {
             Remote::Folder(dir) => {
-                let (dir, stamp) = (dir.clone(), stamp.to_string());
+                let (dir, stamp, cutoff) = (dir.clone(), stamp.to_string(), cutoff.to_string());
                 blocking(move || {
-                    store::backup::write_to_folder(&dir, &stamp, &bytes)
+                    store::backup::write_to_folder(&dir, &stamp, &cutoff, &bytes)
                         .map(|_| ())
                         .map_err(|e| e.to_string())
                 })
@@ -151,9 +152,13 @@ impl Remote {
             Remote::Drive(drive) => {
                 let name = store::backup::file_name(stamp).ok_or("Geçersiz yedek adı")?;
                 drive.put(&name, bytes).await?;
-                for old in self.backups().await?.into_iter().skip(store::backup::KEEP) {
-                    if let BackupPlace::Drive(file) = old.place {
-                        let _ = drive.delete(&file).await;
+                let items = self.backups().await?;
+                let stamps: Vec<&str> = items.iter().map(|i| i.stamp.as_str()).collect();
+                for i in store::backup::expired(&stamps, cutoff) {
+                    if let BackupPlace::Drive(file) = &items[i].place
+                        && let Err(e) = drive.delete(file).await
+                    {
+                        tracing::info!("eski yedek silinemedi: {e}");
                     }
                 }
                 Ok(())

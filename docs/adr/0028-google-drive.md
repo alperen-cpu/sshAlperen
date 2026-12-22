@@ -38,7 +38,8 @@ Uygulama Google Drive'a kendisi bağlanır.
   böyle sayar); güvenlik PKCE'ye ve kasadaki belirtece dayanır. Kimliksiz
   derlemede Google girişi görünmez, klasör yolu kalır.
 - **Dosyalar**: ADR 0027'deki adlar ve biçimler aynen (zarf, cihaz paketleri)
-  ve genel yedekler (`sshalperen-yedek-<an>.bak`, en yeni 10). Taşıma
+  ve genel yedekler (`sshalperen-yedek-<an>.bak`; 3 günden eskiler silinir, en yenisi
+  hep kalır). Taşıma
   `model::remote` (klasör ya da Drive), şifreleme `store`da değişmedi.
 - **Değişiklik bildirimi**: Drive'da izleyici yok; her dakika liste alınır,
   değişmeyen dosya önbellekten okunur (indirilmez), değişiklik yoksa hiçbir

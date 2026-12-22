@@ -725,12 +725,13 @@ impl SyncService {
         self.vault().seal_backup(&bundle)
     }
 
-    /// Eşitlemenin yerine (Drive ya da klasör) yedek alır; en yeni 10 tutulur.
+    /// Eşitlemenin yerine (Drive ya da klasör) yedek alır; 3 günden eskiler
+    /// silinir (en yenisi hep kalır).
     pub async fn backup_now(&self) -> Result<(), String> {
         let remote = self.ready_remote().await?;
         let bytes = self.create_backup()?;
         remote
-            .write_backup(&stamp_now(), bytes)
+            .write_backup(&stamp_now(), &backup_cutoff(), bytes)
             .await
             .map_err(|e| format!("Yedeklenemedi: {e}"))?;
         let now = unix_now();
@@ -1065,6 +1066,16 @@ fn stamp_now() -> String {
         .and_then(|d| d.format("%Y%m%d-%H%M%S"))
         .map(|s| s.to_string())
         .unwrap_or_else(|_| unix_now().to_string())
+}
+
+/// Bundan eski yedekler silinir (`store::backup::KEEP_DAYS` gün önce).
+fn backup_cutoff() -> String {
+    glib::DateTime::now_local()
+        .and_then(|d| d.add_days(-store::backup::KEEP_DAYS))
+        .and_then(|d| d.format("%Y%m%d-%H%M%S"))
+        .map(|s| s.to_string())
+        // Saat okunamazsa hiçbir şey süre aşımıyla silinmez.
+        .unwrap_or_else(|_| "0".into())
 }
 
 /// `YYYYMMDD-HHMMSS` → `22.12.2026 14:05`.

@@ -194,7 +194,7 @@ Dizin `0700`, dosyalar `0600`; başkasının yazabildiği dosya kullanılmaz.
 Yedek (Tercihler › Eşitleme ve yedek › Yedek) hostları, parçacıkları ve
 kasayı tek şifreli dosyada tutar; alındığı andaki ana parolayla açılır.
 Eşitleme açıksa yedekler her gün eşitleme klasöründeki `sshalperen-yedekler`
-klasörüne kendiliğinden alınır (son 10 tutulur), "Geri yükle…" onları
+klasörüne kendiliğinden alınır (3 gün saklanır, sonra kendiliğinden silinir), "Geri yükle…" onları
 listeler. Eşitleme kapalıysa "Yedekle…" dosya sorar. Geri yüklemeden önce
 şu anki hâl `~/.local/share/sshalperen/geri-yukleme-oncesi.bak` olarak saklanır.
 Ayrıntılı tehdit modeli: [SECURITY.md](SECURITY.md).

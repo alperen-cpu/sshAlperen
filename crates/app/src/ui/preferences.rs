@@ -405,8 +405,9 @@ impl PreferencesDialog {
                 .map(|t| format!("Son yedek: {}", format_time(t)))
                 .unwrap_or_else(|| "Henüz yedek yok".into());
             format!(
-                "Hostlar, parçacıklar ve kasa her gün eşitleme klasörüne şifreli \
-                 yedeklenir (son 10 tutulur). {last}"
+                "Hostlar, parçacıklar ve kasa her gün şifreli yedeklenir ({}; 3 gün \
+                 saklanır, sonra silinir). {last}",
+                sync.backup_place()
             )
         } else {
             "Hostlar, parçacıklar ve kasa tek şifreli dosyaya yedeklenir. Eşitleme \

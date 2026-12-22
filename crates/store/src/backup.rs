@@ -10,7 +10,8 @@
 //! Biçim: `SSHALPB1 | m_kib | t | p | tuz 16 | nonce 24 | şifreli JSON`.
 //!
 //! Eşitleme açıksa yedekler eşitleme klasöründeki `sshalperen-yedekler`
-//! klasörüne alınır; en yeni `KEEP` tanesi tutulur.
+//! klasörüne alınır. `KEEP_DAYS` günden eskiler silinir (en yenisi hep
+//! kalır); en çok `KEEP` tane tutulur.
 
 use std::path::{Path, PathBuf};
 
@@ -28,6 +29,8 @@ const PREFIX: &str = "sshalperen-yedek-";
 const SUFFIX: &str = ".bak";
 /// Klasörde tutulan yedek sayısı.
 pub const KEEP: usize = 10;
+/// Yedekler bu kadar gün saklanır, sonra kendiliğinden silinir.
+pub const KEEP_DAYS: i32 = 3;
 /// Okuma sınırı (yüzlerce anahtarla birkaç MB).
 pub const MAX_SIZE: u64 = 64 * 1024 * 1024;
 
@@ -92,10 +95,20 @@ pub fn stamp_of(name: &str) -> Option<String> {
     file_name(stamp).map(|_| stamp.to_string())
 }
 
-/// Eşitleme klasörüne yazar ve en yeni `KEEP` tanesi dışındakileri siler.
+/// Silinecek yedeklerin sırası (`stamps` en yeni önce): `cutoff`tan
+/// (`YYYYMMDD-HHMMSS`) eski olanlar ve `KEEP`ten fazlası. En yenisi hiç
+/// silinmez: uygulama günlerce açılmasa da elde bir yedek kalır.
+pub fn expired<S: AsRef<str>>(stamps: &[S], cutoff: &str) -> Vec<usize> {
+    (1..stamps.len())
+        .filter(|&i| i >= KEEP || stamps[i].as_ref() < cutoff)
+        .collect()
+}
+
+/// Eşitleme klasörüne yazar; süresi dolanları siler (`expired`).
 pub fn write_to_folder(
     sync_folder: &Path,
     stamp: &str,
+    cutoff: &str,
     bytes: &[u8],
 ) -> Result<PathBuf, VaultError> {
     let dir = sync_folder.join(FOLDER_NAME);
@@ -103,8 +116,10 @@ pub fn write_to_folder(
     let name = file_name(stamp).ok_or_else(|| VaultError::Corrupt("geçersiz yedek adı".into()))?;
     let path = dir.join(name);
     secure_fs::write_shared(&path, bytes)?;
-    for old in list(sync_folder).into_iter().skip(KEEP) {
-        let _ = secure_fs::remove_private(&old.path);
+    let stored = list(sync_folder);
+    let stamps: Vec<&str> = stored.iter().map(|s| s.stamp.as_str()).collect();
+    for i in expired(&stamps, cutoff) {
+        let _ = secure_fs::remove_private(&stored[i].path);
     }
     Ok(path)
 }
@@ -183,11 +198,25 @@ mod tests {
     fn folder_keeps_the_newest() {
         let dir = tempfile::tempdir().unwrap();
         for i in 0..(KEEP + 3) {
-            write_to_folder(dir.path(), &format!("20261222-1400{i:02}"), b"x").unwrap();
+            write_to_folder(dir.path(), &format!("20261222-1400{i:02}"), "0", b"x").unwrap();
         }
         let stored = list(dir.path());
         assert_eq!(stored.len(), KEEP);
         assert_eq!(stored[0].stamp, format!("20261222-1400{:02}", KEEP + 2));
         assert!(file_name("../x").is_none());
+    }
+
+    #[test]
+    fn old_backups_expire_but_the_newest_stays() {
+        let stamps = [
+            "20261222-0900",
+            "20261221-0900",
+            "20261219-0900",
+            "20261218-0900",
+        ];
+        assert_eq!(expired(&stamps, "20261219-1000"), vec![2, 3]);
+        // Hepsi eskiyse yalnızca en yenisi kalır.
+        assert_eq!(expired(&stamps, "20261230-0000"), vec![1, 2, 3]);
+        assert!(expired(&stamps[..1], "20261230-0000").is_empty());
     }
 }
