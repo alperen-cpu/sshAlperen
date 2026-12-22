@@ -102,7 +102,7 @@ iş "ileride" diye koda yarım bırakılmaz; buraya yazılır.
 - [x] Diskteki anahtar dosyalarını kasaya alma (Anahtarlık; aynı dosya bir kez, parmak izi tekrarı yok, dosya parolası anahtara taşınır; diskteki dosyalara ve ~/.ssh/config'e dokunulmaz — ADR 0026)
 - [x] Anahtarlıkta arama (ad, parmak izi, tür); kafa karıştıran ⋯ menüleri kaldırıldı: kasa işlemleri yalnızca Tercihler › Kasa'da, kartta kopyala düğmesi + tıkla-düzenle, silme panelde
 - [x] Host düzenleyicide "Anahtarlıktan" seçicisinde arama (yüzlerce anahtar)
-- [x] Kasaya alma: ilerleme penceresi (Vazgeç), paralel okuma, ikinci tarama engeli; parolalı .pub'sız eski anahtarlar için parola alanı (ADR 0026 eki)
+- [x] Kasaya alma: ilerleme penceresi (Vazgeç), paralel okuma, ikinci tarama engeli; parolalı .pub'sız eski anahtarlar için anahtar başına parola alanı + ortak parola, uymayanlar için yeniden sorma (ADR 0026 eki)
 - [x] Oturum kayıtları: satıra tıklamak kaydı açar (satırın `activate`i fare tıklamasında gelmiyordu; listenin `row-activated`ine bağlandı); satırdaki ⋯ menüsü kaldırıldı (işlemler panelde)
 - [ ] Eşitleme (Google Drive vb.): uçtan uca şifreli paket, kayıt bazında birleştirme; önce veri modeli (benzersiz kimlikler, silme izleri). Tartışıldı, karar bekliyor
 - [x] Arka plan sekmesinde yeni çıktı ya da zil: sekmede mavi nokta (görülünce kalkar); zil çaldığında pencere arkadaysa masaüstü bildirimi (yalnızca sekme adı, içerik yok)

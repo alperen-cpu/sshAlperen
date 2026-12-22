@@ -52,7 +52,8 @@ bu anahtarların uygulamanın kendisine (şifreli kasaya) alınmasını istedi.
   anahtarın tekrarı tarama bitince parmak iziyle ayıklanır.
 - Parolalı ve yanında `.pub` olmayan anahtarların (eski PEM biçimi: `BEGIN
   RSA PRIVATE KEY` + `ENCRYPTED`) genel kısmı şifrelidir; parmak izi ancak
-  parolayla çıkar. Bunlar "parolası gerekiyor" diye listelenir ve onay
-  penceresinde tek bir parola alanı çıkar: girilen parola hepsinde denenir,
-  uyanlar kasaya parolasıyla birlikte eklenir. Uymayanlar dosya yolunda
-  kalır, akış yeniden çalıştırılıp başka parolayla alınabilir.
+  parolayla çıkar. Onay penceresinde her birinin kendi parola alanı vardır;
+  birden çoksa en üstte ortak parola alanı (boş bırakılanlarda denenir).
+  Uyanlar kasaya parolasıyla birlikte eklenir. Parolası uymayan kalırsa
+  pencere yalnızca onlarla, "parola uymadı" işaretiyle yeniden açılır; boş
+  bırakılanlar dosya yolunda kalır, sonra alınabilir.

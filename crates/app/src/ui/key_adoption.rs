@@ -49,6 +49,8 @@ enum Outcome {
     Locked {
         private: Secret,
         public_hint: Option<String>,
+        /// Kullanıcının girdiği parola denendi ve uymadı.
+        wrong: bool,
     },
     /// Okunamadı ya da anahtar değil: neden.
     Failed(String),
@@ -280,6 +282,7 @@ async fn identify(
         return Outcome::Locked {
             private,
             public_hint,
+            wrong: passphrase.is_some(),
         };
     };
     if let Some((_, id, label)) = existing.iter().find(|(f, _, _)| *f == fp.fingerprint) {
@@ -349,7 +352,13 @@ fn confirm(
 ) {
     let hosts = count_hosts(scanned.iter().filter(|s| is_ok(s)));
     let any_ok = scanned.iter().any(is_ok);
-    let locked = scanned.iter().filter(|s| is_locked(s)).count();
+    let locked: Vec<usize> = (0..scanned.len())
+        .filter(|&i| is_locked(&scanned[i]))
+        .collect();
+    let wrong = scanned
+        .iter()
+        .filter(|s| matches!(s.outcome, Outcome::Locked { wrong: true, .. }))
+        .count();
     let new_keys = scanned
         .iter()
         .filter(|s| matches!(s.outcome, Outcome::New(_)))
@@ -360,91 +369,149 @@ fn confirm(
              şifreli kasaya kopyalanır; hostlardaki dosya yolu kaldırılır. Diskteki dosyalara \
              ve ~/.ssh/config'e dokunulmaz."
         )
-    } else if locked > 0 {
+    } else if !locked.is_empty() {
         String::new()
     } else {
         "Hiçbir anahtar dosyası okunamadı; aşağıda nedenleri var.".to_string()
     };
-    if locked > 0 {
+    if !locked.is_empty() {
         if !body.is_empty() {
             body.push_str("\n\n");
         }
-        body.push_str(&format!(
-            "{locked} anahtar parolalı ve yanında .pub dosyası yok: parolasını aşağıya yazarsan \
-             onlar da alınır (aynı parolayı kullananlar birlikte). Parola anahtarla birlikte \
-             kasada saklanır."
-        ));
+        if wrong > 0 {
+            body.push_str(&format!(
+                "{wrong} anahtarın parolası uymadı. Doğru parolayı yazıp yeniden dene; boş \
+                 bıraktıkların dosya yolunda kalır, sonra da alabilirsin."
+            ));
+        } else {
+            body.push_str(&format!(
+                "{} anahtar parolalı ve yanında .pub dosyası yok: her birinin parolasını \
+                 aşağıya yaz. Parola anahtarla birlikte kasada saklanır; boş bıraktıkların \
+                 dosya yolunda kalır.",
+                locked.len()
+            ));
+        }
     }
-    let dialog = ConfirmDialog::new("⚿", Tone::Key, "Diskteki anahtarları kasaya al", &body);
-    let list = gtk::Box::builder()
-        .orientation(gtk::Orientation::Vertical)
-        .spacing(6)
-        .css_classes(["dialog-box"])
-        .build();
-    for s in &scanned {
-        let hosts = format!("{} host", s.use_.hosts.len());
-        let (mark, detail) = match &s.outcome {
-            Outcome::New(_) => ("✓", format!("{hosts} · kasaya eklenecek")),
-            Outcome::Existing(_, label) => ("=", format!("{hosts} · anahtarlıkta var: {label}")),
-            Outcome::Locked { .. } => ("⚿", format!("{hosts} · parolalı; parolası gerekiyor")),
-            Outcome::Failed(why) => ("✕", format!("{hosts} · {why}")),
-        };
-        let row = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        row.append(
-            &gtk::Label::builder()
-                .label(format!("{mark}  {}", s.use_.path))
-                .xalign(0.0)
-                .ellipsize(gtk::pango::EllipsizeMode::Middle)
-                .css_classes(["dialog-mono"])
+    let title = if wrong > 0 {
+        "Parolası uymayan anahtarlar"
+    } else {
+        "Diskteki anahtarları kasaya al"
+    };
+    let dialog = ConfirmDialog::new("⚿", Tone::Key, title, &body);
+    // Parolalı olmayanların sonucu (parolalılar aşağıda, kendi alanlarıyla).
+    if scanned.iter().any(|s| !is_locked(s)) {
+        let list = gtk::Box::builder()
+            .orientation(gtk::Orientation::Vertical)
+            .spacing(6)
+            .css_classes(["dialog-box"])
+            .build();
+        for s in scanned.iter().filter(|s| !is_locked(s)) {
+            let hosts = format!("{} host", s.use_.hosts.len());
+            let (mark, detail) = match &s.outcome {
+                Outcome::New(_) => ("✓", format!("{hosts} · kasaya eklenecek")),
+                Outcome::Existing(_, label) => {
+                    ("=", format!("{hosts} · anahtarlıkta var: {label}"))
+                }
+                Outcome::Failed(why) => ("✕", format!("{hosts} · {why}")),
+                Outcome::Locked { .. } => continue,
+            };
+            let row = gtk::Box::new(gtk::Orientation::Vertical, 0);
+            row.append(
+                &gtk::Label::builder()
+                    .label(format!("{mark}  {}", s.use_.path))
+                    .xalign(0.0)
+                    .ellipsize(gtk::pango::EllipsizeMode::Middle)
+                    .css_classes(["dialog-mono"])
+                    .build(),
+            );
+            row.append(
+                &gtk::Label::builder()
+                    .label(detail)
+                    .xalign(0.0)
+                    .wrap(true)
+                    .css_classes(["caption-label"])
+                    .build(),
+            );
+            list.append(&row);
+        }
+        dialog.add_extra(
+            &gtk::ScrolledWindow::builder()
+                .hscrollbar_policy(gtk::PolicyType::Never)
+                .propagate_natural_height(true)
+                .max_content_height(if locked.is_empty() { 260 } else { 160 })
+                .child(&list)
                 .build(),
         );
-        row.append(
-            &gtk::Label::builder()
-                .label(detail)
-                .xalign(0.0)
-                .wrap(true)
-                .css_classes(["caption-label"])
-                .build(),
-        );
-        list.append(&row);
     }
-    let scroller = gtk::ScrolledWindow::builder()
-        .hscrollbar_policy(gtk::PolicyType::Never)
-        .propagate_natural_height(true)
-        .max_content_height(260)
-        .child(&list)
-        .build();
-    dialog.add_extra(&scroller);
-    let pass_row = (locked > 0).then(|| {
-        let fields = gtk::ListBox::builder()
+    // Her parolalı anahtarın kendi alanı; birden çoksa en üstte ortak parola
+    // (boş bırakılanlarda denenir).
+    let mut common: Option<adw::PasswordEntryRow> = None;
+    let mut fields: Vec<(usize, adw::PasswordEntryRow)> = Vec::new();
+    if !locked.is_empty() {
+        let box_ = gtk::ListBox::builder()
             .selection_mode(gtk::SelectionMode::None)
             .css_classes(["dialog-fields"])
             .build();
-        let row = adw::PasswordEntryRow::builder()
-            .title("Parolalı anahtarların parolası")
-            .activates_default(true)
-            .build();
-        fields.append(&row);
-        dialog.add_extra(&fields);
-        row
-    });
+        if locked.len() > 1 {
+            let row = adw::PasswordEntryRow::builder()
+                .title("Ortak parola (boş alanlar için)")
+                .activates_default(true)
+                .build();
+            box_.append(&row);
+            common = Some(row);
+        }
+        for &i in &locked {
+            let s = &scanned[i];
+            let name = std::path::Path::new(&s.use_.path)
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_else(|| s.use_.path.clone());
+            let mut title = format!("{name} · {} host", s.use_.hosts.len());
+            if matches!(s.outcome, Outcome::Locked { wrong: true, .. }) {
+                title.push_str(" · parola uymadı");
+            }
+            let row = adw::PasswordEntryRow::builder()
+                .title(title)
+                .tooltip_text(&s.use_.path)
+                .activates_default(true)
+                .build();
+            box_.append(&row);
+            fields.push((i, row));
+        }
+        dialog.add_extra(
+            &gtk::ScrolledWindow::builder()
+                .hscrollbar_policy(gtk::PolicyType::Never)
+                .propagate_natural_height(true)
+                .max_content_height(240)
+                .child(&box_)
+                .build(),
+        );
+    }
     dialog.add_response("cancel", "Vazgeç", Look::Plain);
-    if any_ok || locked > 0 {
+    if any_ok || !locked.is_empty() {
         dialog.add_response("adopt", "Kasaya al", Look::Primary);
     }
     // Yalnızca parolalı anahtarlar varsa parola yazılmadan alınacak bir şey yok.
-    if let Some(row) = &pass_row
-        && !any_ok
-    {
+    if !any_ok && !locked.is_empty() {
         dialog.set_response_enabled("adopt", false);
-        row.connect_changed(glib::clone!(
-            #[weak]
-            dialog,
-            move |row| dialog.set_response_enabled("adopt", !row.text().is_empty())
-        ));
+        let rows: Vec<adw::PasswordEntryRow> = common
+            .iter()
+            .cloned()
+            .chain(fields.iter().map(|(_, r)| r.clone()))
+            .collect();
+        for row in &rows {
+            let rows = rows.clone();
+            row.connect_changed(glib::clone!(
+                #[weak]
+                dialog,
+                move |_| dialog
+                    .set_response_enabled("adopt", rows.iter().any(|r| !r.text().is_empty()))
+            ));
+        }
     }
     dialog.set_close_response("cancel");
     let scanned = RefCell::new(Some(scanned));
+    let owner = parent.clone();
     dialog.connect_response(move |_, response| {
         if response != "adopt" {
             return;
@@ -452,59 +519,73 @@ fn confirm(
         let Some(scanned) = scanned.take() else {
             return;
         };
-        let passphrase = pass_row
+        let shared = common
             .as_ref()
             .map(|r| r.text().to_string())
-            .filter(|p| !p.is_empty())
-            .map(Secret::new);
+            .filter(|p| !p.is_empty());
+        let passes: Vec<(usize, Secret)> = fields
+            .iter()
+            .filter_map(|(i, row)| {
+                let own = Some(row.text().to_string()).filter(|p| !p.is_empty());
+                own.or_else(|| shared.clone()).map(|p| (*i, Secret::new(p)))
+            })
+            .collect();
         finish(
+            &owner,
             library.clone(),
             vault.clone(),
             tools.clone(),
             scanned,
-            passphrase,
+            passes,
             toast.clone(),
         );
     });
     dialog.present(Some(parent));
 }
 
-/// Parola girildiyse parolalı anahtarları onunla yeniden dener, sonra yazar.
+/// Parolası girilen anahtarları kendi parolasıyla yeniden dener, alınabilenleri
+/// yazar. Parolası uymayan kaldıysa pencere yalnızca onlarla yeniden açılır.
 fn finish(
+    parent: &gtk::Widget,
     library: LibraryService,
     vault: VaultService,
     tools: KeyTools,
     mut scanned: Vec<Scanned>,
-    passphrase: Option<Secret>,
+    passes: Vec<(usize, Secret)>,
     toast: Toast,
 ) {
-    let Some(pass) = passphrase.filter(|_| scanned.iter().any(is_locked)) else {
-        toast(&apply(&library, &vault, &scanned));
+    if passes.is_empty() {
+        if let Some(msg) = apply(&library, &vault, &scanned) {
+            toast(&msg);
+        }
         return;
-    };
+    }
     toast("Parolalı anahtarlar deneniyor…");
+    let parent = parent.clone();
     glib::spawn_future_local(async move {
         let existing = Rc::new(vault.data().map(|d| known(&d)).unwrap_or_default());
-        let locked: Vec<(usize, String, Secret, Option<String>)> = scanned
-            .iter()
-            .enumerate()
-            .filter_map(|(i, s)| match &s.outcome {
+        let retry_tools = tools.clone();
+        let tries: Vec<(usize, String, Secret, Option<String>, Secret)> = passes
+            .into_iter()
+            .filter_map(|(i, pass)| match &scanned[i].outcome {
                 Outcome::Locked {
                     private,
                     public_hint,
+                    ..
                 } => Some((
                     i,
-                    expand_home(&s.use_.path),
+                    expand_home(&scanned[i].use_.path),
                     private.clone(),
                     public_hint.clone(),
+                    pass,
                 )),
                 _ => None,
             })
             .collect();
         let results = parallel(
-            locked,
-            move |(i, path, private, hint)| {
-                let (pass, existing, tools) = (pass.clone(), existing.clone(), tools.clone());
+            tries,
+            move |(i, path, private, hint, pass)| {
+                let (existing, tools) = (existing.clone(), tools.clone());
                 async move {
                     let outcome =
                         identify(&path, private, hint, Some(pass), &existing, &tools).await;
@@ -519,13 +600,24 @@ fn finish(
             scanned[i].outcome = outcome;
         }
         dedupe(&mut scanned);
-        toast(&apply(&library, &vault, &scanned));
+        if let Some(msg) = apply(&library, &vault, &scanned) {
+            toast(&msg);
+        }
+        // Parolası uymayan varsa: kalan parolalılarla yeniden sor.
+        if scanned
+            .iter()
+            .any(|s| matches!(s.outcome, Outcome::Locked { wrong: true, .. }))
+        {
+            let rest: Vec<Scanned> = scanned.into_iter().filter(is_locked).collect();
+            confirm(&parent, library, vault, retry_tools, rest, toast);
+        }
     });
 }
 
 /// Önce kasa (anahtarlar ve hostların anahtar seçimi), başarılıysa
-/// kütüphane (yolların kaldırılması). Sonuç metni döner.
-fn apply(library: &LibraryService, vault: &VaultService, scanned: &[Scanned]) -> String {
+/// kütüphane (yolların kaldırılması). Alınacak bir şey yoksa `None`;
+/// varsa sonuç metni.
+fn apply(library: &LibraryService, vault: &VaultService, scanned: &[Scanned]) -> Option<String> {
     let mut assignments: Vec<(HostKey, KeyId)> = Vec::new();
     let mut keys: Vec<VaultKey> = Vec::new();
     for s in scanned {
@@ -539,13 +631,8 @@ fn apply(library: &LibraryService, vault: &VaultService, scanned: &[Scanned]) ->
         };
         assignments.extend(s.use_.hosts.iter().map(|h| (h.clone(), id.clone())));
     }
-    let locked = scanned.iter().filter(|s| is_locked(s)).count();
-    let locked_note = match locked {
-        0 => String::new(),
-        n => format!("; {n} parolalı anahtar alınamadı (parola uymadı ya da girilmedi)"),
-    };
     if assignments.is_empty() {
-        return format!("Hiçbir anahtar alınamadı{locked_note}");
+        return None;
     }
     let added = keys.len();
     let mut saved = Vec::new();
@@ -557,17 +644,17 @@ fn apply(library: &LibraryService, vault: &VaultService, scanned: &[Scanned]) ->
     });
     if let Err(e) = result {
         tracing::warn!("kasaya yazılamadı: {e}");
-        return format!("Kasaya yazılamadı: {e}");
+        return Some(format!("Kasaya yazılamadı: {e}"));
     }
     library.update(|lib| {
         for id in &saved {
             lib.clear_saved_identity(*id);
         }
     });
-    format!(
-        "{} host kasadaki anahtarı kullanıyor ({added} anahtar eklendi){locked_note}",
+    Some(format!(
+        "{} host kasadaki anahtarı kullanıyor ({added} anahtar eklendi)",
         assignments.len()
-    )
+    ))
 }
 
 pub(crate) fn expand_home(path: &str) -> String {
