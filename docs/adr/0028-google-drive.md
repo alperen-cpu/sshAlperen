@@ -58,9 +58,10 @@ Uygulama Google Drive'a kendisi bağlanır.
 - Uygulama, kullanıcı istediğinde Google'a bağlanır (SECURITY.md kural 5'e
   istisna eklendi). İçerik uçtan uca şifreli olduğundan Google yalnızca
   dosya boyutlarını ve zamanlarını görür.
-- Google Cloud projesinin (OAuth izin ekranı) bakımı gerekir. Proje "test"
-  durumundayken yalnızca test kullanıcıları girebilir ve oturum 7 günde
-  düşer; yayına alınınca bu sınır kalkar.
+- Google Cloud projesinin (OAuth izin ekranı) bakımı gerekir. İzin ekranı
+  "Dahili" (Internal): yalnızca kuruluşun Google Workspace alanındaki
+  hesaplar girebilir, inceleme ve 7 günlük test sınırı yoktur. Başka
+  hesaplara açmak için izin ekranı "Harici" yapılıp yayına alınmalı.
 
 ## Seçilmeyenler
 - GNOME Çevrim İçi Hesaplar belirteci: Drive izni yok.

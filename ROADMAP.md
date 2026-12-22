@@ -115,7 +115,6 @@ iş "ileride" diye koda yarım bırakılmaz; buraya yazılır.
   - [x] Genel yedek (hostlar, parçacıklar, kasa; ADR 0018 eki): eşitleme açıksa her gün eşitleme klasörüne (son 10), geri yüklemede liste; kapalıysa dosyaya. Tanıtım çizimlerinin koyu tema sürümleri
   - [x] Klasör seçtirilmez: Google Drive kendiliğinden bulunur (birden çok hesapta sorulur), içinde `sshalperen` klasörü açılır; Drive yoksa ne yapılacağı anlatılır, Nextcloud/Syncthing için klasör elle seçilir
   - [x] Google Drive'a doğrudan bağlanma (ADR 0028): Google ile giriş (tarayıcı, PKCE), Drive'ın uygulama alanı, her dakika değişiklik denetimi, yedekler Drive'a; eşitleme kapalıyken Yedekle önce Google girişini önerir
-  - [ ] Google Cloud projesini yayına al (test durumunda oturum 7 günde düşer)
 - [x] Arka plan sekmesinde yeni çıktı ya da zil: sekmede mavi nokta (görülünce kalkar); zil çaldığında pencere arkadaysa masaüstü bildirimi (yalnızca sekme adı, içerik yok)
 - [x] Sekmeye ad verme: çift tık, sekmenin sağ tık menüsü (Yeniden adlandır…, Terminalde bul…, Sağa böl, Kapat) ya da ☰; bölme başlığında da görünür, ipucunda sunucunun adı; boşsa sunucunun adına döner (`domain::validate::tab_label`); "Önceki oturumları aç" adları da geri getirir (ADR 0016 eki)
 - [x] Host kartı › "Kopyasını oluştur…": bağlantı, ara sunucu, anahtar dosyası, etiketler, yönlendirmeler, grup ve kasadaki parola/anahtar seçimiyle dolu "Yeni host" paneli (favori ve işletim sistemi alınmaz)
