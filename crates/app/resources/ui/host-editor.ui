@@ -481,6 +481,12 @@
                         <child>
                           <object class="AdwComboRow" id="key_row">
                             <property name="title">SSH anahtarı</property>
+                            <!-- Anahtarlıkta yüzlerce anahtar olabilir: açılır listede arama. -->
+                            <property name="enable-search">true</property>
+                            <property name="search-match-mode">substring</property>
+                            <property name="expression">
+                              <lookup type="GtkStringObject" name="string"/>
+                            </property>
                           </object>
                         </child>
                         <child>
