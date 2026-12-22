@@ -12,6 +12,14 @@ use store::{StoreError, TomlStore, Versioned};
 /// sürüklenirken ya da art arda tıklamada her adımda yazılmaz.
 const SAVE_DELAY: Duration = Duration::from_millis(400);
 
+/// Yeni kayıt numaraları için cihaza (ve oturuma) özgü rastgele tohum
+/// (ADR 0027). Şifreleme için değil; yalnızca çakışmasın diye. Asla 0 değil.
+fn id_seed() -> u64 {
+    let high = u64::from(glib::random_int());
+    let low = u64::from(glib::random_int());
+    ((high << 32) | low).max(1)
+}
+
 #[derive(Debug)]
 pub struct Persisted<T> {
     current: RefCell<T>,
@@ -22,8 +30,10 @@ pub struct Persisted<T> {
 
 impl<T: Versioned + PartialEq> Persisted<T> {
     pub fn new(initial: T, store: Option<TomlStore<T>>) -> Self {
+        let mut doc = initial.sanitized();
+        doc.set_id_seed(id_seed());
         Self {
-            current: RefCell::new(initial.sanitized()),
+            current: RefCell::new(doc),
             store,
             pending_save: RefCell::new(None),
         }

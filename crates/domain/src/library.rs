@@ -641,6 +641,9 @@ pub struct HostLibrary {
     /// Uygulamaya aktarılmış, listede gösterilmeyen config hostları.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     hidden: Vec<String>,
+    /// Yeni kayıt numaraları (ADR 0027); dosyaya yazılmaz.
+    #[serde(skip)]
+    ids: crate::ids::IdSource,
 }
 
 impl Default for HostLibrary {
@@ -651,6 +654,7 @@ impl Default for HostLibrary {
             hosts: BTreeMap::new(),
             saved: Vec::new(),
             hidden: Vec::new(),
+            ids: crate::ids::IdSource::default(),
         }
     }
 }
@@ -938,10 +942,16 @@ impl HostLibrary {
             })
     }
 
-    /// Yeni host kaydeder ve numarasını döner. Numaralar yeniden kullanılmaz
-    /// (silinen en büyük numara hariç).
+    /// Yeni kayıt numaralarının tohumu (uygulama yüklerken verir; ADR 0027).
+    pub fn set_id_seed(&mut self, seed: u64) {
+        self.ids = crate::ids::IdSource::new(seed);
+    }
+
+    /// Yeni host kaydeder ve numarasını döner. Numara cihazlar arasında
+    /// çakışmaz (tohumsuzsa en büyük + 1).
     pub fn add_saved(&mut self, conn: Connection, meta: HostMeta) -> SavedId {
-        let id = self.saved.iter().map(|h| h.id).max().unwrap_or(0) + 1;
+        let used: Vec<SavedId> = self.saved.iter().map(|h| h.id).collect();
+        let id = self.ids.next(crate::ids::HOST_IDS, &used);
         if let Some(g) = meta.group() {
             self.add_group(&g);
         }
@@ -969,6 +979,28 @@ impl HostLibrary {
             }
             None => false,
         }
+    }
+
+    /// Eşitleme öncesinden kalan sıralı numaraları cihazlar arasında
+    /// çakışmayacak numaralara taşır (eşitleme ilk açılırken bir kez; ADR
+    /// 0027). Dönen çiftler (eski, yeni): kasadaki kimlik bilgileri de
+    /// taşınmalıdır. Tohum verilmemişse hiçbir şey yapmaz.
+    pub fn reassign_legacy_ids(&mut self) -> Vec<(SavedId, SavedId)> {
+        if !self.ids.is_seeded() {
+            return Vec::new();
+        }
+        let mut moved = Vec::new();
+        for i in 0..self.saved.len() {
+            let old = self.saved[i].id;
+            if !crate::ids::HOST_IDS.is_legacy(old) {
+                continue;
+            }
+            let used: Vec<SavedId> = self.saved.iter().map(|h| h.id).collect();
+            let new = self.ids.next(crate::ids::HOST_IDS, &used);
+            self.saved[i].id = new;
+            moved.push((old, new));
+        }
+        moved
     }
 
     /// Kayıtlı hostu siler. Config'ten aktarılmışsa oradaki host yeniden görünür.
@@ -1595,5 +1627,33 @@ mod tests {
         assert_eq!(normalized, lib.sanitized());
         assert_eq!(normalized.groups(), [GroupName::new("Prod").unwrap()]);
         assert!(normalized.meta(&HostKey::Saved(b)).favorite);
+    }
+
+    #[test]
+    fn seeded_ids_and_legacy_reassignment() {
+        let mut lib = HostLibrary::default();
+        let old = lib.add_saved(conn("eski", "10.0.0.1"), HostMeta::default());
+        assert_eq!(old, 1);
+        // Tohumsuz kütüphanede taşıma yapılmaz.
+        assert!(lib.reassign_legacy_ids().is_empty());
+        lib.set_id_seed(42);
+        let fresh = lib.add_saved(conn("yeni", "10.0.0.2"), HostMeta::default());
+        assert!(!crate::ids::HOST_IDS.is_legacy(fresh));
+        let moved = lib.reassign_legacy_ids();
+        assert_eq!(moved.len(), 1);
+        let (from, to) = moved[0];
+        assert_eq!(from, old);
+        assert!(!crate::ids::HOST_IDS.is_legacy(to) && to != fresh);
+        assert!(lib.saved(old).is_none());
+        assert_eq!(
+            lib.saved(to).unwrap().connection().unwrap().label.as_str(),
+            "eski"
+        );
+        // İkinci kez: taşınacak bir şey kalmadı.
+        assert!(lib.reassign_legacy_ids().is_empty());
+        // Numara TOML'da yazılıp okunabilir.
+        let text = toml::to_string(&lib).unwrap();
+        let back: HostLibrary = toml::from_str(&text).unwrap();
+        assert!(back.saved(to).is_some());
     }
 }

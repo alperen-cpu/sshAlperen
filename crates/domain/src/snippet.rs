@@ -227,6 +227,9 @@ fn check_command(s: &str) -> Result<String, ValidationError> {
 pub struct SnippetLibrary {
     pub schema_version: u32,
     snippets: Vec<Snippet>,
+    /// Yeni parçacık numaraları (ADR 0027); dosyaya yazılmaz.
+    #[serde(skip)]
+    ids: crate::ids::IdSource,
 }
 
 impl Default for SnippetLibrary {
@@ -234,6 +237,7 @@ impl Default for SnippetLibrary {
         Self {
             schema_version: Self::CURRENT_VERSION,
             snippets: Vec::new(),
+            ids: crate::ids::IdSource::default(),
         }
     }
 }
@@ -252,12 +256,42 @@ impl SnippetLibrary {
         self.snippets.iter().find(|s| s.id == id)
     }
 
+    /// Yeni parçacık numaralarının tohumu (uygulama yüklerken verir; ADR 0027).
+    pub fn set_id_seed(&mut self, seed: u64) {
+        self.ids = crate::ids::IdSource::new(seed);
+    }
+
+    fn new_id(&mut self) -> u32 {
+        let used: Vec<u64> = self.snippets.iter().map(|s| u64::from(s.id)).collect();
+        let id = self.ids.next(crate::ids::SNIPPET_IDS, &used);
+        u32::try_from(id).expect("parçacık numarası aralığı u32'ye sığar")
+    }
+
+    /// Eşitleme öncesinden kalan sıralı numaraları çakışmayacak numaralara
+    /// taşır (ADR 0027). Tohum verilmemişse hiçbir şey yapmaz.
+    pub fn reassign_legacy_ids(&mut self) -> Vec<(u32, u32)> {
+        if !self.ids.is_seeded() {
+            return Vec::new();
+        }
+        let mut moved = Vec::new();
+        for i in 0..self.snippets.len() {
+            let old = self.snippets[i].id;
+            if !crate::ids::SNIPPET_IDS.is_legacy(u64::from(old)) {
+                continue;
+            }
+            let new = self.new_id();
+            self.snippets[i].id = new;
+            moved.push((old, new));
+        }
+        moved
+    }
+
     /// Yeni parçacık; sınıra ulaşıldıysa `None`.
     pub fn add(&mut self, draft: SnippetDraft) -> Option<u32> {
         if self.snippets.len() >= MAX_SNIPPETS {
             return None;
         }
-        let id = self.snippets.iter().map(|s| s.id).max().unwrap_or(0) + 1;
+        let id = self.new_id();
         self.snippets.push(Snippet {
             id,
             name: draft.name,
@@ -470,5 +504,24 @@ mod tests {
         let lib = lib.sanitized();
         assert_eq!(lib.snippets().len(), 1);
         assert_eq!(lib.get(1).expect("var").name(), "iyi");
+    }
+
+    #[test]
+    fn seeded_snippet_ids_and_legacy_reassignment() {
+        let mut lib = SnippetLibrary::default();
+        let old = lib
+            .add(SnippetDraft::new("Disk", "df -h", true).unwrap())
+            .unwrap();
+        assert_eq!(old, 1);
+        lib.set_id_seed(9);
+        let fresh = lib
+            .add(SnippetDraft::new("Bellek", "free -h", true).unwrap())
+            .unwrap();
+        assert!(!crate::ids::SNIPPET_IDS.is_legacy(u64::from(fresh)));
+        let moved = lib.reassign_legacy_ids();
+        assert_eq!(moved.len(), 1);
+        assert_eq!(moved[0].0, old);
+        assert!(lib.get(old).is_none());
+        assert_eq!(lib.get(moved[0].1).unwrap().name(), "Disk");
     }
 }

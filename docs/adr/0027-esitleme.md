@@ -1,0 +1,90 @@
+# ADR 0027: Cihazlar arası eşitleme
+
+Durum: Kabul edildi (2026-12-22). Uygulama aşamalı; aşamalar aşağıda.
+
+## Bağlam
+Hostlar, gruplar, parçacıklar ve kasa (parolalar, anahtarlar) tek cihazda.
+Kullanıcı aynı listeyi birden çok bilgisayarda istiyor (Termius'taki gibi),
+Google Drive üzerinden. Kararlar kullanıcıyla verildi:
+
+1. **Klasör üzerinden.** Uygulama, kullanıcının seçtiği ve başka bir aracın
+   eşitlediği bir klasöre yazar (GNOME Çevrim İçi Hesaplar ile bağlanan Google
+   Drive, Nextcloud, Syncthing, Dropbox…). Doğrudan Drive API yok: Google Cloud
+   projesi, OAuth onayı ve bakım yükü istenmedi; ağ kodu ve jeton saklama da
+   güvenlik yüzeyi olurdu.
+2. **Kasa da eşitlenir**, uçtan uca şifreli: hostlar öbür cihaza anahtarıyla
+   gider.
+3. **Çakışmada son değiştiren kazanır**; kaybeden sürüm "Çakışmalar"
+   listesinde saklanır, geri alınabilir.
+
+## Karar
+
+### Ne eşitlenir
+Kayıtlı hostlar ve bilgileri (grup, etiket, favori, işletim sistemi, port
+yönlendirme), config hostlarının bilgileri (ad üzerinden), gruplar, gizlenen
+config hostları, parçacıklar, kasa (anahtarlar, hostların kimlik bilgileri).
+
+Eşitlenmez: cihaz tercihleri (`settings.toml`: tema, pencere, kayıt
+ayarları), oturum kayıtları (ADR 0024), son bağlanma anı (cihaza özgü),
+oturum geri yükleme, `~/.ssh/config` (dokunulmaz; config hostlarının
+bilgileri ada göre eşleşir, host o cihazın config'inde yoksa görünmez).
+Diskteki anahtar dosyaları gitmez: önce kasaya alınmaları önerilir (ADR 0026).
+
+### Paket
+Her cihaz klasöre yalnızca kendi dosyasını yazar:
+`sshalperen-<cihaz-kimliği>.sync`. Başka cihazların dosyalarını yalnızca
+okur. Böylece iki cihaz hiçbir zaman aynı dosyaya yazmaz; bulut aracının
+"çakışan kopya" dosyaları oluşmaz.
+
+Dosya, kasayla aynı yöntemle şifrelenir (ADR 0007: Argon2id ile ana
+paroladan türetilen anahtar, XChaCha20-Poly1305); yeni şifreleme yazılmaz.
+Açık metin olarak yalnızca biçim sürümü, tuz ve Argon2 parametreleri durur;
+host adları dahil her şey şifreli. Bütün cihazlar aynı ana parolayı kullanır.
+
+İçerik: kayıtların tam listesi; her kaydın son değişme anı; silinen
+kayıtların izleri (kimlik + silinme anı).
+
+### Kimlikler (aşama 1)
+Kayıtlı hostların ve parçacıkların numaraları sıralıydı (1, 2, 3…); iki
+cihazda aynı numara farklı hostlar olurdu. Yeni kayıtlar artık cihaza özgü
+rastgele tohumdan türetilen, çakışmayacak büyüklükte numara alır (hostlar
+2³²–2⁵³, TOML tamsayısına sığar; parçacıklar 2²⁴–2³¹). Tohumu uygulama
+yüklemede verir; `domain` saf kalır. Eski küçük numaralar eşitleme ilk
+açılırken bir kez yeni numaralara taşınır (kasa o an açıktır; kasadaki kimlik
+bilgileri de aynı anda taşınır).
+
+### Değişiklik izleme
+Her değiştirme işlevine zaman damgası eklenmez. Cihaz, son eşitlemede
+gönderdiği durumu (yerel, şifreli kasa dizininde) tutar; eşitleme anında
+bugünkü durumla karşılaştırır: farklı olan kayıt o anın zamanını, kaybolan
+kayıt silinme izini alır. Eşitleme her değişiklikten kısa süre sonra
+çalıştığından zaman yeterince yakındır.
+
+### Birleştirme
+Kayıt kayıt: her kimlik için bütün cihazların sürümleri arasında en son
+değişen kazanır; silinme izi daha yeniyse kayıt silinir. Farklı kayıtlara
+yapılan değişiklikler hep birleşir. Kaybeden ve yerelde de değişmiş sürüm
+"Çakışmalar" listesine (yerel) konur. Silme izleri 90 gün tutulur.
+
+Saat farkı: cihaz saatleri yanlışsa "son değiştiren" yanılabilir; kaybeden
+sürüm Çakışmalar'da kaldığı için veri kaybolmaz.
+
+### Aşamalar
+1. Kimlikler: rastgele yeni numaralar, eski numaraların taşınması.
+2. Paket biçimi, değişiklik izleme, birleştirme (saf `domain` kodu, testli).
+3. Tercihler › Eşitleme: klasör seçimi, "Şimdi eşitle", durum.
+4. Otomatik eşitleme (açılışta, değişiklikten sonra, aralıklarla; klasör
+   izlenir), Çakışmalar listesi.
+
+## Sonuçlar
+- Bulut sağlayıcısına bağımlılık yok; uygulama ağa çıkmaz.
+- Bulut aracı dosyayı geç taşırsa eşitleme de gecikir.
+- Ana parola cihazlarda aynı olmalı; değişirse öbür cihazlar yeni parolayı
+  sorar.
+
+## Seçilmeyenler
+- Doğrudan Google Drive API: bkz. Bağlam.
+- Tek ortak dosya: iki cihaz aynı anda yazınca bulut araçları çakışan kopya
+  üretir, biri kaybolur.
+- Her çakışmada kullanıcıya sormak: kullanıcı istemedi.
+- Açık metin (şifresiz) host listesi: host adları ve adresler hassas.

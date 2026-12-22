@@ -33,6 +33,9 @@ pub trait Versioned: Serialize + DeserializeOwned + Default + Clone {
     fn normalized(self) -> Self {
         self.sanitized()
     }
+    /// Yeni kayıt numaralarının cihaza özgü rastgele tohumu (ADR 0027);
+    /// numaralı kaydı olmayan belgelerde bir şey yapmaz.
+    fn set_id_seed(&mut self, _seed: u64) {}
 }
 
 impl Versioned for Settings {
@@ -64,6 +67,9 @@ impl Versioned for HostLibrary {
     fn normalized(self) -> Self {
         HostLibrary::normalized(self)
     }
+    fn set_id_seed(&mut self, seed: u64) {
+        HostLibrary::set_id_seed(self, seed);
+    }
 }
 
 impl Versioned for SnippetLibrary {
@@ -77,6 +83,9 @@ impl Versioned for SnippetLibrary {
     }
     fn sanitized(self) -> Self {
         SnippetLibrary::sanitized(self)
+    }
+    fn set_id_seed(&mut self, seed: u64) {
+        SnippetLibrary::set_id_seed(self, seed);
     }
 }
 

@@ -104,7 +104,11 @@ iş "ileride" diye koda yarım bırakılmaz; buraya yazılır.
 - [x] Host düzenleyicide "Anahtarlıktan" seçicisinde arama (yüzlerce anahtar)
 - [x] Kasaya alma: ilerleme penceresi (Vazgeç), paralel okuma, ikinci tarama engeli; parolalı .pub'sız eski anahtarlar için anahtar başına parola alanı + ortak parola, uymayanlar için yeniden sorma (ADR 0026 eki)
 - [x] Oturum kayıtları: satıra tıklamak kaydı açar (satırın `activate`i fare tıklamasında gelmiyordu; listenin `row-activated`ine bağlandı); satırdaki ⋯ menüsü kaldırıldı (işlemler panelde)
-- [ ] Eşitleme (Google Drive vb.): uçtan uca şifreli paket, kayıt bazında birleştirme; önce veri modeli (benzersiz kimlikler, silme izleri). Tartışıldı, karar bekliyor
+- Eşitleme (ADR 0027: klasör üzerinden, kasa dahil uçtan uca şifreli, son değiştiren kazanır)
+  - [x] Aşama 1: cihazlar arası çakışmayan kayıt numaraları (hostlar, parçacıklar); eski numaraların taşınması (eşitleme açılırken çağrılacak)
+  - [ ] Aşama 2: paket biçimi, değişiklik izleme, birleştirme
+  - [ ] Aşama 3: Tercihler › Eşitleme (klasör, Şimdi eşitle, durum)
+  - [ ] Aşama 4: otomatik eşitleme, Çakışmalar listesi
 - [x] Arka plan sekmesinde yeni çıktı ya da zil: sekmede mavi nokta (görülünce kalkar); zil çaldığında pencere arkadaysa masaüstü bildirimi (yalnızca sekme adı, içerik yok)
 - [x] Sekmeye ad verme: çift tık, sekmenin sağ tık menüsü (Yeniden adlandır…, Terminalde bul…, Sağa böl, Kapat) ya da ☰; bölme başlığında da görünür, ipucunda sunucunun adı; boşsa sunucunun adına döner (`domain::validate::tab_label`); "Önceki oturumları aç" adları da geri getirir (ADR 0016 eki)
 - [x] Host kartı › "Kopyasını oluştur…": bağlantı, ara sunucu, anahtar dosyası, etiketler, yönlendirmeler, grup ve kasadaki parola/anahtar seçimiyle dolu "Yeni host" paneli (favori ve işletim sistemi alınmaz)
