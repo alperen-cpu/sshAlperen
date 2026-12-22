@@ -49,8 +49,9 @@ enum Outcome {
     Locked {
         private: Secret,
         public_hint: Option<String>,
-        /// Kullanıcının girdiği parola denendi ve uymadı.
-        wrong: bool,
+        /// Kullanıcının girdiği parola denendi ve olmadı: neden
+        /// ("Anahtar parolası yanlış" ya da ssh-keygen'in hatası).
+        wrong: Option<String>,
     },
     /// Okunamadı ya da anahtar değil: neden.
     Failed(String),
@@ -263,13 +264,37 @@ async fn identify(
 ) -> Outcome {
     let mut info = None;
     let mut used_pass = None;
-    if let Some(pass) = &passphrase
-        && let Ok(i) = tools
+    let mut error = None;
+    // Yapıştırırken başa/sona boşluk ya da satır sonu karışmış olabilir:
+    // olduğu gibi olmazsa kırpılmışı da denenir.
+    let candidates: Vec<Secret> = passphrase
+        .iter()
+        .flat_map(|p| {
+            let trimmed = p.expose().trim();
+            let mut v = vec![p.clone()];
+            if trimmed != p.expose() && !trimmed.is_empty() {
+                v.push(Secret::new(trimmed));
+            }
+            v
+        })
+        .collect();
+    for pass in &candidates {
+        match tools
             .inspect(&private, Some(pass), public_hint.as_deref())
             .await
-    {
-        info = Some(i);
-        used_pass = Some(pass.clone());
+        {
+            Ok(i) => {
+                info = Some(i);
+                used_pass = Some(pass.clone());
+                break;
+            }
+            // Yanlış parola dışındaki neden daha bilgilendiricidir; korunur.
+            Err(e) => {
+                if error.is_none() || !ssh_keys::is_wrong_passphrase(&e) {
+                    error = Some(e);
+                }
+            }
+        }
     }
     let info = match info {
         Some(i) => i,
@@ -282,7 +307,7 @@ async fn identify(
         return Outcome::Locked {
             private,
             public_hint,
-            wrong: passphrase.is_some(),
+            wrong: passphrase.map(|_| error.unwrap_or_else(|| "Anahtar okunamadı".into())),
         };
     };
     if let Some((_, id, label)) = existing.iter().find(|(f, _, _)| *f == fp.fingerprint) {
@@ -357,7 +382,7 @@ fn confirm(
         .collect();
     let wrong = scanned
         .iter()
-        .filter(|s| matches!(s.outcome, Outcome::Locked { wrong: true, .. }))
+        .filter(|s| matches!(s.outcome, Outcome::Locked { wrong: Some(_), .. }))
         .count();
     let new_keys = scanned
         .iter()
@@ -380,8 +405,8 @@ fn confirm(
         }
         if wrong > 0 {
             body.push_str(&format!(
-                "{wrong} anahtarın parolası uymadı. Doğru parolayı yazıp yeniden dene; boş \
-                 bıraktıkların dosya yolunda kalır, sonra da alabilirsin."
+                "{wrong} anahtar alınamadı; nedeni alanın başlığında. Parolayı düzeltip \
+                 yeniden dene; boş bıraktıkların dosya yolunda kalır, sonra da alabilirsin."
             ));
         } else {
             body.push_str(&format!(
@@ -393,7 +418,7 @@ fn confirm(
         }
     }
     let title = if wrong > 0 {
-        "Parolası uymayan anahtarlar"
+        "Alınamayan parolalı anahtarlar"
     } else {
         "Diskteki anahtarları kasaya al"
     };
@@ -467,8 +492,12 @@ fn confirm(
                 .map(|n| n.to_string_lossy().into_owned())
                 .unwrap_or_else(|| s.use_.path.clone());
             let mut title = format!("{name} · {} host", s.use_.hosts.len());
-            if matches!(s.outcome, Outcome::Locked { wrong: true, .. }) {
-                title.push_str(" · parola uymadı");
+            if let Outcome::Locked {
+                wrong: Some(why), ..
+            } = &s.outcome
+            {
+                title.push_str(" · ");
+                title.push_str(why);
             }
             let row = adw::PasswordEntryRow::builder()
                 .title(title)
@@ -606,7 +635,7 @@ fn finish(
         // Parolası uymayan varsa: kalan parolalılarla yeniden sor.
         if scanned
             .iter()
-            .any(|s| matches!(s.outcome, Outcome::Locked { wrong: true, .. }))
+            .any(|s| matches!(s.outcome, Outcome::Locked { wrong: Some(_), .. }))
         {
             let rest: Vec<Scanned> = scanned.into_iter().filter(is_locked).collect();
             confirm(&parent, library, vault, retry_tools, rest, toast);

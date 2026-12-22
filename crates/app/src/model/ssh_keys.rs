@@ -136,31 +136,33 @@ impl KeyTools {
                 let (env, token) = server.register(plan);
                 let result = run(&keygen::public_key(&self.programs, &path, true), &env).await;
                 server.unregister(&token);
-                let public = result
-                    .ok()
-                    .as_deref()
-                    .and_then(keygen::parse_public_key)
-                    .ok_or("Anahtar parolası yanlış ya da anahtar okunamadı")?;
+                let out = result.map_err(|e| {
+                    if is_wrong_passphrase(&e) {
+                        "Anahtar parolası yanlış".to_string()
+                    } else {
+                        format!("Anahtar okunamadı: {e}")
+                    }
+                })?;
+                let public = keygen::parse_public_key(&out)
+                    .ok_or("Anahtar okunamadı: genel anahtar çıkarılamadı")?;
                 Some(public)
             }
             None => public_hint.and_then(keygen::parse_public_key),
         };
 
-        // OpenSSH biçiminde genel kısım şifresizdir; eski biçimlerde parmak
-        // izi yalnızca yanındaki `.pub` ile hesaplanabilir.
+        // OpenSSH biçiminde genel kısım şifresizdir; eski biçimlerde (PEM)
+        // parmak izi genel anahtardan, kendi geçici dosyasında hesaplanır.
         let mut fingerprint = self.fingerprint(&path).await;
         if fingerprint.is_none()
             && let Some(public) = &public_key
-        {
-            let mut pub_path = temp.0.clone().into_os_string();
-            pub_path.push(".pub");
-            let written = store::secure_fs::create_private_new(
-                &PathBuf::from(pub_path),
+            && let Ok((pub_path, _pub_temp)) = temp_path("imp-pub")
+            && store::secure_fs::create_private_new(
+                std::path::Path::new(pub_path.as_str()),
                 format!("{public}\n").as_bytes(),
-            );
-            if written.is_ok() {
-                fingerprint = self.fingerprint(&path).await;
-            }
+            )
+            .is_ok()
+        {
+            fingerprint = self.fingerprint(&pub_path).await;
         }
         Ok(KeyInfo {
             fingerprint,
@@ -180,8 +182,9 @@ impl KeyTools {
 /// Komutu kabuksuz çalıştırır; başarılıysa stdout'u döner.
 async fn run(command: &CommandLine, env: &[String]) -> Result<String, String> {
     let launcher = gio::SubprocessLauncher::new(
-        // stdin /dev/null: ssh-keygen terminalden bir şey soramaz.
-        gio::SubprocessFlags::STDOUT_PIPE | gio::SubprocessFlags::STDERR_SILENCE,
+        // stdin /dev/null: ssh-keygen terminalden bir şey soramaz. stderr
+        // yalnızca hata nedenini göstermek için okunur (anahtar içermez).
+        gio::SubprocessFlags::STDOUT_PIPE | gio::SubprocessFlags::STDERR_PIPE,
     );
     for pair in env {
         if let Some((k, v)) = pair.split_once('=') {
@@ -210,9 +213,26 @@ async fn run(command: &CommandLine, env: &[String]) -> Result<String, String> {
         source.remove();
     }
     let ok = process.is_successful();
-    let (stdout, _) = result.map_err(|e| e.to_string())?;
-    ok.then(|| stdout.map(|s| s.to_string()).unwrap_or_default())
-        .ok_or_else(|| "ssh-keygen başarısız oldu".to_string())
+    let (stdout, stderr) = result.map_err(|e| e.to_string())?;
+    if ok {
+        return Ok(stdout.map(|s| s.to_string()).unwrap_or_default());
+    }
+    // ssh-keygen'in son satırı nedeni söyler ("incorrect passphrase…",
+    // "invalid format", "error in libcrypto"…).
+    let reason = stderr
+        .as_deref()
+        .and_then(|e| e.lines().rev().find(|l| !l.trim().is_empty()))
+        .map(|l| l.trim().chars().take(200).collect::<String>())
+        .unwrap_or_else(|| "ssh-keygen başarısız oldu".to_string());
+    Err(reason)
+}
+
+/// `ssh-keygen` hatası yanlış parola mı?
+pub fn is_wrong_passphrase(error: &str) -> bool {
+    let e = error.to_lowercase();
+    e.contains("incorrect passphrase")
+        || e.contains("bad passphrase")
+        || e.contains("parolası yanlış")
 }
 
 /// Kullanıcının seçtiği anahtar dosyasını okur (en fazla 64 KiB); yanında

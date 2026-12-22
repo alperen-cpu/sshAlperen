@@ -57,3 +57,8 @@ bu anahtarların uygulamanın kendisine (şifreli kasaya) alınmasını istedi.
   Uyanlar kasaya parolasıyla birlikte eklenir. Parolası uymayan kalırsa
   pencere yalnızca onlarla, "parola uymadı" işaretiyle yeniden açılır; boş
   bırakılanlar dosya yolunda kalır, sonra alınabilir.
+- Alınamayan anahtarda neden artık `ssh-keygen`in kendi hatasıdır ("parola
+  yanlış" ile "okunamadı: …" ayrılır); hepsine "parola uymadı" denmez.
+  Yapıştırırken parolaya karışan baş/son boşluk ya da satır sonu için kırpılmış
+  hâli de denenir. Eski PEM anahtarların parmak izi, genel anahtarın kendi
+  geçici dosyasından hesaplanır (özel anahtarın yanına `.pub` yazılmaz).
