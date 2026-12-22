@@ -19,7 +19,7 @@ pub const MAX_SNIPPETS: usize = 500;
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Snippet {
-    id: u32,
+    pub(crate) id: u32,
     name: String,
     command: String,
     /// Yazdıktan sonra Enter'a basılsın mı (komut hemen çalışır).
@@ -226,7 +226,7 @@ fn check_command(s: &str) -> Result<String, ValidationError> {
 #[serde(default)]
 pub struct SnippetLibrary {
     pub schema_version: u32,
-    snippets: Vec<Snippet>,
+    pub(crate) snippets: Vec<Snippet>,
     /// Yeni parçacık numaraları (ADR 0027); dosyaya yazılmaz.
     #[serde(skip)]
     ids: crate::ids::IdSource,

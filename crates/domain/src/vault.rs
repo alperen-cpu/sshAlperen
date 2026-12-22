@@ -126,7 +126,7 @@ impl VaultKey {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Credential {
     /// `HostKey::token` (`s:3`, `c:alias`).
-    host: String,
+    pub(crate) host: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub password: Option<Secret>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -155,9 +155,13 @@ pub struct VaultData {
     #[serde(default)]
     pub schema_version: u32,
     #[serde(default)]
-    keys: Vec<VaultKey>,
+    pub(crate) keys: Vec<VaultKey>,
     #[serde(default)]
-    credentials: Vec<Credential>,
+    pub(crate) credentials: Vec<Credential>,
+    /// Eşitleme anahtarı (ADR 0027): paketler bununla şifrelenir. Bu
+    /// cihaza özgü kayıt; kendisi eşitlenmez (klasördeki zarfta durur).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sync_key: Option<Secret>,
 }
 
 impl VaultData {

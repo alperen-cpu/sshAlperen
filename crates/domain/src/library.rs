@@ -284,6 +284,30 @@ impl HostMeta {
     fn is_default(&self) -> bool {
         *self == HostMeta::default()
     }
+
+    /// Eşitlenen kısım (ADR 0027): son bağlanma anı cihaza özgüdür, kasa
+    /// işareti kasadan yeniden hesaplanır.
+    pub(crate) fn shared(&self) -> HostMeta {
+        HostMeta {
+            last_used: None,
+            vault: false,
+            ..self.clone()
+        }
+    }
+
+    /// Eşitlemeden gelen bilgiye bu cihazın son bağlanma anını ve kasa
+    /// işaretini geri koyar.
+    pub(crate) fn with_local(mut self, local: Option<&HostMeta>) -> HostMeta {
+        if let Some(local) = local {
+            self.last_used = local.last_used;
+            self.vault = local.vault;
+        }
+        self
+    }
+
+    pub(crate) fn is_empty(&self) -> bool {
+        self.is_default()
+    }
 }
 
 // --- Uygulamada kayıtlı hostlar ---
@@ -457,7 +481,7 @@ pub struct SavedHost {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     imported_from: Option<String>,
     #[serde(flatten)]
-    meta: HostMeta,
+    pub(crate) meta: HostMeta,
 }
 
 impl SavedHost {
@@ -633,14 +657,14 @@ pub fn prepare_query(query: &str) -> String {
 pub struct HostLibrary {
     pub schema_version: u32,
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    groups: Vec<String>,
+    pub(crate) groups: Vec<String>,
     /// Config hostlarının bilgileri, host adına göre.
-    hosts: BTreeMap<String, HostMeta>,
+    pub(crate) hosts: BTreeMap<String, HostMeta>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    saved: Vec<SavedHost>,
+    pub(crate) saved: Vec<SavedHost>,
     /// Uygulamaya aktarılmış, listede gösterilmeyen config hostları.
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    hidden: Vec<String>,
+    pub(crate) hidden: Vec<String>,
     /// Yeni kayıt numaraları (ADR 0027); dosyaya yazılmaz.
     #[serde(skip)]
     ids: crate::ids::IdSource,
