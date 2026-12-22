@@ -29,6 +29,9 @@ const MAGIC: &[u8; 8] = b"SSHALPV1";
 const SALT_LEN: usize = 16;
 const NONCE_LEN: usize = 24;
 const HEADER_LEN: usize = MAGIC.len() + 12 + SALT_LEN + NONCE_LEN;
+/// Kasa dosyası için üst sınır: her anahtar birkaç KB; binlerce anahtar sığar
+/// (genel 1 MB sınırı 300 civarı RSA anahtarda aşılıyordu).
+pub const MAX_VAULT_SIZE: u64 = 64 * 1024 * 1024;
 /// Ana parola için en az uzunluk (karakter).
 pub const MIN_PASSWORD_CHARS: usize = 8;
 
@@ -133,7 +136,7 @@ impl VaultFile {
     /// açmak gerekmez, içerik çözülmez; yedek, alındığı andaki ana parolayla
     /// açılır. Kopyalanan dosyanın kasa biçiminde olduğu denetlenir.
     pub fn backup_to(&self, dest: &Path) -> Result<(), VaultError> {
-        let bytes = secure_fs::read_private_bytes(&self.path)?
+        let bytes = secure_fs::read_private_bytes_up_to(&self.path, MAX_VAULT_SIZE)?
             .ok_or_else(|| VaultError::Corrupt("kasa dosyası yok".into()))?;
         if bytes.len() < HEADER_LEN + 16 || &bytes[..MAGIC.len()] != MAGIC {
             return Err(VaultError::Corrupt("tanınmayan biçim".into()));
@@ -158,9 +161,9 @@ impl VaultFile {
     /// Yavaştır (Argon2).
     pub fn restore_from(&self, src: &Path, password: &Secret) -> Result<UnlockedVault, VaultError> {
         let mut vault = VaultFile::at(src).unlock(password)?;
-        let bytes = secure_fs::read_private_bytes(src)?
+        let bytes = secure_fs::read_private_bytes_up_to(src, MAX_VAULT_SIZE)?
             .ok_or_else(|| VaultError::Corrupt("yedek dosyası yok".into()))?;
-        if let Some(current) = secure_fs::read_private_bytes(&self.path)? {
+        if let Some(current) = secure_fs::read_private_bytes_up_to(&self.path, MAX_VAULT_SIZE)? {
             secure_fs::write_private_atomic(&self.previous_path(), &current)?;
         }
         secure_fs::write_private_atomic(&self.path, &bytes)?;
@@ -177,7 +180,7 @@ impl VaultFile {
 
     /// Kasayı açar. Yavaştır (Argon2): arayüz iş parçacığında çağrılmamalı.
     pub fn unlock(&self, password: &Secret) -> Result<UnlockedVault, VaultError> {
-        let bytes = secure_fs::read_private_bytes(&self.path)?
+        let bytes = secure_fs::read_private_bytes_up_to(&self.path, MAX_VAULT_SIZE)?
             .ok_or_else(|| VaultError::Corrupt("kasa dosyası yok".into()))?;
         if bytes.len() < HEADER_LEN + 16 || &bytes[..MAGIC.len()] != MAGIC {
             return Err(VaultError::Corrupt("tanınmayan biçim".into()));
@@ -335,6 +338,30 @@ mod tests {
 
     fn file(dir: &tempfile::TempDir) -> VaultFile {
         VaultFile::at(dir.path().join("cfg").join(FILE_NAME)).with_params(FAST)
+    }
+
+    /// Yüzlerce anahtarlı kasa genel 1 MB sınırını aşar; yine de açılmalı.
+    #[test]
+    fn vault_larger_than_one_megabyte_opens() {
+        let dir = tempfile::tempdir().unwrap();
+        let f = file(&dir);
+        let pw = Secret::new("doğru-parola");
+        let mut v = f.create(&pw).unwrap();
+        let big = "A".repeat(4000);
+        for i in 0..400 {
+            v.data.add_key(domain::VaultKey::new(
+                domain::KeyId::new(&format!("{i:04x}")).unwrap(),
+                domain::HostLabel::new(&format!("k{i}")).unwrap(),
+                "ssh-rsa".into(),
+                format!("SHA256:{i}"),
+                String::new(),
+                Secret::new(big.as_str()),
+                None,
+            ));
+        }
+        v.save().unwrap();
+        assert!(std::fs::metadata(f.path()).unwrap().len() > crate::secure_fs::MAX_FILE_SIZE);
+        assert_eq!(f.unlock(&pw).unwrap().data.keys().len(), 400);
     }
 
     #[test]

@@ -60,20 +60,26 @@ pub fn read_private(path: &Path) -> Result<Option<String>, StoreError> {
         })
 }
 
-/// [`read_private`] gibi, ikili içerik için (kasa dosyası).
+/// [`read_private`] gibi, ikili içerik için.
 pub fn read_private_bytes(path: &Path) -> Result<Option<Vec<u8>>, StoreError> {
+    read_private_bytes_up_to(path, MAX_FILE_SIZE)
+}
+
+/// [`read_private_bytes`], belgeye göre üst sınırla: kasa yüzlerce anahtarla
+/// 1 MB'ı geçebilir.
+pub fn read_private_bytes_up_to(path: &Path, limit: u64) -> Result<Option<Vec<u8>>, StoreError> {
     let Some((file, meta)) = open_owned(path)? else {
         return Ok(None);
     };
-    if meta.len() > MAX_FILE_SIZE {
+    if meta.len() > limit {
         return Err(StoreError::TooLarge {
             path: path.into(),
             size: meta.len(),
-            limit: MAX_FILE_SIZE,
+            limit,
         });
     }
     let mut bytes = Vec::new();
-    file.take(MAX_FILE_SIZE + 1)
+    file.take(limit + 1)
         .read_to_end(&mut bytes)
         .map_err(|e| StoreError::io(path, e))?;
     Ok(Some(bytes))
