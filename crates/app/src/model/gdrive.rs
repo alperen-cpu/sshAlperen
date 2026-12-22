@@ -150,14 +150,15 @@ async fn wait_for_code(listener: &gio::SocketListener, state: &str) -> Result<St
         let line = read_request_line(&connection).await;
         let (page, result) = match gdrive::parse_callback(&line) {
             Callback::Code { code, state: got } if got == state => (PAGE_OK, Some(Ok(code))),
-            Callback::Code { .. } | Callback::Other => (PAGE_OTHER, None),
-            Callback::Denied(e) => {
-                tracing::info!("google girişi reddedildi: {e}");
+            Callback::Denied { error, state: got } if got == state => {
+                tracing::info!("google girişi reddedildi: {error}");
                 (
                     PAGE_DENIED,
                     Some(Err("Google girişinde izin verilmedi".to_string())),
                 )
             }
+            // Bu girişe ait olmayan istek: yok sayılır, beklemeye devam.
+            Callback::Code { .. } | Callback::Denied { .. } | Callback::Other => (PAGE_OTHER, None),
         };
         respond(&connection, page).await;
         if let Some(result) = result {

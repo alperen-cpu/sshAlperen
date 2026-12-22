@@ -110,8 +110,9 @@ pub fn base64url(bytes: &[u8]) -> String {
 pub enum Callback {
     /// İzin verildi.
     Code { code: String, state: String },
-    /// Kullanıcı vazgeçti ya da Google hata döndü.
-    Denied(String),
+    /// Kullanıcı vazgeçti ya da Google hata döndü. `state` de denetlenir:
+    /// başka bir yerel program sahte "reddedildi" ile girişi bozamasın.
+    Denied { error: String, state: String },
     /// Bizimle ilgisiz istek (ör. `/favicon.ico`).
     Other,
 }
@@ -139,7 +140,8 @@ pub fn parse_callback(request_line: &str) -> Callback {
         }
     }
     match (code, state, error) {
-        (_, _, Some(e)) => Callback::Denied(e),
+        (_, Some(state), Some(error)) => Callback::Denied { error, state },
+        (_, None, Some(_)) => Callback::Other,
         (Some(code), Some(state), None) if !code.is_empty() => Callback::Code { code, state },
         _ => Callback::Other,
     }
@@ -345,7 +347,14 @@ mod tests {
         );
         assert_eq!(
             parse_callback("GET /?error=access_denied&state=s1 HTTP/1.1"),
-            Callback::Denied("access_denied".into())
+            Callback::Denied {
+                error: "access_denied".into(),
+                state: "s1".into()
+            }
+        );
+        assert_eq!(
+            parse_callback("GET /?error=access_denied HTTP/1.1"),
+            Callback::Other
         );
         assert_eq!(parse_callback("GET /favicon.ico HTTP/1.1"), Callback::Other);
         assert_eq!(
