@@ -107,7 +107,7 @@ iş "ileride" diye koda yarım bırakılmaz; buraya yazılır.
 - Eşitleme (ADR 0027: klasör üzerinden, kasa dahil uçtan uca şifreli, son değiştiren kazanır)
   - [x] Aşama 1: cihazlar arası çakışmayan kayıt numaraları (hostlar, parçacıklar); eski numaraların taşınması (eşitleme açılırken çağrılacak)
   - [x] Aşama 2: paket biçimi (eşitleme anahtarı zarfı, cihaz paketleri, yerel son durum), değişiklik izleme, birleştirme
-  - [ ] Aşama 3: Tercihler › Eşitleme (klasör, Şimdi eşitle, durum)
+  - [x] Aşama 3: Tercihler › Eşitleme (klasör seç ve aç/katıl, Şimdi eşitle, durum, kapat); eski numaralar açılırken taşınır; ana parola değişince zarf yeniden yazılır
   - [ ] Aşama 4: otomatik eşitleme, Çakışmalar listesi
 - [x] Arka plan sekmesinde yeni çıktı ya da zil: sekmede mavi nokta (görülünce kalkar); zil çaldığında pencere arkadaysa masaüstü bildirimi (yalnızca sekme adı, içerik yok)
 - [x] Sekmeye ad verme: çift tık, sekmenin sağ tık menüsü (Yeniden adlandır…, Terminalde bul…, Sağa böl, Kapat) ya da ☰; bölme başlığında da görünür, ipucunda sunucunun adı; boşsa sunucunun adına döner (`domain::validate::tab_label`); "Önceki oturumları aç" adları da geri getirir (ADR 0016 eki)

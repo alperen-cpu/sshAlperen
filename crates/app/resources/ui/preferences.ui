@@ -446,6 +446,56 @@
                         </child>
 
                         <child>
+                          <object class="AdwPreferencesGroup" id="sync_group">
+                            <property name="title">EŞİTLEME</property>
+                            <property name="description">Hostlar, parçacıklar ve kasa başka bilgisayarlarla Google Drive, Nextcloud ya da Syncthing klasörü üzerinden eşitlenir. Klasöre yalnızca şifreli dosyalar yazılır.</property>
+                            <child>
+                              <object class="AdwActionRow" id="sync_folder_row">
+                                <property name="title">Klasör</property>
+                                <child>
+                                  <object class="GtkButton" id="sync_folder_button">
+                                    <property name="label">Seç…</property>
+                                    <property name="valign">center</property>
+                                    <style>
+                                      <class name="prefs-button"/>
+                                    </style>
+                                  </object>
+                                </child>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="AdwActionRow" id="sync_status_row">
+                                <property name="title">Durum</property>
+                                <child>
+                                  <object class="GtkButton" id="sync_now_button">
+                                    <property name="label">Şimdi eşitle</property>
+                                    <property name="valign">center</property>
+                                    <style>
+                                      <class name="prefs-button"/>
+                                    </style>
+                                  </object>
+                                </child>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="AdwActionRow" id="sync_off_row">
+                                <property name="title">Eşitlemeyi kapat</property>
+                                <property name="subtitle">Hostlar bu bilgisayarda kalır; klasördeki bu bilgisayarın dosyası silinir</property>
+                                <child>
+                                  <object class="GtkButton" id="sync_off_button">
+                                    <property name="label">Kapat</property>
+                                    <property name="valign">center</property>
+                                    <style>
+                                      <class name="prefs-button"/>
+                                    </style>
+                                  </object>
+                                </child>
+                              </object>
+                            </child>
+                          </object>
+                        </child>
+
+                        <child>
                           <object class="AdwPreferencesGroup" id="updates_group">
                             <property name="title">GÜNCELLEMELER</property>
                             <child>

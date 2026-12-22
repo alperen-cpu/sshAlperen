@@ -84,6 +84,22 @@ sürüm Çakışmalar'da kaldığı için veri kaybolmaz.
 4. Otomatik eşitleme (açılışta, değişiklikten sonra, aralıklarla; klasör
    izlenir), Çakışmalar listesi.
 
+### Aşama 3 uygulaması
+- Cihaz ayarı (`settings.toml` › `sync`): klasör, cihaz kimliği (16
+  onaltılık rakam, açılırken rastgele), son eşitleme anı. Eşitlenmez.
+- Açma: klasörde zarf varsa "katıl" (zarfı açan parola sorulur), yoksa bu
+  kasanın ana parolası doğrulanır ve yeni anahtar üretilir. Anahtar kasaya
+  yazılır; eski numaralar taşınır; ilk tur hemen çalışır.
+- İlk turda (son durum yok) yerel kayıtlar en eski anla damgalanır: klasörde
+  aynı kaydın sürümü varsa o kazanır, çakışma sayılmaz; yalnız bu cihazda
+  olanlar eklenir.
+- Tur sırası: anlık görüntü → (iş parçacığında) karşılaştır, oku, birleştir →
+  okurken yerelde değişiklik olduysa baştan → yerel belgelere uygula ve hemen
+  kaydet → bu cihazın paketi ve son durum. Arada kapanırsa sonraki tur yerel
+  belgeleri yeniden görür; veri kaybolmaz.
+- Kapatma: bu cihazın paketi klasörden, son durum ve anahtar cihazdan silinir;
+  hostlar yerinde kalır.
+
 ## Sonuçlar
 - Bulut sağlayıcısına bağımlılık yok; uygulama ağa çıkmaz.
 - Bulut aracı dosyayı geç taşırsa eşitleme de gecikir.

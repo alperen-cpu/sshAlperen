@@ -68,6 +68,7 @@ impl From<VaultError> for SyncError {
 }
 
 /// Eşitleme anahtarı. Bırakılınca bellekten silinir.
+#[derive(Clone)]
 pub struct SyncKey(Zeroizing<[u8; KEY_LEN]>);
 
 impl std::fmt::Debug for SyncKey {
@@ -268,6 +269,13 @@ impl SyncFolder {
         Ok(())
     }
 
+    /// Bu cihazın paketini siler (eşitleme kapatılınca). Kayıtları öbür
+    /// cihazların paketlerine zaten geçmiştir.
+    pub fn remove_state(&self, device: &str) -> Result<(), SyncError> {
+        secure_fs::remove_private(&self.dir.join(Self::package_name(device)))?;
+        Ok(())
+    }
+
     /// Öbür cihazların paketleri. Okunamayanlar ayrıca döner (eşitlemeyi
     /// durdurmaz; kullanıcıya gösterilir).
     pub fn read_others(
@@ -416,5 +424,87 @@ mod tests {
         assert_eq!(base.load(&key).unwrap().unwrap(), state("aaaa"));
         let other = SyncKey::generate().unwrap();
         assert!(base.load(&other).is_err());
+    }
+
+    /// Uygulamadaki tur (`app::model::sync_service`) ile aynı adımlar.
+    fn round(
+        folder: &SyncFolder,
+        base: &LocalBase,
+        device: &str,
+        key: &SyncKey,
+        lib: &domain::HostLibrary,
+        now: u64,
+    ) -> domain::HostLibrary {
+        let snippets = domain::SnippetLibrary::default();
+        let vault = domain::VaultData::default();
+        let current = domain::sync::snapshot(lib, &snippets, &vault);
+        let (mine, changed) = match base.load(key).unwrap() {
+            Some(b) => domain::sync::track(&b, &current, now),
+            None => (
+                domain::sync::track(&SyncState::new(device), &current, 1).0,
+                Default::default(),
+            ),
+        };
+        let (others, bad) = folder.read_others(key, device).unwrap();
+        assert!(bad.is_empty());
+        let merged = domain::sync::merge(&mine, &others, &changed, now);
+        let (lib, _, _) = domain::sync::apply(&merged.state.snapshot(), lib, &snippets, &vault);
+        folder.write_state(key, &merged.state).unwrap();
+        base.save(key, &merged.state).unwrap();
+        lib
+    }
+
+    fn labels(lib: &domain::HostLibrary) -> Vec<String> {
+        let mut v: Vec<String> = lib
+            .saved_hosts()
+            .iter()
+            .filter_map(|h| h.connection().map(|c| c.label.to_string()))
+            .collect();
+        v.sort();
+        v
+    }
+
+    fn add(lib: &mut domain::HostLibrary, label: &str) -> u64 {
+        let conn = domain::library::HostDraft {
+            label: label.into(),
+            hostname: format!("{label}.example"),
+            ..Default::default()
+        }
+        .validate()
+        .unwrap();
+        lib.add_saved(conn, Default::default())
+    }
+
+    #[test]
+    fn two_devices_converge() {
+        let shared = tempfile::tempdir().unwrap();
+        let local = tempfile::tempdir().unwrap();
+        let folder = SyncFolder::new(shared.path());
+        let key = SyncKey::generate().unwrap();
+        let (base_a, base_b) = (
+            LocalBase::at(local.path().join("a.bin")),
+            LocalBase::at(local.path().join("b.bin")),
+        );
+        let mut a = domain::HostLibrary::default();
+        a.set_id_seed(11);
+        let web = add(&mut a, "web");
+        let mut b = domain::HostLibrary::default();
+        b.set_id_seed(22);
+        add(&mut b, "db");
+
+        // A ilk açar, B katılır; A bir tur daha: ikisinde de iki host.
+        a = round(&folder, &base_a, "aa", &key, &a, 100);
+        b = round(&folder, &base_b, "bb", &key, &b, 110);
+        a = round(&folder, &base_a, "aa", &key, &a, 120);
+        assert_eq!(labels(&a), ["db", "web"]);
+        assert_eq!(labels(&b), ["db", "web"]);
+
+        // A siler; B'ye silme ulaşır, B'nin eski kaydı geri getirmez.
+        a.remove_saved(web);
+        a = round(&folder, &base_a, "aa", &key, &a, 200);
+        b = round(&folder, &base_b, "bb", &key, &b, 210);
+        a = round(&folder, &base_a, "aa", &key, &a, 220);
+        assert_eq!(labels(&a), ["db"]);
+        assert_eq!(labels(&b), ["db"]);
     }
 }

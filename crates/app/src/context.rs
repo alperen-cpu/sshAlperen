@@ -11,7 +11,7 @@ use domain::session::choose_shell;
 use crate::model::askpass::AskpassServer;
 use crate::model::{
     HostsService, LibraryService, ReachService, SessionsService, SettingsService, SnippetService,
-    VaultService,
+    SyncService, VaultService,
 };
 
 #[derive(Debug)]
@@ -26,6 +26,8 @@ pub struct AppContext {
     pub snippets: SnippetService,
     /// Kapanışta açık olan oturumlar (ADR 0016).
     pub sessions: SessionsService,
+    /// Cihazlar arası eşitleme (ADR 0027).
+    pub sync: SyncService,
     /// Kasadaki parolaları ssh'ye veren köprü; açılamadıysa `None` (ADR 0008).
     pub askpass: Option<Rc<AskpassServer>>,
     pub programs: Programs,
@@ -67,11 +69,14 @@ impl AppContext {
         let shell = choose_shell(std::env::var("SHELL").ok().as_deref(), &etc_shells);
 
         tracing::debug!(ssh, shell, "programlar seçildi");
+        let vault = VaultService::load();
+        let sync = SyncService::new(&settings, &library, &snippets, &vault);
         Self {
             settings,
             hosts: HostsService::default(),
             library,
-            vault: VaultService::load(),
+            vault,
+            sync,
             reach: ReachService::default(),
             snippets,
             sessions,

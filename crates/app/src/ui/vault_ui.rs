@@ -24,7 +24,7 @@ pub enum Outcome {
     Cancelled,
 }
 
-fn password_row(title: &str) -> adw::PasswordEntryRow {
+pub(crate) fn password_row(title: &str) -> adw::PasswordEntryRow {
     adw::PasswordEntryRow::builder()
         .title(title)
         .activates_default(true)
@@ -32,7 +32,7 @@ fn password_row(title: &str) -> adw::PasswordEntryRow {
 }
 
 /// Her alan ayrı çerçeveli kutu (tuvalde .fld).
-fn fields(rows: &[&adw::PasswordEntryRow]) -> gtk::ListBox {
+pub(crate) fn fields(rows: &[&adw::PasswordEntryRow]) -> gtk::ListBox {
     let list = gtk::ListBox::builder()
         .selection_mode(gtk::SelectionMode::None)
         .css_classes(["dialog-fields"])

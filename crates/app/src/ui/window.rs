@@ -2611,12 +2611,14 @@ impl Window {
         let entries = [
             gio::ActionEntry::builder(win::PREFERENCES)
                 .activate(|w: &Self, _, _| {
-                    PreferencesDialog::new(&w.ctx().settings, &w.ctx().vault).present(Some(w));
+                    PreferencesDialog::new(&w.ctx().settings, &w.ctx().vault, &w.ctx().sync)
+                        .present(Some(w));
                 })
                 .build(),
             gio::ActionEntry::builder(win::PREFERENCES_VAULT)
                 .activate(|w: &Self, _, _| {
-                    let dialog = PreferencesDialog::new(&w.ctx().settings, &w.ctx().vault);
+                    let dialog =
+                        PreferencesDialog::new(&w.ctx().settings, &w.ctx().vault, &w.ctx().sync);
                     dialog.present(Some(w));
                     dialog.show_vault_section();
                 })

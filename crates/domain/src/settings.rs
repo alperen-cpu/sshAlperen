@@ -17,6 +17,7 @@ pub struct Settings {
     pub hosts: HostSettings,
     pub vault: VaultSettings,
     pub session_log: SessionLogSettings,
+    pub sync: SyncSettings,
 }
 
 impl Settings {
@@ -42,6 +43,7 @@ impl Settings {
             .filter(|f| !f.is_empty() && f.len() <= 200 && !f.chars().any(char::is_control));
         self.vault.auto_lock_minutes = VaultSettings::nearest_choice(self.vault.auto_lock_minutes);
         self.session_log.keep_days = SessionLogSettings::nearest_choice(self.session_log.keep_days);
+        self.sync = self.sync.sanitized();
         self
     }
 }
@@ -56,7 +58,51 @@ impl Default for Settings {
             hosts: HostSettings::default(),
             vault: VaultSettings::default(),
             session_log: SessionLogSettings::default(),
+            sync: SyncSettings::default(),
         }
+    }
+}
+
+/// Cihazlar arası eşitleme (ADR 0027). Bu ayarlar cihaza özgüdür, eşitlenmez.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SyncSettings {
+    /// Eşitleme klasörü (mutlak yol); `None`: eşitleme kapalı.
+    pub folder: Option<String>,
+    /// Bu cihazın kimliği (paket dosyasının adında); eşitleme açılırken üretilir.
+    pub device: Option<String>,
+    /// Son başarılı eşitlemenin anı (Unix saniyesi).
+    pub last_sync: Option<u64>,
+}
+
+impl SyncSettings {
+    /// Cihaz kimliğinin en büyük uzunluğu.
+    pub const MAX_DEVICE_LEN: usize = 32;
+
+    /// Eşitleme açık mı (klasör ve cihaz kimliği geçerli)?
+    pub fn is_enabled(&self) -> bool {
+        self.folder.is_some() && self.device.is_some()
+    }
+
+    /// Cihaz kimliği yalnızca küçük harf onaltılık rakamlardır (dosya adında
+    /// kullanılır); klasör mutlak, denetim karaktersiz bir yol olmalıdır.
+    /// Biri geçersizse eşitleme kapalı sayılır.
+    pub fn sanitized(mut self) -> Self {
+        self.folder = self
+            .folder
+            .filter(|f| f.starts_with('/') && f.len() <= 4096 && !f.chars().any(char::is_control));
+        self.device = self.device.filter(|d| Self::is_device_id(d));
+        if self.folder.is_none() || self.device.is_none() {
+            self.folder = None;
+            self.device = None;
+        }
+        self
+    }
+
+    pub fn is_device_id(id: &str) -> bool {
+        !id.is_empty()
+            && id.len() <= Self::MAX_DEVICE_LEN
+            && id.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
     }
 }
 
@@ -272,5 +318,25 @@ mod tests {
             TerminalSettings::MAX_SCROLLBACK
         );
         assert_eq!(s.terminal.font, None);
+    }
+
+    #[test]
+    fn sync_settings_reject_bad_values() {
+        let ok = SyncSettings {
+            folder: Some("/home/a/Drive/ssh".into()),
+            device: Some("0a1b2c".into()),
+            last_sync: None,
+        };
+        assert!(ok.clone().sanitized().is_enabled());
+        let bad_device = SyncSettings {
+            device: Some("../x".into()),
+            ..ok.clone()
+        };
+        assert_eq!(bad_device.sanitized(), SyncSettings::default());
+        let relative = SyncSettings {
+            folder: Some("Drive".into()),
+            ..ok
+        };
+        assert!(!relative.sanitized().is_enabled());
     }
 }

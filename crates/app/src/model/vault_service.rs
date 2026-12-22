@@ -14,6 +14,7 @@
 //! hızlıdır; anahtar zaten türetilmiştir).
 
 use std::cell::{Cell, OnceCell, RefCell};
+use std::rc::Rc;
 use std::sync::OnceLock;
 use std::time::Duration;
 
@@ -23,6 +24,19 @@ use gtk::glib::subclass::Signal;
 use gtk::prelude::*;
 use gtk::subclass::prelude::*;
 use store::vault::{UnlockedVault, VaultError, VaultFile};
+
+/// Ana parola değişince çağrılanlar (yeni parolayla): eşitleme zarfı
+/// yeniden yazılır (ADR 0027).
+type PasswordHook = Rc<dyn Fn(&Secret)>;
+
+#[derive(Default)]
+pub struct PasswordHooks(Vec<PasswordHook>);
+
+impl std::fmt::Debug for PasswordHooks {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "PasswordHooks({})", self.0.len())
+    }
+}
 
 mod imp {
     use super::*;
@@ -43,6 +57,7 @@ mod imp {
         pub last_activity: Cell<i64>,
         /// Otomatik kilit sayacı; yalnızca süre seçiliyken çalışır.
         pub auto_lock_timer: RefCell<Option<glib::SourceId>>,
+        pub password_hooks: RefCell<PasswordHooks>,
     }
 
     #[glib::object_subclass]
@@ -281,6 +296,10 @@ impl VaultService {
         .map_err(|_| "Parola değiştirilemedi".to_string())?;
         self.imp().unlocked.replace(Some(vault));
         result.map_err(|e| message(&e))?;
+        let hooks = self.imp().password_hooks.borrow().0.clone();
+        for hook in hooks {
+            hook(&remembered);
+        }
         // Hatırlanıyorsa anahtarlıktaki parola da yenilenir.
         if let Some(path) = self.path()
             && super::keyring::load(&path).await.is_some()
@@ -288,6 +307,21 @@ impl VaultService {
             super::keyring::save(&path, &remembered).await?;
         }
         Ok(())
+    }
+
+    /// Ana parola değişince `f` yeni parolayla çağrılır.
+    pub fn connect_password_changed(&self, f: impl Fn(&Secret) + 'static) {
+        self.imp().password_hooks.borrow_mut().0.push(Rc::new(f));
+    }
+
+    /// Parola kasayı açıyor mu? (Kasanın açık kopyasına dokunmaz.)
+    pub async fn verify_password(&self, password: Secret) -> bool {
+        let Some(file) = self.file().cloned() else {
+            return false;
+        };
+        gtk::gio::spawn_blocking(move || file.unlock(&password).is_ok())
+            .await
+            .unwrap_or(false)
     }
 
     fn path(&self) -> Option<std::path::PathBuf> {

@@ -13,8 +13,8 @@ use adw::subclass::prelude::*;
 use domain::settings::{ColorScheme, SessionLogSettings, TerminalSettings, VaultSettings};
 use gtk::{glib, pango};
 
-use super::vault_ui;
-use crate::model::{SettingsService, VaultService};
+use super::{sync_ui, vault_ui};
+use crate::model::{SettingsService, SyncService, VaultService};
 
 /// Kaydırma geçmişi düğmelerinin adımı.
 const SCROLLBACK_STEP: u32 = 1000;
@@ -52,6 +52,20 @@ mod imp {
         pub vault_group: TemplateChild<adw::PreferencesGroup>,
         #[template_child]
         pub updates_group: TemplateChild<adw::PreferencesGroup>,
+        #[template_child]
+        pub sync_group: TemplateChild<adw::PreferencesGroup>,
+        #[template_child]
+        pub sync_folder_row: TemplateChild<adw::ActionRow>,
+        #[template_child]
+        pub sync_folder_button: TemplateChild<gtk::Button>,
+        #[template_child]
+        pub sync_status_row: TemplateChild<adw::ActionRow>,
+        #[template_child]
+        pub sync_now_button: TemplateChild<gtk::Button>,
+        #[template_child]
+        pub sync_off_row: TemplateChild<adw::ActionRow>,
+        #[template_child]
+        pub sync_off_button: TemplateChild<gtk::Button>,
         #[template_child]
         pub vault_state_row: TemplateChild<adw::ActionRow>,
         #[template_child]
@@ -109,6 +123,7 @@ mod imp {
 
         pub service: OnceCell<SettingsService>,
         pub vault: OnceCell<VaultService>,
+        pub sync: OnceCell<SyncService>,
         pub scrollback: std::cell::Cell<u32>,
         /// Listeden seçilince kaydırma sürerken kaydırma olayı seçimi değiştirmesin.
         pub scrolling_to: std::cell::Cell<bool>,
@@ -141,16 +156,18 @@ glib::wrapper! {
 }
 
 impl PreferencesDialog {
-    pub fn new(service: &SettingsService, vault: &VaultService) -> Self {
+    pub fn new(service: &SettingsService, vault: &VaultService, sync: &SyncService) -> Self {
         let dialog: Self = glib::Object::new();
         let _ = dialog.imp().service.set(service.clone());
         let _ = dialog.imp().vault.set(vault.clone());
+        let _ = dialog.imp().sync.set(sync.clone());
         dialog.setup_font_filter();
         dialog.setup_sections();
         // Önce mevcut değerler, sonra olay bağlama: yükleme değişiklik sayılmasın.
         dialog.load_values();
         dialog.connect_handlers();
         dialog.setup_vault();
+        dialog.setup_sync();
         dialog
     }
 
@@ -273,6 +290,109 @@ impl PreferencesDialog {
         imp.vault_forget_button.set_visible(remembered);
     }
 
+    fn sync(&self) -> &SyncService {
+        self.imp()
+            .sync
+            .get()
+            .expect("PreferencesDialog::new eşitlemeyi ayarlar")
+    }
+
+    /// EŞİTLEME bölümü (ADR 0027): klasör, durum ve "Şimdi eşitle", kapatma.
+    fn setup_sync(&self) {
+        let imp = self.imp();
+        self.sync().connect_changed(glib::clone!(
+            #[weak(rename_to = dialog)]
+            self,
+            move |_| dialog.refresh_sync()
+        ));
+        self.vault().connect_changed(glib::clone!(
+            #[weak(rename_to = dialog)]
+            self,
+            move |_| dialog.refresh_sync()
+        ));
+        imp.sync_folder_button.connect_clicked(glib::clone!(
+            #[weak(rename_to = dialog)]
+            self,
+            move |_| {
+                let owner = dialog.clone();
+                sync_ui::enable(&dialog, dialog.sync(), move |result| {
+                    owner.sync_finished(result);
+                });
+            }
+        ));
+        imp.sync_now_button.connect_clicked(glib::clone!(
+            #[weak(rename_to = dialog)]
+            self,
+            move |_| {
+                glib::spawn_future_local(async move {
+                    let result = dialog.sync().sync_now().await;
+                    dialog.sync_finished(result);
+                });
+            }
+        ));
+        imp.sync_off_button.connect_clicked(glib::clone!(
+            #[weak(rename_to = dialog)]
+            self,
+            move |_| {
+                let owner = dialog.clone();
+                sync_ui::disable(&dialog, dialog.sync(), move || {
+                    owner.toast("Eşitleme kapatıldı");
+                });
+            }
+        ));
+        self.refresh_sync();
+    }
+
+    fn sync_finished(&self, result: Result<crate::model::sync_service::Report, String>) {
+        match result {
+            Ok(report) if report.conflicts > 0 => self.toast(&format!(
+                "Eşitlendi; {} değişikliğin yerine başka bilgisayarın daha yeni sürümü geçti",
+                report.conflicts
+            )),
+            Ok(_) => self.toast("Eşitlendi"),
+            Err(e) => self.toast(&e),
+        }
+    }
+
+    fn refresh_sync(&self) {
+        let imp = self.imp();
+        let sync = self.sync();
+        let settings = sync.sync_settings();
+        let enabled = settings.is_enabled();
+        let unlocked = self.vault().is_unlocked();
+        imp.sync_folder_row.set_subtitle(&match &settings.folder {
+            Some(folder) if enabled => glib::markup_escape_text(folder).to_string(),
+            _ => "Seçilmedi — Google Drive (GNOME Çevrim İçi Hesaplar), Nextcloud ya da                   Syncthing klasörü"
+                .to_string(),
+        });
+        imp.sync_folder_button
+            .set_label(if enabled { "Değiştir…" } else { "Seç…" });
+        imp.sync_folder_button
+            .set_sensitive(unlocked && !sync.is_running());
+        imp.sync_status_row.set_visible(enabled);
+        imp.sync_off_row.set_visible(enabled);
+        let status = if sync.is_running() {
+            "Eşitleniyor…".to_string()
+        } else if !unlocked {
+            "Kasa kilitli; eşitlemek için kilidi aç".to_string()
+        } else if let Some(problem) = sync.problem() {
+            problem
+        } else {
+            match settings.last_sync {
+                Some(at) => format!("Son eşitleme: {}", format_time(at)),
+                None => "Henüz eşitlenmedi".to_string(),
+            }
+        };
+        imp.sync_status_row
+            .set_subtitle(&glib::markup_escape_text(&status));
+        imp.sync_now_button
+            .set_sensitive(enabled && unlocked && !sync.is_running());
+        if !unlocked && !enabled {
+            imp.sync_folder_row
+                .set_subtitle("Kasa kilitli; eşitleme kasayı da taşıdığı için önce kilidi aç");
+        }
+    }
+
     fn service(&self) -> &SettingsService {
         self.imp()
             .service
@@ -289,13 +409,14 @@ impl PreferencesDialog {
         ]
     }
 
-    fn groups(&self) -> [adw::PreferencesGroup; 5] {
+    fn groups(&self) -> [adw::PreferencesGroup; 6] {
         let imp = self.imp();
         [
             imp.appearance_group.get(),
             imp.terminal_group.get(),
             imp.hosts_group.get(),
             imp.vault_group.get(),
+            imp.sync_group.get(),
             imp.updates_group.get(),
         ]
     }
@@ -312,6 +433,7 @@ impl PreferencesDialog {
             ("⌨", "Terminal"),
             ("▤", "Hostlar"),
             ("⚿", "Kasa"),
+            ("⇄", "Eşitleme"),
             ("⇩", "Güncellemeler"),
         ];
         for (glyph, title) in sections {
@@ -688,4 +810,14 @@ impl PreferencesDialog {
         };
         self.service().update(|s| s.terminal.font = font);
     }
+}
+
+/// Unix saniyesini yerel saatle "22.12.2026 14:05" biçiminde yazar.
+fn format_time(at: u64) -> String {
+    i64::try_from(at)
+        .ok()
+        .and_then(|t| glib::DateTime::from_unix_local(t).ok())
+        .and_then(|d| d.format("%d.%m.%Y %H:%M").ok())
+        .map(|s| s.to_string())
+        .unwrap_or_default()
 }

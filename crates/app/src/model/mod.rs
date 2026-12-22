@@ -20,6 +20,7 @@ pub mod sftp;
 mod signals;
 mod snippet_service;
 pub mod ssh_keys;
+pub mod sync_service;
 pub mod updates;
 mod vault_service;
 
@@ -31,6 +32,7 @@ pub use session_request::SessionRequest;
 pub use sessions_service::SessionsService;
 pub use settings_service::SettingsService;
 pub use snippet_service::SnippetService;
+pub use sync_service::SyncService;
 pub use vault_service::VaultService;
 
 /// GLib'in varsayılan ana bağlamını kullanan testler aynı anda koşamaz

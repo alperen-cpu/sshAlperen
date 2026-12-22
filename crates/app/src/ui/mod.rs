@@ -26,6 +26,7 @@ mod sftp_page;
 mod snippet_presets_dialog;
 mod snippets_page;
 mod snippets_popover;
+mod sync_ui;
 mod tab_strip;
 mod terminal_page;
 mod update_banner;
