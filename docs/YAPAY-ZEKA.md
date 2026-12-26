@@ -222,7 +222,7 @@ Ayrıntılı kararlar: [ADR 0029](adr/0029-yapay-zeka-erisimi.md),
 |---|---|
 | Araçta `sshalperen` hiç görünmüyor | Aracı tamamen kapatıp aç. JSON'da virgül ya da parantez hatası olmadığını, yolun tam ve doğru olduğunu denetle. |
 | `claude: command not found` | Masaüstü uygulaması yolunu kullan ([Kurulum](#claude-masaüstü-uygulaması)). |
-| "sshAlperen'e ulaşılamadı" | sshAlperen'i aç, **Yapay zekâ erişimi**nin açık olduğuna bak. |
+| "sshAlperen'e ulaşılamadı" | sshAlperen'i aç, **Yapay zekâ erişimi**nin açık olduğuna bak. İkisi de tamamsa ve sürümün 0.3.22 ya da daha eskiyse güncelle: o sürümler Claude masaüstünden uygulamayı bulamaz. |
 | "İzinli host yok" / "Bu host izinli değil ya da yok" | **İzinli hostlar**'dan hostu işaretle. |
 | "Kasa kilitli" | Uygulamada kasanın kilidini aç, isteği yinele. |
 | "Yasak komut (…)" | Bilinçli engel. Gerekliyse kendi terminalinde çalıştır. |

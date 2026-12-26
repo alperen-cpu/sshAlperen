@@ -15,7 +15,9 @@ bozar. Araçlar dış programlarla MCP (Model Context Protocol) ile konuşur.
 **Köprü.** `sshalperen mcp`, stdin/stdout'ta MCP konuşan küçük bir kiptir
 (GTK başlatılmaz). Araç bunu kendisi başlatır; köprü isteği açık uygulamaya
 Unix soketiyle iletir. Kararı, bağlantıyı ve kaydı **uygulama** yapar; köprüde
-yetki yoktur. Ağ dinleyicisi açılmaz.
+yetki yoktur. Ağ dinleyicisi açılmaz. Araç köprüyü `XDG_RUNTIME_DIR` olmadan
+başlatabilir (Claude masaüstü öyle yapar); soket o zaman `/run/user/<uid>`
+altında aranır, dizin kullanıcının değilse ya da başkasına açıksa aranmaz.
 
 **Araçlar.** `host_listele` (yalnızca izin verilen hostlar) ve
 `komut_calistir` (host kimliği, komut, süre). Dosya aktarımı sonradan eklendi

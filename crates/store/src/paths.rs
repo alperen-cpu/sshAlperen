@@ -1,5 +1,6 @@
 //! Standart dosya konumları (XDG Base Directory).
 
+use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
 
 use crate::StoreError;
@@ -44,13 +45,26 @@ pub fn data_dir() -> Result<PathBuf, StoreError> {
 }
 
 /// Oturum süresince yaşayan dosyalar (ssh bağlantı paylaşım soketleri):
-/// `$XDG_RUNTIME_DIR/sshalperen`. Değişken yoksa ya da göreliyse `None`;
-/// `/tmp` gibi paylaşılan bir dizine düşülmez.
+/// `$XDG_RUNTIME_DIR/sshalperen`. Değişken yoksa ya da göreliyse systemd'nin
+/// kullanıcı dizinine (`/run/user/<uid>`) bakılır: Claude masaüstü, köprüyü
+/// (`sshalperen mcp`) bu değişken olmadan başlatır. O da yoksa `None`; `/tmp`
+/// gibi paylaşılan bir dizine düşülmez.
 pub fn runtime_dir() -> Option<PathBuf> {
+    let uid = rustix::process::getuid().as_raw();
     std::env::var_os("XDG_RUNTIME_DIR")
         .map(PathBuf::from)
         .filter(|p| p.is_absolute())
+        .or_else(|| {
+            let dir = PathBuf::from(format!("/run/user/{uid}"));
+            is_private_dir(&dir, uid).then_some(dir)
+        })
         .map(|p| p.join(APP_DIR))
+}
+
+/// Gerçek (bağlantı olmayan), bu kullanıcıya ait ve başkasına kapalı dizin mi?
+fn is_private_dir(dir: &Path, uid: u32) -> bool {
+    dir.symlink_metadata()
+        .is_ok_and(|m| m.is_dir() && m.uid() == uid && m.mode() & 0o077 == 0)
 }
 
 /// Yapay zekâ köprüsünün soketi (ADR 0029). Köprü ayrı bir süreçtir ve
@@ -89,5 +103,23 @@ mod tests {
             resolve_config_dir(None, None),
             Err(StoreError::NoHome)
         ));
+    }
+
+    #[test]
+    fn runtime_fallback_must_be_private() {
+        use std::os::unix::fs::{PermissionsExt, symlink};
+        let base = tempfile::tempdir().unwrap();
+        let uid = rustix::process::getuid().as_raw();
+        let dir = base.path().join("d");
+        std::fs::create_dir(&dir).unwrap();
+        let mode = |m| std::fs::set_permissions(&dir, std::fs::Permissions::from_mode(m)).unwrap();
+        mode(0o700);
+        assert!(is_private_dir(&dir, uid));
+        assert!(!is_private_dir(&dir, uid + 1));
+        symlink(&dir, base.path().join("bag")).unwrap();
+        assert!(!is_private_dir(&base.path().join("bag"), uid));
+        assert!(!is_private_dir(&base.path().join("yok"), uid));
+        mode(0o750);
+        assert!(!is_private_dir(&dir, uid));
     }
 }
