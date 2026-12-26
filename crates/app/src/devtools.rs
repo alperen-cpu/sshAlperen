@@ -229,12 +229,17 @@ fn run_actions(window: &gtk::Window, actions: &str) {
             }
             continue;
         }
-        // `type=metin`: Hostlar ekranının arama kutusuna yazar.
+        // `type=metin`: açık diyalogda odaktaki, yoksa Hostlar ekranının
+        // arama kutusuna yazar.
         if action == "type" {
             let text = param.as_ref().and_then(|p| p.str()).unwrap_or("");
-            if let Some(entry) = find_widget(window.upcast_ref(), "search-field")
-                .and_then(|w| w.downcast::<gtk::SearchEntry>().ok())
-            {
+            let focused = gtk::prelude::GtkWindowExt::focus(window).and_then(|w| {
+                w.ancestor(gtk::SearchEntry::static_type())
+                    .and_downcast::<gtk::SearchEntry>()
+            });
+            if let Some(entry) = focused.or_else(|| {
+                find_widget(window.upcast_ref(), "search-field").and_downcast::<gtk::SearchEntry>()
+            }) {
                 entry.set_text(text);
             }
             continue;

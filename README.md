@@ -233,7 +233,7 @@ kasadaki parola) kurulur; parola gibi sorular pencerede sorulur.
 ### Yapay zekâ erişimi
 
 1. Tercihler › Yapay zekâ › "Yapay zekâ erişimi"ni aç, "İzinli hostlar"dan
-   aracın kullanabileceği hostları seç.
+   aracın kullanabileceği hostları seç ("Tümünü seç" de var).
 2. "Komutu kopyala" de ve terminalde bir kez çalıştır (Claude Code'a ekler).
    MCP destekleyen başka araçlarda komut: `sshalperen mcp`.
 3. Araç komut istediğinde pencerede görürsün: **Reddet**, **Bir kez izin ver**

@@ -36,6 +36,27 @@
               </object>
             </child>
             <child>
+              <object class="GtkBox" id="select_bar">
+                <property name="spacing">8</property>
+                <child>
+                  <object class="GtkLabel" id="count_label">
+                    <property name="xalign">0</property>
+                    <property name="hexpand">true</property>
+                    <style>
+                      <class name="dim-label"/>
+                    </style>
+                  </object>
+                </child>
+                <child>
+                  <object class="GtkButton" id="select_all">
+                    <style>
+                      <class name="ai-select-all"/>
+                    </style>
+                  </object>
+                </child>
+              </object>
+            </child>
+            <child>
               <object class="GtkStack" id="stack">
                 <property name="vexpand">true</property>
                 <child>

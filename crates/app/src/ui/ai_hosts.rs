@@ -24,7 +24,15 @@ mod imp {
         pub stack: TemplateChild<gtk::Stack>,
         #[template_child]
         pub list_view: TemplateChild<gtk::ListView>,
+        #[template_child]
+        pub select_bar: TemplateChild<gtk::Box>,
+        #[template_child]
+        pub count_label: TemplateChild<gtk::Label>,
+        #[template_child]
+        pub select_all: TemplateChild<gtk::Button>,
         pub settings: OnceCell<SettingsService>,
+        /// Aramaya uyan hostlar.
+        pub shown: OnceCell<gtk::FilterListModel>,
         pub query: RefCell<String>,
     }
 
@@ -86,9 +94,10 @@ impl AiHosts {
         filtered.connect_items_changed(glib::clone!(
             #[weak]
             dialog,
-            move |model, _, _, _| dialog.show_list(model.n_items() > 0)
+            move |_, _, _, _| dialog.refresh()
         ));
-        dialog.show_list(filtered.n_items() > 0);
+        let _ = imp.shown.set(filtered.clone());
+        dialog.refresh();
         imp.list_view.set_factory(Some(&dialog.factory()));
         imp.list_view
             .set_model(Some(&gtk::NoSelection::new(Some(filtered))));
@@ -100,14 +109,62 @@ impl AiHosts {
                 filter.changed(gtk::FilterChange::Different);
             }
         ));
+        imp.select_all.connect_clicked(glib::clone!(
+            #[weak]
+            dialog,
+            move |_| dialog.toggle_all()
+        ));
         dialog.set_focus(Some(&*imp.search_entry));
         dialog
     }
 
-    fn show_list(&self, any: bool) {
-        self.imp()
-            .stack
-            .set_visible_child_name(if any { "list" } else { "empty" });
+    /// Listede görünen (aramaya uyan) hostlar.
+    fn shown_hosts(&self) -> Vec<HostItem> {
+        let Some(model) = self.imp().shown.get() else {
+            return Vec::new();
+        };
+        model
+            .iter::<glib::Object>()
+            .filter_map(|o| {
+                let object = o.ok()?.downcast::<glib::BoxedAnyObject>().ok()?;
+                let host = object.try_borrow::<HostItem>().ok()?.clone();
+                Some(host)
+            })
+            .collect()
+    }
+
+    /// Sayacı, düğmeyi ve boş liste yazısını günceller.
+    fn refresh(&self) {
+        let imp = self.imp();
+        let hosts = self.shown_hosts();
+        let ai = self.settings().get().ai;
+        let allowed = hosts.iter().filter(|h| ai.is_allowed(&h.key)).count();
+        imp.stack
+            .set_visible_child_name(if hosts.is_empty() { "empty" } else { "list" });
+        imp.select_bar.set_visible(!hosts.is_empty());
+        imp.count_label
+            .set_label(&format!("{} hosttan {allowed} izinli", hosts.len()));
+        imp.select_all.set_label(if allowed == hosts.len() {
+            "Tümünü kaldır"
+        } else {
+            "Tümünü seç"
+        });
+    }
+
+    /// Görünen hostların hepsine izin verir; hepsi izinliyse kaldırır.
+    /// Aramayla gizlenen hostlar değişmez.
+    fn toggle_all(&self) {
+        let hosts = self.shown_hosts();
+        let ai = self.settings().get().ai;
+        let allow = !hosts.iter().all(|h| ai.is_allowed(&h.key));
+        self.settings().update(|s| {
+            for host in &hosts {
+                s.ai.set_allowed(&host.key, allow);
+            }
+        });
+        // Satırlar işaretlerini ayardan yeniden okur.
+        self.imp().list_view.set_factory(Some(&self.factory()));
+        self.refresh();
     }
 
     fn settings(&self) -> &SettingsService {
@@ -151,6 +208,7 @@ impl AiHosts {
                         dialog
                             .settings()
                             .update(|s| s.ai.set_allowed(&host.key, on));
+                        dialog.refresh();
                     }
                 ));
                 row.set_activatable(false);
