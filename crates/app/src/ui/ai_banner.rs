@@ -75,7 +75,7 @@ impl AiBanner {
             let hosts: Vec<String> = status
                 .grants
                 .iter()
-                .map(|(host, minutes)| format!("{host} ({minutes} dk)"))
+                .map(|(host, minutes)| format!("{host} ({})", domain::ai::remaining(*minutes)))
                 .collect();
             parts.push(format!("Yapay zekânın süreli izni: {}", hosts.join(", ")));
         }

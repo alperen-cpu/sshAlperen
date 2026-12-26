@@ -238,11 +238,11 @@ kasadaki parola) kurulur; parola gibi sorular pencerede sorulur.
    çalıştır. Claude masaüstü uygulaması ve başka araçlar için
    [kılavuza](docs/YAPAY-ZEKA.md#kurulum) bak.
 3. Araç komut istediğinde pencerede görürsün: **Reddet**, **Bir kez izin ver**
-   ya da **15 dk izin ver**. "Durdur" çalışan komutu keser, izinleri siler.
+   ya da süreli izin (**15 dk**, **1 saat**, **1 gün**). "Durdur" çalışan komutu keser, izinleri siler.
 
 - Uygulama açık, kasa (varsa) kilitsiz olmalı.
-- Dosya da gönderip alabilir (tek dosya, en çok 1 GB). "15 dk izin
-  ver" komutları da dosyaları da kapsar. `~/.ssh` ve kasa gibi yerlerden dosya gönderilemez,
+- Dosya da gönderip alabilir (tek dosya, en çok 1 GB). Süreli
+  izin komutları da dosyaları da kapsar. `~/.ssh` ve kasa gibi yerlerden dosya gönderilemez,
   bilgisayarındaki dosyanın üzerine yazılmaz.
 - `rm -rf`, disk biçimleme, sunucuyu kapatma ve veritabanı silme gibi komutlar
   sana sorulmadan reddedilir. Bu bir korkuluktur; süreli izni yine dikkatli ver.

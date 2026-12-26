@@ -14,7 +14,7 @@ use std::rc::{Rc, Weak};
 use std::time::Duration;
 
 use domain::HostKey;
-use domain::ai::{self, Decision, Grants, MAX_ACTIVE, MAX_REQUEST, Reply, Request};
+use domain::ai::{self, Decision, GrantTime, Grants, MAX_ACTIVE, MAX_REQUEST, Reply, Request};
 use futures_channel::oneshot;
 use gtk::gio::prelude::*;
 use gtk::{gio, glib};
@@ -312,8 +312,11 @@ impl AiService {
         self.0.grants.borrow().is_allowed(host, target, now())
     }
 
-    pub fn grant(&self, host: HostKey, target: String, label: String) {
-        self.0.grants.borrow_mut().allow(host, target, label, now());
+    pub fn grant(&self, host: HostKey, target: String, label: String, time: GrantTime) {
+        self.0
+            .grants
+            .borrow_mut()
+            .allow(host, target, label, time, now());
         self.emit_changed();
         self.start_ticking();
     }

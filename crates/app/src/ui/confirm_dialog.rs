@@ -233,6 +233,12 @@ impl ConfirmDialog {
         }
     }
 
+    pub fn set_response_label(&self, id: &str, label: &str) {
+        if let Some((_, button)) = self.imp().buttons.borrow().iter().find(|(i, _)| i == id) {
+            button.set_label(label);
+        }
+    }
+
     /// Esc ya da kapatmada verilecek yanıt (varsayılan "cancel").
     pub fn set_close_response(&self, id: &str) {
         self.imp().close_response.replace(id.to_string());

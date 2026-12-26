@@ -11,8 +11,44 @@ use crate::library::HostKey;
 use crate::session::ExitStatus;
 use crate::validate::ValidationError;
 
-/// "15 dk izin ver" süresi.
-pub const GRANT_SECS: u64 = 15 * 60;
+/// Süreli iznin uzunluğu; onay penceresinde seçilir.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum GrantTime {
+    #[default]
+    Quarter,
+    Hour,
+    Day,
+}
+
+impl GrantTime {
+    pub const ALL: [Self; 3] = [Self::Quarter, Self::Hour, Self::Day];
+
+    pub fn secs(self) -> u64 {
+        match self {
+            GrantTime::Quarter => 15 * 60,
+            GrantTime::Hour => 60 * 60,
+            GrantTime::Day => 24 * 60 * 60,
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            GrantTime::Quarter => "15 dk",
+            GrantTime::Hour => "1 saat",
+            GrantTime::Day => "1 gün",
+        }
+    }
+}
+
+/// Şeritteki kalan süre: `12 dk`, `3 sa 5 dk`.
+pub fn remaining(minutes: u64) -> String {
+    match (minutes / 60, minutes % 60) {
+        (0, m) => format!("{m} dk"),
+        (h, 0) => format!("{h} sa"),
+        (h, m) => format!("{h} sa {m} dk"),
+    }
+}
+
 /// Onay penceresi bu sürede cevaplanmazsa ret sayılır.
 pub const APPROVAL_SECS: u64 = 5 * 60;
 /// Aynı anda bekleyen ve çalışan en çok istek.
@@ -184,13 +220,20 @@ struct Grant {
 }
 
 impl Grants {
-    pub fn allow(&mut self, host: HostKey, target: String, label: String, now: u64) {
+    pub fn allow(
+        &mut self,
+        host: HostKey,
+        target: String,
+        label: String,
+        time: GrantTime,
+        now: u64,
+    ) {
         self.0.retain(|g| g.host != host);
         self.0.push(Grant {
             host,
             target,
             label,
-            until: now.saturating_add(GRANT_SECS),
+            until: now.saturating_add(time.secs()),
         });
     }
 
@@ -370,7 +413,7 @@ pub fn log_file_name(day: &str) -> String {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Decision {
     Once,
-    Granted,
+    Granted(GrantTime),
     /// Daha önce verilmiş süreli izinle.
     ByGrant,
     Rejected,
@@ -382,13 +425,18 @@ pub enum Decision {
 
 impl Decision {
     pub fn runs(self) -> bool {
-        matches!(self, Decision::Once | Decision::Granted | Decision::ByGrant)
+        matches!(
+            self,
+            Decision::Once | Decision::Granted(_) | Decision::ByGrant
+        )
     }
 
     fn text(self) -> &'static str {
         match self {
             Decision::Once => "Bir kez izin verildi",
-            Decision::Granted => "15 dk izin verildi",
+            Decision::Granted(GrantTime::Quarter) => "15 dk izin verildi",
+            Decision::Granted(GrantTime::Hour) => "1 saat izin verildi",
+            Decision::Granted(GrantTime::Day) => "1 gün izin verildi",
             Decision::ByGrant => "Süreli izinle, sorulmadan",
             Decision::Rejected => "Reddedildi",
             Decision::Expired => "Cevaplanmadı, reddedildi",
@@ -481,14 +529,29 @@ mod tests {
     #[test]
     fn grants_expire_and_are_bound_to_host_and_target() {
         let mut g = Grants::default();
-        g.allow(saved(1), "h:a@web:22|".into(), "web".into(), 100);
-        assert!(g.is_allowed(&saved(1), "h:a@web:22|", 100 + GRANT_SECS - 1));
-        assert!(!g.is_allowed(&saved(1), "h:a@web:22|", 100 + GRANT_SECS));
+        for time in GrantTime::ALL {
+            g.allow(saved(1), "h:a@web:22|".into(), "web".into(), time, 100);
+            let end = 100 + time.secs();
+            assert!(g.is_allowed(&saved(1), "h:a@web:22|", end - 1));
+            assert!(!g.is_allowed(&saved(1), "h:a@web:22|", end));
+            assert!(Decision::Granted(time).text().starts_with(time.label()));
+        }
+        // Yeni izin eskisinin yerine geçer; kısası uzununu kısaltır.
+        g.allow(
+            saved(1),
+            "h:a@web:22|".into(),
+            "web".into(),
+            GrantTime::Quarter,
+            100,
+        );
         assert!(!g.is_allowed(&saved(1), "h:a@baska:22|", 101));
         assert!(!g.is_allowed(&saved(2), "h:a@web:22|", 101));
         assert_eq!(g.active(101), vec![("web".to_string(), 15)]);
         g.retain(101, |h| *h != saved(1));
         assert_eq!(g, Grants::default());
+        assert_eq!(remaining(15), "15 dk");
+        assert_eq!(remaining(60), "1 sa");
+        assert_eq!(remaining(24 * 60 - 1), "23 sa 59 dk");
     }
 
     #[test]

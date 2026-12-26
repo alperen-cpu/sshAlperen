@@ -29,8 +29,12 @@ altında aranır, dizin kullanıcının değilse ya da başkasına açıksa aran
    cihaza özgüdür, eşitlenmez.
 3. Kasa varsa kilidi açık. İstek kasayı açtırmaz.
 4. Kullanıcı komutu onay penceresinde görüp onaylar: "Reddet", "Bir kez izin
-   ver" ya da "15 dk izin ver" (yalnızca o host ve o adres; hostun adresi
+   ver" ya da süreli izin: 15 dk (varsayılan), 1 saat, 1 gün (yalnızca o host ve o adres; hostun adresi
    değişirse geçersiz). Cevap 5 dakikada gelmezse ret sayılır.
+
+Başta yalnızca 15 dk vardı; kullanıcı uzun işlerde sürekli uygulamaya bakmak
+zorunda kaldığı için 1 saat ve 1 gün eklendi. Uzun iznin bedeli, o sürede hiçbir
+isteğin önceden görülmemesidir. Kalıcı izin yoktur ve izin diske yazılmaz.
 
 Süreli izin; kasa kilitlenince, özellik kapanınca, host listeden çıkınca,
 "Durdur"a basılınca ve uygulama kapanınca biter. Onaydan sonra ilk üç koşul
@@ -93,7 +97,7 @@ komut çalıştırılmaz. Komut çıktısı kayda girmez, yalnızca boyutu yazı
 `dosya_gonder` ve `dosya_al`; istek başına tek dosya, en çok 1 GB. Kurallar
 `domain::ai_files`, aktarım `model::ai_transfer`; taşıma ADR 0011'deki SFTP'dir.
 
-- Komutla **aynı onay**: bir kez ya da o hosta 15 dk; tek süreli izin komutu da
+- Komutla **aynı onay**: bir kez ya da o hosta süreli; tek süreli izin komutu da
   dosyayı da (üzerine yazma dahil) kapsar. Önce her aktarımın ayrı sorulması
   düşünüldü, kullanıcı çok dosyada kullanışsız bulduğu için vazgeçildi. Bedeli:
   o sürede yerel dosyalar da sorulmadan gönderilebilir; aşağıdaki yasaklar ve

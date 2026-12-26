@@ -128,11 +128,15 @@ bak, değiştirme").
 |---|---|
 | **Reddet** | Komut çalışmaz; araca reddettiğin bildirilir. |
 | **Bir kez izin ver** / **Gönder** / **İndir** | Yalnızca gördüğün istek yapılır. |
-| **15 dk izin ver** | O sunucudaki sonraki komutlar ve dosya aktarımları 15 dakika **sorulmadan** yapılır. |
+| **15 dk izin ver** | O sunucudaki sonraki komutlar ve dosya aktarımları seçtiğin süre boyunca **sorulmadan** yapılır. Süreyi üstündeki **İzin süresi**nden seç: 15 dk, 1 saat ya da 1 gün. |
 
 - Süreli izin sunucu başınadır: komutta ya da dosyada verebilirsin, ikisini de
   kapsar. Sunucudaki dosyayı değiştirmek de sorulmaz. Yasak komutlar ve
   gönderilemeyen yerler yine kapalıdır. Süre dolunca sonraki istek yeniden sorulur.
+- Uzun izin de kasa kilitlenince, uygulama kapanınca ya da **Durdur** deyince
+  biter. Kasa otomatik kilitleniyorsa süreyi **Tercihler**'den uzatabilirsin.
+- Pencere arkadayken istek gelirse masaüstü bildirimi çıkar ve sen cevap verene
+  ya da süre dolana kadar ekranda kalır; tıklayınca uygulama öne gelir.
 - 5 dakika cevap vermezsen istek reddedilmiş sayılır.
 - İzin düğmeleri pencere açıldıktan kısa süre sonra etkinleşir; yazarken
   yanlışlıkla onaylamazsın.
@@ -186,7 +190,7 @@ kapatılamaz; gerekirse komutu kendi terminalinde sen çalıştırırsın.
 > [!WARNING]
 > Bu bir korkuluktur, tam güvence değildir. Sunucudaki bir betik ya da
 > `python -c` ile yapılan silmeyi göremez. Komutu okumadan onaylama; önemli
-> sunucularda "15 dk izin ver" yerine "Bir kez izin ver"i kullan.
+> sunucularda süreli izin yerine "Bir kez izin ver"i kullan.
 
 ## Sınırlar
 

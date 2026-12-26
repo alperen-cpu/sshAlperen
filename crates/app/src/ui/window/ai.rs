@@ -2,13 +2,16 @@
 //! kullanıcıya sorar, onaylanırsa çalıştırır. İzin kuralları `domain::ai`de,
 //! soket ve izinlerin durumu `model::AiService`tedir.
 
+use std::cell::Cell;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Duration;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
-use domain::ai::{self, APPROVAL_SECS, Access, Decision, Outcome, RemoteCommand, Reply, Request};
+use domain::ai::{
+    self, APPROVAL_SECS, Access, Decision, GrantTime, Outcome, RemoteCommand, Reply, Request,
+};
 use domain::ai_files::{Direction, FileRequest, describe};
 use domain::{HostItem, HostKey};
 use gtk::{gio, glib};
@@ -223,8 +226,8 @@ impl Window {
         if target != target_of(asked) {
             return Err("Hostun adresi onay beklerken değişti; komut çalışmadı.".into());
         }
-        if decision == Decision::Granted {
-            ctx.ai.grant(key.clone(), target, item.label.clone());
+        if let Decision::Granted(time) = decision {
+            ctx.ai.grant(key.clone(), target, item.label.clone(), time);
         }
         let _running = ctx.ai.mark_running(&item.label);
         let (spec, env, cleanups) = self.batch_session(item.session()).await;
@@ -254,7 +257,7 @@ impl Window {
     async fn decide_ai(
         &self,
         item: &HostItem,
-        dialog: impl FnOnce() -> ConfirmDialog,
+        dialog: impl FnOnce() -> Approval,
         cancel: &gio::Cancellable,
     ) -> Decision {
         let service = self.ctx().ai.clone();
@@ -276,7 +279,7 @@ impl Window {
     async fn ask_ai(
         &self,
         item: &HostItem,
-        dialog: &ConfirmDialog,
+        Approval { dialog, time }: &Approval,
         cancel: &gio::Cancellable,
     ) -> Decision {
         self.notify_ai_request(item);
@@ -291,7 +294,7 @@ impl Window {
         match choice {
             Ok(Ok(answer)) => match answer.as_str() {
                 ONCE => Decision::Once,
-                GRANT => Decision::Granted,
+                GRANT => Decision::Granted(time.get()),
                 _ => Decision::Rejected,
             },
             Ok(Err(_)) => {
@@ -366,8 +369,8 @@ impl Window {
             return Err("Yerel dosya onay beklerken değişti; dosya aktarılmadı.".into());
         }
         let service = self.ctx().ai.clone();
-        if decision == Decision::Granted {
-            service.grant(key.clone(), target, item.label.clone());
+        if let Decision::Granted(time) = decision {
+            service.grant(key.clone(), target, item.label.clone(), time);
         }
         let _running = service.mark_running(&item.label);
         let client = gio::CancellableFuture::new(self.open_sftp(item.session()), cancel.clone())
@@ -393,7 +396,9 @@ impl Window {
         };
         let notification = gio::Notification::new("Yapay zekâ onay bekliyor");
         notification.set_body(Some(&format!("“{}” için bir istek var.", item.label)));
-        notification.set_priority(gio::NotificationPriority::High);
+        // Acil: cevap verilene kadar ekranda kalır, birkaç saniyede kaybolmaz.
+        // Cevap verilince ya da süre dolunca `ask_ai` geri çeker.
+        notification.set_priority(gio::NotificationPriority::Urgent);
         app.send_notification(Some(NOTIFICATION), &notification);
     }
 
@@ -408,7 +413,9 @@ impl Window {
             ),
         ) {
             let what = describe(&request, "/home/deniz/app-v2.4.1.tar.gz");
-            file_dialog(&item, &request, &what, Some(48_000_000)).present(Some(self));
+            file_dialog(&item, &request, &what, Some(48_000_000))
+                .dialog
+                .present(Some(self));
         }
     }
 
@@ -418,7 +425,7 @@ impl Window {
             self.host_items().into_iter().next(),
             RemoteCommand::new("journalctl -u nginx --since '1 hour ago' --no-pager | tail -n 50"),
         ) {
-            approval_dialog(&item, &command).present(Some(self));
+            approval_dialog(&item, &command).dialog.present(Some(self));
         }
     }
 }
@@ -467,9 +474,64 @@ impl LocalSide {
     }
 }
 
+/// Onay penceresi ve seçili izin süresi.
+struct Approval {
+    dialog: ConfirmDialog,
+    time: Rc<Cell<GrantTime>>,
+}
+
+fn grant_label(time: GrantTime) -> String {
+    format!("{} izin ver", time.label())
+}
+
+/// Süreli iznin uzunluğu: 15 dk (varsayılan), 1 saat, 1 gün. Seçim yalnızca
+/// düğmenin yazısını değiştirir; izin yine düğmeyle verilir.
+fn add_time_choice(dialog: &ConfirmDialog) -> Rc<Cell<GrantTime>> {
+    let chosen = Rc::new(Cell::new(GrantTime::default()));
+    let row = gtk::Box::builder().spacing(12).build();
+    let title = gtk::Label::builder()
+        .label("İzin süresi")
+        .xalign(0.0)
+        .hexpand(true)
+        .css_classes(["dialog-text"])
+        .build();
+    row.append(&title);
+    let choices = gtk::Box::builder()
+        .homogeneous(true)
+        .css_classes(["view-switch", "time-switch"])
+        .build();
+    let mut group: Option<gtk::ToggleButton> = None;
+    for time in GrantTime::ALL {
+        let button = gtk::ToggleButton::builder()
+            .label(time.label())
+            .active(time == GrantTime::default())
+            .css_classes(["time-choice"])
+            .build();
+        button.set_group(group.as_ref());
+        button.connect_toggled(glib::clone!(
+            #[weak]
+            dialog,
+            #[strong]
+            chosen,
+            move |button| {
+                if button.is_active() {
+                    chosen.set(time);
+                    dialog.set_response_label(GRANT, &grant_label(time));
+                }
+            }
+        ));
+        choices.append(&button);
+        group.get_or_insert(button);
+    }
+    row.append(&choices);
+    dialog.add_after(&row);
+    chosen
+}
+
 /// İzin düğmeleri olan onay penceresinin ortak kısmı: istenen iş olduğu gibi
-/// gösterilir, Enter izin vermez, düğmeler gecikmeli etkinleşir.
-fn finish_approval(dialog: &ConfirmDialog, what: &str, allow: &[(&'static str, &str, Look)]) {
+/// gösterilir, Enter izin vermez, düğmeler gecikmeli etkinleşir. `once`: bir
+/// kezlik iznin düğmesi.
+fn finish_approval(dialog: ConfirmDialog, what: &str, once: &str) -> Approval {
     let label = gtk::Label::builder()
         .label(what)
         .xalign(0.0)
@@ -489,34 +551,29 @@ fn finish_approval(dialog: &ConfirmDialog, what: &str, allow: &[(&'static str, &
     );
     dialog.set_close_response(REJECT);
     dialog.add_response(REJECT, "Reddet", Look::Plain);
-    for (id, label, look) in allow {
-        dialog.add_response(id, label, *look);
-        dialog.set_response_enabled(id, false);
-    }
+    let time = add_time_choice(&dialog);
+    dialog.add_response(GRANT, &grant_label(time.get()), Look::Plain);
+    dialog.add_response(ONCE, once, Look::Primary);
+    dialog.set_response_enabled(GRANT, false);
+    dialog.set_response_enabled(ONCE, false);
     // Enter hiçbir izin düğmesine bağlı değil; odak "Reddet"te.
     dialog.set_default_widget(None::<&gtk::Widget>);
     dialog.focus_response(REJECT);
-    let ids: Vec<&'static str> = allow.iter().map(|(id, ..)| *id).collect();
     glib::timeout_add_local_once(
         ARM_DELAY,
         glib::clone!(
             #[weak]
             dialog,
             move || {
-                for id in ids {
-                    dialog.set_response_enabled(id, true);
-                }
+                dialog.set_response_enabled(GRANT, true);
+                dialog.set_response_enabled(ONCE, true);
             }
         ),
     );
+    Approval { dialog, time }
 }
 
-fn file_dialog(
-    item: &HostItem,
-    request: &FileRequest,
-    what: &str,
-    size: Option<u64>,
-) -> ConfirmDialog {
+fn file_dialog(item: &HostItem, request: &FileRequest, what: &str, size: Option<u64>) -> Approval {
     let size = size
         .map(|s| format!(" Boyut: {}.", glib::format_size(s)))
         .unwrap_or_default();
@@ -524,19 +581,19 @@ fn file_dialog(
         Direction::Send if request.overwrite => (
             "Yapay zekâ dosya göndermek istiyor",
             "Gönder",
-            "Sunucuda bu adla bir dosya varsa DEĞİŞTİRİLİR. 15 dk izin verirsen bu \
+            "Sunucuda bu adla bir dosya varsa DEĞİŞTİRİLİR. Süreli izin verirsen bu \
              sunucudaki sonraki komutlar ve dosya aktarımları (değiştirme dahil) sorulmaz.",
         ),
         Direction::Send => (
             "Yapay zekâ dosya göndermek istiyor",
             "Gönder",
-            "Sunucuda bu adla bir dosya varsa dokunulmaz. 15 dk izin verirsen bu \
+            "Sunucuda bu adla bir dosya varsa dokunulmaz. Süreli izin verirsen bu \
              sunucudaki sonraki komutlar ve dosya aktarımları (değiştirme dahil) sorulmaz.",
         ),
         Direction::Fetch => (
             "Yapay zekâ dosya indirmek istiyor",
             "İndir",
-            "İnen dosyayı yapay zekâ aracı okuyabilir; içeriği sağlayıcısına gidebilir. 15 dk \
+            "İnen dosyayı yapay zekâ aracı okuyabilir; içeriği sağlayıcısına gidebilir. Süreli \
              izin verirsen bu sunucudaki sonraki komutlar ve dosya aktarımları sorulmaz.",
         ),
     };
@@ -547,18 +604,10 @@ fn file_dialog(
         &format!("Sunucu: “{}” ({}).{size}", item.label, item.subtitle),
     );
     dialog.set_note(note);
-    finish_approval(
-        &dialog,
-        what,
-        &[
-            (GRANT, "15 dk izin ver", Look::Plain),
-            (ONCE, button, Look::Primary),
-        ],
-    );
-    dialog
+    finish_approval(dialog, what, button)
 }
 
-fn approval_dialog(item: &HostItem, command: &RemoteCommand) -> ConfirmDialog {
+fn approval_dialog(item: &HostItem, command: &RemoteCommand) -> Approval {
     let lines = match command.line_count() {
         1 => String::new(),
         n => format!(" Komut {n} satır; hepsini oku."),
@@ -570,16 +619,8 @@ fn approval_dialog(item: &HostItem, command: &RemoteCommand) -> ConfirmDialog {
         &format!("Sunucu: “{}” ({}).{lines}", item.label, item.subtitle),
     );
     dialog.set_note(
-        "Çıktı yapay zekâ aracına gider. 15 dk izin verirsen bu sunucudaki sonraki komutlar \
+        "Çıktı yapay zekâ aracına gider. Süreli izin verirsen bu sunucudaki sonraki komutlar \
          ve dosya aktarımları sorulmaz.",
     );
-    finish_approval(
-        &dialog,
-        command.as_str(),
-        &[
-            (GRANT, "15 dk izin ver", Look::Plain),
-            (ONCE, "Bir kez izin ver", Look::Primary),
-        ],
-    );
-    dialog
+    finish_approval(dialog, command.as_str(), "Bir kez izin ver")
 }

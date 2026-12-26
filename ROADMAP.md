@@ -130,6 +130,7 @@ iş "ileride" diye koda yarım bırakılmaz; buraya yazılır.
   - [x] Yasak komut yanlış alarmları: sabit değişken (`$N -t`) ve dosyaya yazılan metin (`cat > dosya <<SON`)
   - [ ] Açık sekmeyi paylaşma (salt okunur; komutu yalnızca önerir)
   - [x] Dosya aktarımı: `dosya_gonder`, `dosya_al` (SFTP; tek dosya, onaylı ya da 15 dk izinli)
+  - [x] İzin süresi seçimi (15 dk, 1 saat, 1 gün); onay bildirimi cevap verilene kadar ekranda kalır
   - [ ] Klasör aktarımı
 
 ## Görsel kimlik (Faz 3 sonrası)
