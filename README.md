@@ -234,8 +234,9 @@ kasadaki parola) kurulur; parola gibi sorular pencerede sorulur.
 
 1. Tercihler › Yapay zekâ › "Yapay zekâ erişimi"ni aç, "İzinli hostlar"dan
    aracın kullanabileceği hostları seç ("Tümünü seç" de var).
-2. "Komutu kopyala" de ve terminalde bir kez çalıştır (Claude Code'a ekler).
-   MCP destekleyen başka araçlarda komut: `sshalperen mcp`.
+2. Aracını bağla: Claude Code'da "Komutu kopyala" de ve terminalde bir kez
+   çalıştır. Claude masaüstü uygulaması ve başka araçlar için
+   [kılavuza](docs/YAPAY-ZEKA.md#kurulum) bak.
 3. Araç komut istediğinde pencerede görürsün: **Reddet**, **Bir kez izin ver**
    ya da **15 dk izin ver**. "Durdur" çalışan komutu keser, izinleri siler.
 
@@ -244,6 +245,8 @@ kasadaki parola) kurulur; parola gibi sorular pencerede sorulur.
   sana sorulmadan reddedilir. Bu bir korkuluktur; süreli izni yine dikkatli ver.
 - Komutların çıktısı araca, dolayısıyla onun sağlayıcısına gider.
 - İşlemler "Oturum kayıtları"nda "Yapay zekâ işlemleri" adıyla durur.
+
+Örnek istekler, sınırlar ve sorun giderme: **[Yapay zekâ erişimi kılavuzu](docs/YAPAY-ZEKA.md)**.
 
 ## ⌨️ Kısayollar
 
