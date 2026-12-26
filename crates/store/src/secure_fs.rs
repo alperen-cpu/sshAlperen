@@ -93,6 +93,12 @@ fn open_owned(path: &Path) -> Result<Option<(File, fs::Metadata)>, StoreError> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(e) => return Err(StoreError::io(path, e)),
     };
+    let meta = check_owned(path, &file)?;
+    Ok(Some((file, meta)))
+}
+
+/// Açılmış dosya normal, bize ait ve başkalarınca yazılamaz mı?
+fn check_owned(path: &Path, file: &File) -> Result<fs::Metadata, StoreError> {
     let meta = file.metadata().map_err(|e| StoreError::io(path, e))?;
     if !meta.is_file() {
         return Err(insecure(path, "normal dosya değil"));
@@ -103,7 +109,7 @@ fn open_owned(path: &Path) -> Result<Option<(File, fs::Metadata)>, StoreError> {
     if meta.mode() & GROUP_OTHER_WRITE != 0 {
         return Err(insecure(path, "başka kullanıcılar yazabiliyor"));
     }
-    Ok(Some((file, meta)))
+    Ok(meta)
 }
 
 /// Büyük olabilen bir dosyanın önizlemesi ([`read_private_preview`]).
@@ -180,6 +186,37 @@ pub fn create_private_writer(path: &Path) -> Result<File, StoreError> {
         .mode(0o600)
         .custom_flags(rustix::fs::OFlags::NOFOLLOW.bits() as i32)
         .open(path)
+        .map_err(|e| StoreError::io(path, e))
+}
+
+/// Bize ait bir dosyanın sonuna ekler; yoksa `0600` izinle oluşturup önce
+/// `header`ı yazar. Sembolik bağ izlenmez; sahiplik ve izin açılmış dosyada
+/// denetlenir. Dosya `limit` baytı aşacaksa yazılmaz, hata döner. Dizin
+/// [`ensure_private_dir`] ile hazırlanmış olmalı.
+pub fn append_private(
+    path: &Path,
+    header: &str,
+    contents: &str,
+    limit: u64,
+) -> Result<(), StoreError> {
+    use std::os::unix::fs::OpenOptionsExt;
+    let mut file = fs::OpenOptions::new()
+        .append(true)
+        .create(true)
+        .mode(0o600)
+        .custom_flags((rustix::fs::OFlags::NOFOLLOW | rustix::fs::OFlags::NONBLOCK).bits() as i32)
+        .open(path)
+        .map_err(|e| StoreError::io(path, e))?;
+    let size = check_owned(path, &file)?.len();
+    let text = if size == 0 {
+        format!("{header}{contents}")
+    } else {
+        contents.to_string()
+    };
+    if size.saturating_add(text.len() as u64) > limit {
+        return Err(insecure(path, "boyut sınırına ulaştı"));
+    }
+    file.write_all(text.as_bytes())
         .map_err(|e| StoreError::io(path, e))
 }
 
@@ -378,5 +415,23 @@ mod tests {
             read_private(&file),
             Err(StoreError::TooLarge { .. })
         ));
+    }
+
+    #[test]
+    fn append_writes_header_once_and_checks_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.log");
+        append_private(&path, "# bas\n", "bir\n", 100).unwrap();
+        append_private(&path, "# bas\n", "iki\n", 100).unwrap();
+        assert_eq!(fs::read_to_string(&path).unwrap(), "# bas\nbir\niki\n");
+        assert_eq!(fs::metadata(&path).unwrap().mode() & 0o777, 0o600);
+        assert!(append_private(&path, "", "uzun", 16).is_err());
+        assert_eq!(fs::read_to_string(&path).unwrap(), "# bas\nbir\niki\n");
+
+        let link = dir.path().join("b.log");
+        std::os::unix::fs::symlink(&path, &link).unwrap();
+        assert!(append_private(&link, "", "x", 100).is_err());
+        fs::set_permissions(&path, fs::Permissions::from_mode(0o666)).unwrap();
+        assert!(append_private(&path, "", "x", 100).is_err());
     }
 }

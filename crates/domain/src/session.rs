@@ -5,6 +5,7 @@ use std::path::Path;
 
 use thiserror::Error;
 
+use crate::ai::RemoteCommand;
 use crate::forward::PortForward;
 use crate::library::HostKey;
 use crate::os::OS_PROBE;
@@ -385,6 +386,41 @@ impl SessionSpec {
                 }
                 extra.push("-s".to_string());
                 Some(self.ssh_argv(programs, &extra, Some("sftp")))
+            }
+            SessionSpec::LocalShell => None,
+        }
+    }
+
+    /// Yapay zekânın istediği, kullanıcının onayladığı komut (ADR 0029):
+    /// terminalsiz, yönlendirmesiz. Paylaşım soketi verilirse yalnızca açık
+    /// ana bağlantı kullanılır, yenisi kurulmaz (arka plana geçen ana
+    /// bağlantı çıktı borusunu açık tutardı). Komut `--` ve hosttan sonra tek
+    /// argümandır; yerelde kabuktan geçmez. Yerel kabukta `None`.
+    pub fn remote_command(
+        &self,
+        programs: &Programs,
+        shared: Option<&RuntimePath>,
+        command: &RemoteCommand,
+    ) -> Option<CommandLine> {
+        match self {
+            SessionSpec::Ssh { .. } => {
+                let mut extra = vec!["-T".to_string()];
+                let path = shared.map_or("none", RuntimePath::as_str);
+                for opt in [
+                    "ControlMaster=no",
+                    &format!("ControlPath={path}"),
+                    "ForwardX11=no",
+                    "ForwardAgent=no",
+                    "PermitLocalCommand=no",
+                    "ClearAllForwardings=yes",
+                    // Config'teki `RemoteCommand` ile komut birlikte verilemez.
+                    "RemoteCommand=none",
+                    "ConnectTimeout=15",
+                    "ServerAliveInterval=30",
+                ] {
+                    extra.extend(["-o".to_string(), opt.to_string()]);
+                }
+                Some(self.ssh_argv(programs, &extra, Some(command.as_str())))
             }
             SessionSpec::LocalShell => None,
         }
@@ -1018,5 +1054,37 @@ Host key verification failed.\n";
             .on(SessionEvent::ChildExited(ExitStatus::Code(0)))
             .unwrap();
         assert!(done.closes_tab());
+    }
+
+    #[test]
+    fn remote_command_is_one_argument_after_the_host() {
+        let programs = Programs {
+            ssh: "/usr/bin/ssh".into(),
+            ssh_keygen: String::new(),
+            shell: "/bin/sh".into(),
+        };
+        let spec = SessionSpec::ssh(Destination::parse_address("root@web:2222").unwrap());
+        let command = RemoteCommand::new("df -h; echo $HOME `id`").unwrap();
+        let line = spec.remote_command(&programs, None, &command).unwrap();
+        let argv = line.argv();
+        assert_eq!(
+            argv[argv.len() - 3..],
+            ["--", "web", "df -h; echo $HOME `id`"]
+        );
+        assert_eq!(argv[1], "-T");
+        for opt in [
+            "ControlMaster=no",
+            "ControlPath=none",
+            "ForwardAgent=no",
+            "ClearAllForwardings=yes",
+        ] {
+            assert!(argv.iter().any(|a| a == opt), "{opt}");
+        }
+        assert!(!argv.iter().any(|a| a.contains("StrictHostKeyChecking")));
+        assert!(
+            SessionSpec::LocalShell
+                .remote_command(&programs, None, &command)
+                .is_none()
+        );
     }
 }

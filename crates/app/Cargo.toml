@@ -14,6 +14,7 @@ futures-channel.workspace = true
 getrandom.workspace = true
 gtk.workspace = true
 rustix.workspace = true
+serde_json.workspace = true
 soup3.workspace = true
 zeroize.workspace = true
 ssh-config.workspace = true

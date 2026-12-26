@@ -25,6 +25,8 @@ pub mod win {
     pub const PREFERENCES: &str = "preferences";
     /// Tercihleri "Kasa" bölümünde açar (Anahtarlık'taki kasa menüsü).
     pub const PREFERENCES_VAULT: &str = "preferences-vault";
+    /// Yapay zekânın kullanabileceği hostların seçimi (ADR 0029).
+    pub const AI_HOSTS: &str = "ai-hosts";
     pub const NEW_HOST: &str = "new-host";
     /// Anahtarı sunucuya yükler: host sorulur (ADR 0020). Hedef: anahtar kimliği.
     pub const INSTALL_KEY: &str = "install-key";

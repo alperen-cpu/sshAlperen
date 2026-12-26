@@ -53,6 +53,14 @@ pub fn runtime_dir() -> Option<PathBuf> {
         .map(|p| p.join(APP_DIR))
 }
 
+/// Yapay zekâ köprüsünün soketi (ADR 0029). Köprü ayrı bir süreçtir ve
+/// uygulamanın numarasını bilmez; bu yüzden ad sabittir. Geliştirme sürümü
+/// günlük sürümün soketine dokunmasın diye ayrı ad kullanır.
+pub fn ai_socket(devel: bool) -> Option<PathBuf> {
+    let name = if devel { "ai-devel.sock" } else { "ai.sock" };
+    runtime_dir().map(|d| d.join(name))
+}
+
 /// Kullanıcının OpenSSH dizini (`~/.ssh`).
 pub fn ssh_dir() -> Result<PathBuf, StoreError> {
     std::env::var_os("HOME")

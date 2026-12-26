@@ -1,0 +1,337 @@
+//! Pencerenin yapay zekâ erişimi kısmı (ADR 0029): isteği karşılar, komutu
+//! kullanıcıya sorar, onaylanırsa çalıştırır. İzin kuralları `domain::ai`de,
+//! soket ve izinlerin durumu `model::AiService`tedir.
+
+use std::rc::Rc;
+use std::time::Duration;
+
+use adw::prelude::*;
+use adw::subclass::prelude::*;
+use domain::ai::{self, APPROVAL_SECS, Access, Decision, Outcome, RemoteCommand, Reply, Request};
+use domain::{HostItem, HostKey};
+use gtk::{gio, glib};
+
+use super::Window;
+use crate::model::ai_exec;
+use crate::ui::ai_hosts::AiHosts;
+use crate::ui::confirm_dialog::{ConfirmDialog, Look, Tone};
+
+/// İzin düğmeleri pencere açıldıktan bu kadar sonra etkinleşir: kullanıcı o
+/// sırada başka yere tıklıyorsa yanlışlıkla onaylamasın.
+const ARM_DELAY: Duration = Duration::from_millis(700);
+
+const NOTIFICATION: &str = "sshalperen-ai";
+
+/// Süreli iznin bağlı olduğu hedef: adresi değişen host yeniden sorulur.
+fn target_of(item: &HostItem) -> String {
+    format!(
+        "{}|{}",
+        item.session().share_key().unwrap_or_default(),
+        item.subtitle
+    )
+}
+
+impl Window {
+    pub(super) fn setup_ai(&self) {
+        let service = self.ctx().ai.clone();
+        self.imp().ai_banner.connect_stop(glib::clone!(
+            #[strong]
+            service,
+            move |_| service.stop_all()
+        ));
+        let win = self.downgrade();
+        service.connect_changed(move || {
+            if let Some(win) = win.upgrade() {
+                let status = win.ctx().ai.status();
+                win.imp().ai_banner.show_status(&status);
+            }
+        });
+        let win = self.downgrade();
+        service.set_handler(Rc::new(move |request, cancel| {
+            let win = win.clone();
+            Box::pin(async move {
+                match win.upgrade() {
+                    Some(win) => win.answer_ai(request, &cancel).await,
+                    None => Reply::error("sshAlperen kapanıyor."),
+                }
+            })
+        }));
+    }
+
+    pub(super) fn choose_ai_hosts(&self) {
+        AiHosts::new(&self.ctx().settings, self.host_items()).present(Some(self));
+    }
+
+    async fn answer_ai(&self, request: Request, cancel: &gio::Cancellable) -> Reply {
+        match request {
+            Request::Hosts => self.list_ai_hosts(),
+            Request::Run {
+                host,
+                command,
+                timeout,
+            } => {
+                let command = match RemoteCommand::new(&command) {
+                    Ok(command) => command,
+                    Err(e) => return Reply::error(format!("Komut kabul edilmedi: {e}")),
+                };
+                let Some(key) = HostKey::from_token(&host) else {
+                    return Reply::error(
+                        "Host kimliği geçersiz; host_listele'nin verdiği kimliği kullan.",
+                    );
+                };
+                let timeout = ai::clamp_timeout(timeout);
+                match self.run_ai(&key, &command, timeout, cancel).await {
+                    Ok(reply) => reply,
+                    Err(reason) => Reply::error(reason),
+                }
+            }
+        }
+    }
+
+    fn list_ai_hosts(&self) -> Reply {
+        let settings = self.ctx().settings.get().ai;
+        let lines: Vec<String> = self
+            .host_items()
+            .iter()
+            .filter(|h| settings.is_allowed(&h.key))
+            .map(|h| ai::host_line(&h.key, &h.label, &h.subtitle))
+            .collect();
+        if lines.is_empty() {
+            return Reply::ok(
+                "İzinli host yok. Kullanıcı Tercihler › Yapay zekâ › İzinli hostlar'dan seçebilir.",
+            );
+        }
+        Reply::ok(format!("kimlik\tad\tadres\n{}", lines.join("\n")))
+    }
+
+    /// Host izinliyse ve koşullar uygunsa kendisi, değilse ret nedeni.
+    fn ai_host(&self, key: &HostKey) -> Result<HostItem, String> {
+        let ctx = self.ctx();
+        let settings = ctx.settings.get().ai;
+        let item = self.host_items().into_iter().find(|i| i.key == *key);
+        let access = Access {
+            enabled: settings.enabled,
+            host_allowed: item.is_some() && settings.is_allowed(key),
+            vault_locked: ctx.ai.vault_locked(),
+        };
+        match (access.refusal(), item) {
+            (None, Some(item)) => Ok(item),
+            (reason, _) => Err(reason.unwrap_or("Host yok.").into()),
+        }
+    }
+
+    async fn run_ai(
+        &self,
+        key: &HostKey,
+        command: &RemoteCommand,
+        timeout: u32,
+        cancel: &gio::Cancellable,
+    ) -> Result<Reply, String> {
+        let service = self.ctx().ai.clone();
+        let asked = self.ai_host(key)?;
+        let decision = self.decide_ai(&asked, command, cancel).await;
+        let logged = service.log_decision(&asked.label, decision, command);
+        self.home().logs_changed();
+        if !decision.runs() {
+            if let Err(e) = logged {
+                tracing::warn!("yapay zekâ işlem kaydı yazılamadı: {e}");
+            }
+            return Err(match decision {
+                Decision::Expired => "Kullanıcı süresinde cevaplamadı; komut çalışmadı.",
+                Decision::Cancelled => "Durduruldu; komut çalışmadı.",
+                _ => "Kullanıcı reddetti; komut çalışmadı. Yeniden denemeden önce kullanıcıya sor.",
+            }
+            .into());
+        }
+        let id = logged.map_err(|e| {
+            self.toast(&format!(
+                "Yapay zekâ komutu çalıştırılmadı, kayıt yazılamadı: {e}"
+            ));
+            "İşlem kaydı yazılamadığı için komut çalıştırılmadı.".to_string()
+        })?;
+        let result = self
+            .execute_ai(key, &asked, command, timeout, cancel, decision)
+            .await;
+        match &result {
+            Ok((outcome, _, sent)) => service.log_result(id, &outcome.describe(), *sent),
+            Err(e) => service.log_result(id, e, 0),
+        }
+        self.home().logs_changed();
+        result.map(|(_, reply, _)| reply)
+    }
+
+    /// Onaylanan komutu çalıştırır. Onay beklerken değişmiş olabilecek
+    /// koşullar bağlanmadan önce yeniden denetlenir.
+    async fn execute_ai(
+        &self,
+        key: &HostKey,
+        asked: &HostItem,
+        command: &RemoteCommand,
+        timeout: u32,
+        cancel: &gio::Cancellable,
+        decision: Decision,
+    ) -> Result<(Outcome, Reply, u64), String> {
+        let ctx = self.ctx();
+        let item = self.ai_host(key)?;
+        let target = target_of(&item);
+        if target != target_of(asked) {
+            return Err("Hostun adresi onay beklerken değişti; komut çalışmadı.".into());
+        }
+        if decision == Decision::Granted {
+            ctx.ai.grant(key.clone(), target, item.label.clone());
+        }
+        let _running = ctx.ai.mark_running(&item.label);
+        let (spec, env, cleanups) = self.batch_session(item.session()).await;
+        let shared = if ctx.settings.get().hosts.share_connections {
+            crate::model::connection_share::socket_for(&spec, &ctx.programs)
+        } else {
+            None
+        };
+        let result = if cancel.is_cancelled() {
+            Err("Durduruldu; komut çalışmadı.".to_string())
+        } else {
+            match spec.remote_command(&ctx.programs, shared.as_ref(), command) {
+                Some(line) => ai_exec::run(&line, &env, timeout, cancel).await,
+                None => Err("Bu hostta komut çalıştırılamaz.".into()),
+            }
+        };
+        for cleanup in cleanups {
+            cleanup();
+        }
+        let done = result?;
+        let reply = ai::report(done.outcome, &done.stdout, &done.stderr);
+        let sent = reply.text.len() as u64;
+        Ok((done.outcome, reply, sent))
+    }
+
+    /// Süreli izin varsa sormaz; yoksa sırası gelince pencereyi gösterir.
+    async fn decide_ai(
+        &self,
+        item: &HostItem,
+        command: &RemoteCommand,
+        cancel: &gio::Cancellable,
+    ) -> Decision {
+        let service = self.ctx().ai.clone();
+        let target = target_of(item);
+        if service.has_grant(&item.key, &target) {
+            return Decision::ByGrant;
+        }
+        let Some(_turn) = service.turn_to_ask(cancel).await else {
+            return Decision::Cancelled;
+        };
+        // Sıra beklerken önceki pencerede süreli izin verilmiş olabilir.
+        if service.has_grant(&item.key, &target) {
+            return Decision::ByGrant;
+        }
+        self.notify_ai_request(item);
+        let dialog = approval_dialog(item, command);
+        let choice = glib::future_with_timeout(
+            Duration::from_secs(APPROVAL_SECS),
+            gio::CancellableFuture::new(dialog.choose(self), cancel.clone()),
+        )
+        .await;
+        if let Some(app) = self.application() {
+            app.withdraw_notification(NOTIFICATION);
+        }
+        match choice {
+            Ok(Ok(answer)) => match answer.as_str() {
+                ONCE => Decision::Once,
+                GRANT => Decision::Granted,
+                _ => Decision::Rejected,
+            },
+            Ok(Err(_)) => {
+                dialog.force_close();
+                Decision::Cancelled
+            }
+            Err(_) => {
+                dialog.force_close();
+                Decision::Expired
+            }
+        }
+    }
+
+    /// Pencere arkadaysa masaüstü bildirimi; komut metni bildirimde yazmaz.
+    fn notify_ai_request(&self, item: &HostItem) {
+        let Some(app) = self.application().filter(|_| !self.is_active()) else {
+            return;
+        };
+        let notification = gio::Notification::new("Yapay zekâ onay bekliyor");
+        notification.set_body(Some(&format!(
+            "“{}” üzerinde komut çalıştırmak istiyor.",
+            item.label
+        )));
+        notification.set_priority(gio::NotificationPriority::High);
+        app.send_notification(Some(NOTIFICATION), &notification);
+    }
+
+    /// Ekran görüntüsü için örnek onay penceresi (`devtools`).
+    pub(super) fn show_sample_ai_request(&self) {
+        if let (Some(item), Ok(command)) = (
+            self.host_items().into_iter().next(),
+            RemoteCommand::new("journalctl -u nginx --since '1 hour ago' --no-pager | tail -n 50"),
+        ) {
+            approval_dialog(&item, &command).present(Some(self));
+        }
+    }
+}
+
+const REJECT: &str = "reject";
+const ONCE: &str = "once";
+const GRANT: &str = "grant";
+
+fn approval_dialog(item: &HostItem, command: &RemoteCommand) -> ConfirmDialog {
+    let lines = match command.line_count() {
+        1 => String::new(),
+        n => format!(" Komut {n} satır; hepsini oku."),
+    };
+    let dialog = ConfirmDialog::new(
+        "✦",
+        Tone::Warn,
+        "Yapay zekâ komut çalıştırmak istiyor",
+        &format!("Sunucu: “{}” ({}).{lines}", item.label, item.subtitle),
+    );
+    let label = gtk::Label::builder()
+        .label(command.as_str())
+        .xalign(0.0)
+        .yalign(0.0)
+        .wrap(true)
+        .wrap_mode(gtk::pango::WrapMode::WordChar)
+        .selectable(true)
+        .css_classes(["dialog-terminal", "dialog-mono"])
+        .build();
+    dialog.add_extra(
+        &gtk::ScrolledWindow::builder()
+            .hscrollbar_policy(gtk::PolicyType::Never)
+            .propagate_natural_height(true)
+            .max_content_height(280)
+            .child(&label)
+            .build(),
+    );
+    dialog.set_note(
+        "Çıktı yapay zekâ aracına gider. 15 dk izin verirsen bu sunucudaki sonraki komutlar \
+         sorulmadan çalışır.",
+    );
+    dialog.set_close_response(REJECT);
+    dialog.add_response(REJECT, "Reddet", Look::Plain);
+    dialog.add_response(GRANT, "15 dk izin ver", Look::Plain);
+    dialog.add_response(ONCE, "Bir kez izin ver", Look::Primary);
+    // Enter hiçbir izin düğmesine bağlı değil; odak "Reddet"te.
+    dialog.set_default_widget(None::<&gtk::Widget>);
+    dialog.focus_response(REJECT);
+    for id in [ONCE, GRANT] {
+        dialog.set_response_enabled(id, false);
+    }
+    glib::timeout_add_local_once(
+        ARM_DELAY,
+        glib::clone!(
+            #[weak]
+            dialog,
+            move || {
+                for id in [ONCE, GRANT] {
+                    dialog.set_response_enabled(id, true);
+                }
+            }
+        ),
+    );
+    dialog
+}

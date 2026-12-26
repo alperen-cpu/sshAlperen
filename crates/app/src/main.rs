@@ -5,6 +5,7 @@
 //! Bu crate iş kuralı içermez: kararlar `domain`de, IO adaptörlerde verilir.
 
 mod actions;
+mod ai_bridge;
 mod application;
 mod askpass_helper;
 mod context;
@@ -40,6 +41,10 @@ fn main() -> std::process::ExitCode {
     // (ADR 0008): GTK ve günlük başlatılmadan cevaplanır.
     if askpass_helper::requested() {
         return askpass_helper::run();
+    }
+    // Yapay zekâ aracının başlattığı MCP köprüsü (ADR 0029).
+    if ai_bridge::requested() {
+        return ai_bridge::run();
     }
     run_app().into()
 }

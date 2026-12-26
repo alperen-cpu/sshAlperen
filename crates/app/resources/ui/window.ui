@@ -211,6 +211,10 @@
                 <child>
                   <object class="SshAlperenUpdateBanner" id="update_banner"/>
                 </child>
+                <!-- Yapay zekâ komut çalıştırırken ya da süreli izni varken (ADR 0029). -->
+                <child>
+                  <object class="SshAlperenAiBanner" id="ai_banner"/>
+                </child>
               </object>
             </child>
             <property name="content">

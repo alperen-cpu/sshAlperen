@@ -29,6 +29,8 @@
     <file compressed="true" preprocess="xml-stripblanks">ui/snippet-presets-dialog.ui</file>
     <file compressed="true" preprocess="xml-stripblanks">ui/tab-strip.ui</file>
     <file compressed="true" preprocess="xml-stripblanks">ui/update-banner.ui</file>
+    <file compressed="true" preprocess="xml-stripblanks">ui/ai-banner.ui</file>
+    <file compressed="true" preprocess="xml-stripblanks">ui/ai-hosts.ui</file>
     <file compressed="true" preprocess="xml-stripblanks">ui/name-dialog.ui</file>
     <file compressed="true" preprocess="xml-stripblanks">ui/confirm-dialog.ui</file>
     <file compressed="true">style.css</file>

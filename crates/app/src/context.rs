@@ -10,8 +10,8 @@ use domain::session::choose_shell;
 
 use crate::model::askpass::AskpassServer;
 use crate::model::{
-    HostsService, LibraryService, ReachService, SessionsService, SettingsService, SnippetService,
-    SyncService, VaultService,
+    AiService, HostsService, LibraryService, ReachService, SessionsService, SettingsService,
+    SnippetService, SyncService, VaultService,
 };
 
 #[derive(Debug)]
@@ -30,6 +30,8 @@ pub struct AppContext {
     pub sync: SyncService,
     /// Kasadaki parolaları ssh'ye veren köprü; açılamadıysa `None` (ADR 0008).
     pub askpass: Option<Rc<AskpassServer>>,
+    /// Yapay zekâ erişimi (ADR 0029).
+    pub ai: AiService,
     pub programs: Programs,
     /// Açılışta kullanıcıya gösterilecek uyarılar (ör. bozuk ayar dosyası).
     pub startup_warnings: Vec<String>,
@@ -71,7 +73,9 @@ impl AppContext {
         tracing::debug!(ssh, shell, "programlar seçildi");
         let vault = VaultService::load();
         let sync = SyncService::new(&settings, &library, &snippets, &vault);
+        let ai = AiService::new(&settings, &vault);
         Self {
+            ai,
             settings,
             hosts: HostsService::default(),
             library,

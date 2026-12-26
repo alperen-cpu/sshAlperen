@@ -7,6 +7,8 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::library::HostKey;
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -18,6 +20,7 @@ pub struct Settings {
     pub vault: VaultSettings,
     pub session_log: SessionLogSettings,
     pub sync: SyncSettings,
+    pub ai: AiSettings,
 }
 
 impl Settings {
@@ -44,6 +47,7 @@ impl Settings {
         self.vault.auto_lock_minutes = VaultSettings::nearest_choice(self.vault.auto_lock_minutes);
         self.session_log.keep_days = SessionLogSettings::nearest_choice(self.session_log.keep_days);
         self.sync = self.sync.sanitized();
+        self.ai = self.ai.sanitized();
         self
     }
 }
@@ -59,6 +63,41 @@ impl Default for Settings {
             vault: VaultSettings::default(),
             session_log: SessionLogSettings::default(),
             sync: SyncSettings::default(),
+            ai: AiSettings::default(),
+        }
+    }
+}
+
+/// Yapay zekâ erişimi (ADR 0029). Cihaza özgüdür, eşitlenmez.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AiSettings {
+    /// Köprü soketi açık mı. Varsayılan kapalı.
+    pub enabled: bool,
+    /// İzinli hostlar (`HostKey::token`); sıralı ve tekrarsız.
+    hosts: Vec<String>,
+}
+
+impl AiSettings {
+    pub fn sanitized(mut self) -> Self {
+        self.hosts.retain(|t| HostKey::from_token(t).is_some());
+        self.hosts.sort();
+        self.hosts.dedup();
+        self
+    }
+
+    pub fn is_allowed(&self, host: &HostKey) -> bool {
+        self.hosts.binary_search(&host.token()).is_ok()
+    }
+
+    pub fn set_allowed(&mut self, host: &HostKey, allowed: bool) {
+        let token = host.token();
+        match (self.hosts.binary_search(&token), allowed) {
+            (Err(i), true) => self.hosts.insert(i, token),
+            (Ok(i), false) => {
+                self.hosts.remove(i);
+            }
+            _ => {}
         }
     }
 }
@@ -394,5 +433,24 @@ mod tests {
             ..uri
         };
         assert_eq!(bad_uri.sanitized().folder_uri, None);
+    }
+
+    #[test]
+    fn ai_access_is_off_and_empty_by_default() {
+        assert!(!Settings::default().ai.enabled);
+        let web = HostKey::from_token("c:web").unwrap();
+        assert!(!Settings::default().ai.is_allowed(&web));
+        let s: Settings = toml::from_str(
+            "[ai]\nenabled = true\nhosts = [\"s:2\", \"c:web\", \"c:web\", \"c:-x\", \"zz\"]\n",
+        )
+        .unwrap();
+        let mut ai = s.sanitized().ai;
+        assert_eq!(ai.hosts, ["c:web", "s:2"]);
+        assert!(ai.is_allowed(&web));
+        ai.set_allowed(&web, false);
+        ai.set_allowed(&web, false);
+        assert!(!ai.is_allowed(&web));
+        ai.set_allowed(&web, true);
+        assert_eq!(ai.hosts, ["c:web", "s:2"]);
     }
 }

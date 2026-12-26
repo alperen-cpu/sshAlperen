@@ -52,6 +52,7 @@ Termius'un rahatlığı, GNOME'un görünüşü. Electron yok, abonelik yok.
 - 🔑 **Kasa ve anahtarlık:** parolalar ve SSH anahtarları şifreli kasada. Ed25519 anahtar üretebilir, anahtar içe aktarabilir, hostların diskteki anahtarlarını tek seferde kasaya alabilirsin. Ana parola istenirse GNOME Anahtarlığı'nda hatırlanır.
 - ☁️ **Eşitleme ve yedek:** Google ile giriş yap, ana parolanı gir, o kadar. Değişiklikler birkaç saniyede öbür bilgisayarlarına gider. Her gün yedek alınır, yedekler 3 gün saklanır. Nextcloud ya da Syncthing klasörü de kullanılabilir.
 - 📜 **Oturum kayıtları:** her ssh oturumunun ekran dökümü saatleriyle tutulur: hangi sunucu, ne zaman, ne çalıştı, ne çıktı verdi.
+- 🤖 **Yapay zekâ erişimi (isteğe bağlı):** Claude Code gibi bir araç seçtiğin hostlarda komut çalıştırmayı isteyebilir; komutu görür, onaylar ya da reddedersin. Parolalar ve anahtarlar araca verilmez, her işlem kaydedilir. Varsayılan kapalıdır.
 - 🛡️ **Güvenli onaylar:** bilinmeyen sunucunun parmak izi pencerede gösterilir; `known_hosts` denetimi asla gevşetilmez.
 - 🔄 **Kendini günceller:** yeni sürüm çıkınca haber verir; tek tıkla indirir, imzasını doğrular ve kurar.
 - 🌗 **Açık ve koyu tema:** sistemi izler; yazı tipi ve kaydırma geçmişi ayarlanır.
@@ -228,6 +229,19 @@ kasadaki parola) kurulur; parola gibi sorular pencerede sorulur.
   yarım kalan dosya silinir.
 
 </details>
+
+### Yapay zekâ erişimi
+
+1. Tercihler › Yapay zekâ › "Yapay zekâ erişimi"ni aç, "İzinli hostlar"dan
+   aracın kullanabileceği hostları seç.
+2. "Komutu kopyala" de ve terminalde bir kez çalıştır (Claude Code'a ekler).
+   MCP destekleyen başka araçlarda komut: `sshalperen mcp`.
+3. Araç komut istediğinde pencerede görürsün: **Reddet**, **Bir kez izin ver**
+   ya da **15 dk izin ver**. "Durdur" çalışan komutu keser, izinleri siler.
+
+- Uygulama açık, kasa (varsa) kilitsiz olmalı.
+- Komutların çıktısı araca, dolayısıyla onun sağlayıcısına gider.
+- İşlemler "Oturum kayıtları"nda "Yapay zekâ işlemleri" adıyla durur.
 
 ## ⌨️ Kısayollar
 

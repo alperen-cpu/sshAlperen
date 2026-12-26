@@ -124,6 +124,10 @@ iş "ileride" diye koda yarım bırakılmaz; buraya yazılır.
 - [x] Terminalde bul (Ctrl+Shift+F; düz metin, akıllı harf duyarlılığı, ↑/↓, seçili metinle açılır — `domain::terminal_search`) ve yazı boyutu (Ctrl+artı/eksi/0, tüm bölmeler, saklanmaz)
 - [x] Kenar çubuğundaki kayıt sayısı yeni oturum açılınca güncellenir
 - [x] Oturum kayıtları ekranı: kenar çubuğunda liste, panelde salt okunur görüntüleme, kayıtta bul, dosyayı aç, sil (ADR 0024 eki)
+- Yapay zekâ erişimi (ADR 0029: MCP köprüsü; varsayılan kapalı)
+  - [x] İlk sürüm: `sshalperen mcp`, izinli host listesi, onay penceresinde komut (bir kez / 15 dk), "Durdur" şeridi, işlem kaydı
+  - [ ] Açık sekmeyi paylaşma (salt okunur; komutu yalnızca önerir)
+  - [ ] Dosya aktarımı (SFTP; onaylı)
 
 ## Görsel kimlik (Faz 3 sonrası)
 

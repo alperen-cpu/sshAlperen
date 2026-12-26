@@ -1,6 +1,8 @@
 //! Arayüzün paylaştığı durum: birden fazla ekranın kullandığı GObject
 //! modelleri ve servisler. Widget içermez; `ui` buna bağlıdır, tersi değil.
 
+pub mod ai_exec;
+pub mod ai_service;
 pub mod askpass;
 pub mod connection_share;
 pub mod files;
@@ -26,6 +28,7 @@ pub mod sync_service;
 pub mod updates;
 mod vault_service;
 
+pub use ai_service::AiService;
 pub use host_object::HostObject;
 pub use hosts_service::HostsService;
 pub use library_service::LibraryService;

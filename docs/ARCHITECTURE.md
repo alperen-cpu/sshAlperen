@@ -34,7 +34,7 @@ ya da dosya sistemine bağlı değildir. Hiçbir crate `app`e bağlı değildir.
 
 1. **Komut satırı yalnızca `domain`de üretilir:** oturumlar
    `domain::SessionSpec` (`command`, `probe_command`, `resolve_command`,
-   `sftp_command`),
+   `sftp_command`, `remote_command`),
    anahtar işleri `domain::keygen`. Başka hiçbir yerde argv birleştirilmez,
    kabuk (`sh -c`) kullanılmaz.
 2. **Dışarıdan gelen metin önce doğrulanır.** Config, arama kutusu ve ayar
@@ -54,6 +54,7 @@ ya da dosya sistemine bağlı değildir. Hiçbir crate `app`e bağlı değildir.
 src/
   main.rs              giriş, günlük, resource kaydı, uygulama kimliği; askpass kipine yönlendirme
   askpass_helper.rs    SSH_ASKPASS yardımcısı: soruyu uygulamaya iletir ya da terminalde sorar (ADR 0008)
+  ai_bridge.rs         `sshalperen mcp`: yapay zekâ aracının başlattığı MCP köprüsü; isteği uygulamaya iletir (ADR 0029)
   application.rs       adw::Application, kısayolların kaydı
   actions.rs           TÜM eylem adları ve kısayollar (tek kayıt)
   context.rs           açılışta bir kez hazırlanan bağlam
@@ -71,6 +72,8 @@ src/
     os_probe.rs          sunucu işletim sistemini algılayan etkileşimsiz ssh (ADR 0006)
     vault_service.rs     şifreli kasanın tek sahibi: kilit aç/kilitle, değişiklik (ADR 0007)
     askpass.rs           askpass soketi: kasadaki parolayı doğru soruya verir (ADR 0008)
+    ai_service.rs        yapay zekâ erişimi: soket, süreli izinler, çalışan istekler, işlem kaydı (ADR 0029)
+    ai_exec.rs           onaylanan komut: ssh süreci, süre sınırı, durdurma, sınırlı çıktı (ADR 0029)
     ssh_keys.rs          ssh-keygen ile anahtar üretme/okuma (Anahtarlık)
     sftp.rs              SFTP v3 istemcisi: `ssh -s sftp` sürecinin borularında (ADR 0011)
     files.rs             yerel (gio) ve uzak (SFTP) dosya işlemleri tek arayüzde; aktarımlar
@@ -81,6 +84,9 @@ src/
   perf.rs              yalnızca geliştirme sürümü: 1000 sahte hostla performans senaryosu (make perf)
   ui/                  widget'lar; her biri GObject alt sınıfı
     window.rs            sekmeler, oturumlar, eylemler, bildirimler
+    window/ai.rs         pencerenin yapay zekâ kısmı: onay penceresi, çalıştırma (ADR 0029)
+    ai_banner.rs         "yapay zekâ çalışıyor / süreli izin" şeridi, Durdur
+    ai_hosts.rs          yapay zekâya açılan hostların seçimi
     home.rs              sabit "Hostlar" sekmesi: görünümler (tümü/favoriler/etiketler), gruplar, hostlar, arama
     host_card.rs         ızgaradaki host kutucuğu; kart ve kenar çubuğu eylem adları
     group_card.rs        "Tüm hostlar"daki grup kutucuğu (tıklayınca gruba girilir)
@@ -170,6 +176,8 @@ data/                  (depo kökünde) .desktop dosyası ve uygulama simgesi: m
 | `~/.config/sshalperen/hosts.toml` (`0600`) | Gruplar; config hostlarının favori/grup/etiketleri (host adına bağlı); uygulamada kayıtlı hostlar (ADR 0005); gizlenen (aktarılmış) config hostları | `LibraryStore` |
 | `~/.config/sshalperen/vault.bin` (`0600`) | Şifreli kasa: parolalar, SSH anahtarları (ADR 0007) | `store::vault` |
 | `$XDG_RUNTIME_DIR/sshalperen/<pid>/` (`0700`, bellekte) | Paylaşım soketleri, askpass soketi, geçici anahtarlar, indirilen güncellemeler; kapanışta silinir | `store::runtime` |
+| `$XDG_RUNTIME_DIR/sshalperen/ai.sock` | Yapay zekâ köprüsünün soketi; yalnızca özellik açıkken (geliştirme sürümünde `ai-devel.sock`; ADR 0029) | `model::ai_service` |
+| `~/.local/share/sshalperen/oturum-kayitlari/` (`0700`) | Oturum kayıtları (ADR 0024), günlük yapay zekâ işlem kaydı (ADR 0029) | `store::session_logs` |
 | `~/.local/bin/sshalperen` | Kullanıcı kurulumunda program; güncellemede atomik değiştirilir (ADR 0012) | `store::install` |
 
 ## Test stratejisi

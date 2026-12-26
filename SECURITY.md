@@ -50,6 +50,8 @@ erişim, kullanıcının config dosyaları.
 | Oturum listesinin (`sessions.toml`) bilgi vermesi ya da kendiliğinden bağlanma | Yalnızca hedefler (host kimliği/adres), içerik ve gizli bilgi yok; `0600`; okunan değerler yeniden doğrulanır; geri açma yalnızca kullanıcı isteyince ve normal bağlanma yolundan (ADR 0016) |
 | Uzak sunucudan gelen kötü niyetli terminal kaçış dizileri | Terminal motoru VTE (GNOME Terminal ile aynı, sürekli bakımı yapılan kod) |
 | Tedarik zinciri | Sabitlenmiş `Cargo.lock`, `cargo-deny` (açıklar, lisanslar, yalnızca crates.io), `cargo-audit`; ikisi de `make check` içinde |
+| Yapay zekâ aracının (ya da onu yanıltan sunucu çıktısının) istenmeyen komut çalıştırması | Varsayılan kapalı; host ayrıca izinli olmalı, kasa açık olmalı, her komut pencerede onaylanır (ya da o hosta 15 dk). Görünmeyen/yön değiştiren karakterli komut reddedilir: onayda görülen, çalışandır. Şeritteki "Durdur" hepsini keser; karar ve sonuç kayda yazılır, yazılamazsa komut çalışmaz (ADR 0029) |
+| Yapay zekâ köprüsünden parola/anahtar ya da host listesi sızması | Köprü yalnızca izinli hostların adını/adresini ve onaylanan komutun çıktısını alır; parola ve anahtar askpass yolundan yalnızca ssh'ye gider. Soket `0700` dizinde, bağlananın kullanıcı kimliği denetlenir, özellik kapalıyken yoktur (ADR 0029) |
 | Bellek güvenliği | Rust; çekirdek crate'lerde `#![forbid(unsafe_code)]` |
 
 **Kapsam dışı:** kullanıcı hesabının ya da root'un ele geçirilmesi (aynı
@@ -83,7 +85,9 @@ kendisindeki açıklar (Ubuntu güncellemeleriyle kapanır).
    tercihlerden kapatılabilir; ADR 0014) ve kullanıcı "Google ile giriş yap"
    dediyse Google'a yapılan eşitleme/yedek istekleridir (yalnızca
    `drive.appdata` izni; içerik eşitleme ya da kasa anahtarıyla şifreli;
-   ADR 0028).
+   ADR 0028). Kullanıcı yapay zekâ erişimini açtıysa, onayladığı komutlar için
+   de SSH bağlantısı açılır; çıktı yerel soketten isteyen araca verilir
+   (ADR 0029).
 6. Günlüklere terminal içeriği, parola, anahtar yazılmaz. Terminal içeriği
    yalnızca kullanıcı "Oturum çıktısını kaydet…" ya da "Oturumu sürekli
    kaydet…" deyince, seçtiği dosyaya (`0600`) yazılır; sürekli kayıt

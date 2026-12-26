@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Yapay zekâ şeridi (ADR 0029): çalışan komut ve süreli izinler, "Durdur".
+     Davranış: src/ui/ai_banner.rs -->
+<interface>
+  <requires lib="gtk" version="4.0"/>
+  <template class="SshAlperenAiBanner" parent="AdwBin">
+    <property name="visible">false</property>
+    <property name="child">
+      <object class="GtkBox">
+        <property name="spacing">12</property>
+        <accessibility>
+          <property name="label">Yapay zekâ erişimi</property>
+        </accessibility>
+        <style>
+          <class name="update-banner"/>
+        </style>
+        <child>
+          <object class="GtkLabel" id="title">
+            <property name="hexpand">true</property>
+            <property name="xalign">0</property>
+            <property name="ellipsize">end</property>
+          </object>
+        </child>
+        <child>
+          <object class="GtkButton" id="stop_button">
+            <property name="label">Durdur</property>
+            <property name="tooltip-text">Çalışan komutları keser, süreli izinleri siler</property>
+            <property name="valign">center</property>
+            <style>
+              <class name="update-action"/>
+            </style>
+          </object>
+        </child>
+      </object>
+    </property>
+  </template>
+</interface>

@@ -54,11 +54,13 @@ pub fn run() -> glib::ExitCode {
         let library = ctx.library.clone();
         let snippets = ctx.snippets.clone();
         let sessions = ctx.sessions.clone();
+        let ai = ctx.ai.clone();
         app.connect_shutdown(move |_| {
             settings.flush();
             library.flush();
             snippets.flush();
             sessions.flush();
+            ai.close();
             // Paylaşılan ana bağlantılar, geçici anahtarlar ve soketler.
             crate::model::connection_share::close_all();
             store::runtime::cleanup();

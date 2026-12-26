@@ -54,6 +54,15 @@ fn create_in(dir: &Path, name: &str) -> Result<(File, PathBuf), StoreError> {
     }))
 }
 
+/// Yapay zekâ işlem kaydına (ADR 0029) ekler; dosya yoksa `header` ile
+/// oluşturulur. `name`: `domain::ai::log_file_name`.
+pub fn append(name: &str, header: &str, text: &str) -> Result<(), StoreError> {
+    let dir = dir()?;
+    let path = checked_path(&dir, name)?;
+    secure_fs::ensure_private_dir(&dir)?;
+    secure_fs::append_private(&path, header, text, session_log::MAX_LOG_BYTES)
+}
+
 /// Listedeki bir kayıt (Oturum kayıtları ekranı).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LogFile {

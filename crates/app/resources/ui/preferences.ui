@@ -514,6 +514,50 @@
                         </child>
 
                         <child>
+                          <object class="AdwPreferencesGroup" id="ai_group">
+                            <property name="title">YAPAY ZEKÂ</property>
+                            <property name="description">Claude Code gibi bir araç, seçtiğin hostlarda komut çalıştırmayı isteyebilir. Her komutu önce sen görür ve onaylarsın; parolalar ve anahtarlar araca verilmez. Komutların çıktısı araca, dolayısıyla onun sağlayıcısına gider.</property>
+                            <child>
+                              <object class="AdwSwitchRow" id="ai_row">
+                                <property name="title">Yapay zekâ erişimi</property>
+                                <property name="subtitle">İstekler ve sonuçlar “Oturum kayıtları”na yazılır (komut çıktısı yazılmaz)</property>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="AdwActionRow" id="ai_hosts_row">
+                                <property name="title">İzinli hostlar</property>
+                                <property name="subtitle">Araç yalnızca burada seçtiklerini görür. Seçim bu bilgisayara özgüdür, eşitlenmez.</property>
+                                <child>
+                                  <object class="GtkButton">
+                                    <property name="label">Seç…</property>
+                                    <property name="valign">center</property>
+                                    <property name="action-name">win.ai-hosts</property>
+                                    <style>
+                                      <class name="prefs-button"/>
+                                    </style>
+                                  </object>
+                                </child>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="AdwActionRow" id="ai_setup_row">
+                                <property name="title">Claude Code'a ekle</property>
+                                <property name="subtitle">Terminalde bir kez çalıştırılacak kurulum komutu</property>
+                                <child>
+                                  <object class="GtkButton" id="ai_copy_button">
+                                    <property name="label">Komutu kopyala</property>
+                                    <property name="valign">center</property>
+                                    <style>
+                                      <class name="prefs-button"/>
+                                    </style>
+                                  </object>
+                                </child>
+                              </object>
+                            </child>
+                          </object>
+                        </child>
+
+                        <child>
                           <object class="AdwPreferencesGroup" id="updates_group">
                             <property name="title">GÜNCELLEMELER</property>
                             <child>

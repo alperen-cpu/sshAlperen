@@ -220,6 +220,13 @@ impl ConfirmDialog {
         }
     }
 
+    /// Klavye odağını bu düğmeye verir.
+    pub fn focus_response(&self, id: &str) {
+        if let Some((_, button)) = self.imp().buttons.borrow().iter().find(|(i, _)| i == id) {
+            self.set_focus(Some(button));
+        }
+    }
+
     pub fn set_response_enabled(&self, id: &str, enabled: bool) {
         if let Some((_, button)) = self.imp().buttons.borrow().iter().find(|(i, _)| i == id) {
             button.set_sensitive(enabled);

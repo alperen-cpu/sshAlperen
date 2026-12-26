@@ -54,6 +54,16 @@ mod imp {
         #[template_child]
         pub updates_group: TemplateChild<adw::PreferencesGroup>,
         #[template_child]
+        pub ai_group: TemplateChild<adw::PreferencesGroup>,
+        #[template_child]
+        pub ai_row: TemplateChild<adw::SwitchRow>,
+        #[template_child]
+        pub ai_hosts_row: TemplateChild<adw::ActionRow>,
+        #[template_child]
+        pub ai_setup_row: TemplateChild<adw::ActionRow>,
+        #[template_child]
+        pub ai_copy_button: TemplateChild<gtk::Button>,
+        #[template_child]
         pub sync_group: TemplateChild<adw::PreferencesGroup>,
         #[template_child]
         pub sync_folder_row: TemplateChild<adw::ActionRow>,
@@ -546,7 +556,7 @@ impl PreferencesDialog {
         ]
     }
 
-    fn groups(&self) -> [adw::PreferencesGroup; 6] {
+    fn groups(&self) -> [adw::PreferencesGroup; 7] {
         let imp = self.imp();
         [
             imp.appearance_group.get(),
@@ -554,6 +564,7 @@ impl PreferencesDialog {
             imp.hosts_group.get(),
             imp.vault_group.get(),
             imp.sync_group.get(),
+            imp.ai_group.get(),
             imp.updates_group.get(),
         ]
     }
@@ -571,6 +582,7 @@ impl PreferencesDialog {
             ("▤", "Hostlar"),
             ("⚿", "Kasa"),
             ("⇄", "Eşitleme ve yedek"),
+            ("✦", "Yapay zekâ"),
             ("⇩", "Güncellemeler"),
         ];
         for (glyph, title) in sections {
@@ -618,6 +630,10 @@ impl PreferencesDialog {
 
     pub fn show_sync_section(&self) {
         self.show_section(&self.imp().sync_group);
+    }
+
+    pub fn show_ai_section(&self) {
+        self.show_section(&self.imp().ai_group);
     }
 
     fn show_section(&self, group: &adw::PreferencesGroup) {
@@ -724,6 +740,13 @@ impl PreferencesDialog {
         imp.reachability_row.set_active(settings.hosts.reachability);
         imp.share_connections_row
             .set_active(settings.hosts.share_connections);
+        imp.ai_row.set_active(settings.ai.enabled);
+        for row in [&imp.ai_hosts_row, &imp.ai_setup_row] {
+            imp.ai_row
+                .bind_property("active", &**row, "sensitive")
+                .sync_create()
+                .build();
+        }
         let auto_lock = VaultSettings::AUTO_LOCK_CHOICES
             .iter()
             .position(|m| *m == settings.vault.auto_lock_minutes)
@@ -835,6 +858,31 @@ impl PreferencesDialog {
                 dialog
                     .service()
                     .update(|s| s.terminal.confirm_multiline_paste = on);
+            }
+        ));
+        imp.ai_row.connect_active_notify(glib::clone!(
+            #[weak(rename_to = dialog)]
+            self,
+            move |row| {
+                let on = row.is_active();
+                dialog.service().update(|s| s.ai.enabled = on);
+            }
+        ));
+        imp.ai_copy_button.connect_clicked(glib::clone!(
+            #[weak(rename_to = dialog)]
+            self,
+            move |_| {
+                let Ok(program) = std::env::current_exe() else {
+                    dialog.toast("Programın yeri bulunamadı");
+                    return;
+                };
+                // Kullanıcı terminale yapıştırır; boşluklu yol da çalışsın.
+                let program = glib::shell_quote(program);
+                dialog.clipboard().set_text(&format!(
+                    "claude mcp add --scope user sshalperen -- {} mcp",
+                    program.to_string_lossy()
+                ));
+                dialog.toast("Komut kopyalandı; terminale yapıştır");
             }
         ));
         imp.session_log_row.connect_active_notify(glib::clone!(

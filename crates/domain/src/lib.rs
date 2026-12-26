@@ -9,6 +9,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod ai;
 pub mod askpass;
 pub mod authorized_keys;
 pub mod browse;
@@ -21,6 +22,7 @@ pub mod key_adoption;
 pub mod keygen;
 pub mod layout;
 pub mod library;
+pub mod mcp;
 pub mod name_filter;
 pub mod os;
 pub mod paste;

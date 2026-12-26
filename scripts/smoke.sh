@@ -76,6 +76,7 @@ ACTIONS=(
   "manage-snippets|[]"
   "detach-pane|[]"
   "preferences|[]"
+  "ai-hosts|[]"
   "new-host|[]"
   "edit-host|[<'c:db'>]"
   "edit-host|[<'s:1'>]"

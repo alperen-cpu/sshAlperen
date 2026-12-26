@@ -8,6 +8,8 @@
 //! oturumlarla aynı kasa/askpass yolundan buradan kurar.
 //! Host listesi ve arama `HomePage`in, ayarlar `SettingsService`in işidir.
 
+mod ai;
+
 use std::cell::{Cell, OnceCell};
 use std::rc::Rc;
 use std::time::Duration;
@@ -21,6 +23,7 @@ use domain::{
 };
 use gtk::{gdk, gio, glib};
 
+use super::ai_banner::AiBanner;
 use super::confirm_dialog::{ConfirmDialog, Look, Tone};
 use super::file_pane::Connector;
 use super::home::HomePage;
@@ -124,6 +127,8 @@ mod imp {
         #[template_child]
         pub update_banner: TemplateChild<UpdateBanner>,
         #[template_child]
+        pub ai_banner: TemplateChild<AiBanner>,
+        #[template_child]
         pub broadcast_button: TemplateChild<gtk::ToggleButton>,
         #[template_child]
         pub snippets_button: TemplateChild<gtk::MenuButton>,
@@ -207,6 +212,7 @@ impl Window {
         win.watch_ssh_config();
         win.setup_host_key_prompt();
         win.setup_askpass_prompt();
+        win.setup_ai();
         win.setup_updates();
         win.setup_snippets();
         win.save_sessions_on_close();
@@ -690,6 +696,13 @@ impl Window {
             "unlock" => vault_ui::show_sample(self, &vault, false),
             "create" => vault_ui::show_sample(self, &vault, true),
             "change" => vault_ui::change_password(self, &vault, || {}),
+            "ai" => self.show_sample_ai_request(),
+            "ai-prefs" => {
+                let ctx = self.ctx();
+                let dialog = PreferencesDialog::new(&ctx.settings, &ctx.vault, &ctx.sync);
+                dialog.present(Some(self));
+                dialog.show_ai_section();
+            }
             "import" => {
                 let doc =
                     domain::host_transfer::HostExport::from_library(&self.ctx().library.get());
@@ -1464,6 +1477,30 @@ impl Window {
     /// yerine pencerede (ADR 0011).
     async fn open_sftp(&self, spec: SessionSpec) -> Result<SftpClient, String> {
         let ctx = self.ctx();
+        let (spec, env, cleanups) = self.batch_session(spec).await;
+        let shared = if ctx.settings.get().hosts.share_connections {
+            crate::model::connection_share::socket_for(&spec, &ctx.programs)
+        } else {
+            None
+        };
+        let Some(command) = spec.sftp_command(&ctx.programs, shared.as_ref()) else {
+            for cleanup in cleanups {
+                cleanup();
+            }
+            return Err("Yerel kabuk için SFTP yok".into());
+        };
+        SftpClient::connect(&command, &env, cleanups)
+            .await
+            .map_err(|e| e.to_string())
+    }
+
+    /// Terminalsiz bağlantının (SFTP, yapay zekâ komutu) kimlik bilgileri:
+    /// oturum, askpass ortamı ve bağlantı bitince çalışacak temizlikler.
+    async fn batch_session(
+        &self,
+        spec: SessionSpec,
+    ) -> (SessionSpec, Vec<String>, Vec<Box<dyn FnOnce()>>) {
+        let ctx = self.ctx();
         let vault = ctx.vault.clone();
         vault.settled().await;
         let found = spec.host().and_then(|key| {
@@ -1486,20 +1523,7 @@ impl Window {
                 let _ = store::secure_fs::remove_private(&path);
             }));
         }
-        let shared = if ctx.settings.get().hosts.share_connections {
-            crate::model::connection_share::socket_for(&spec, &ctx.programs)
-        } else {
-            None
-        };
-        let Some(command) = spec.sftp_command(&ctx.programs, shared.as_ref()) else {
-            for cleanup in cleanups {
-                cleanup();
-            }
-            return Err("Yerel kabuk için SFTP yok".into());
-        };
-        SftpClient::connect(&command, &secrets.env, cleanups)
-            .await
-            .map_err(|e| e.to_string())
+        (spec, secrets.env, cleanups)
     }
 
     fn ask_close_tab(&self, page: &adw::TabPage) {
@@ -2643,6 +2667,9 @@ impl Window {
                     dialog.present(Some(w));
                     dialog.show_vault_section();
                 })
+                .build(),
+            gio::ActionEntry::builder(win::AI_HOSTS)
+                .activate(|w: &Self, _, _| w.choose_ai_hosts())
                 .build(),
             gio::ActionEntry::builder(win::SHOW_SHORTCUTS)
                 .activate(|w: &Self, _, _| shortcuts_dialog().present(Some(w)))
