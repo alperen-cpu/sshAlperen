@@ -68,7 +68,10 @@ lint: ## clippy (uyarılar hata sayılır)
 	$(CARGO) clippy --workspace --all-targets --locked -- -D warnings
 
 test: ## Tüm testler
-	$(CARGO) test --workspace --locked
+	$(CARGO) test --workspace --exclude sshalperen --locked
+	# Sırayla: GLib türleri ilk kez birçok iş parçacığından aynı anda kaydedilirse
+	# GLib kendi içinde kilitlenebiliyor (yalnızca testlerde olur; ~300'de bir).
+	$(CARGO) test -p sshalperen --locked -- --test-threads=1
 
 keyring-test: ## Ana parolayı hatırlama testi (geçici gnome-keyring; ADR 0010)
 	scripts/keyring-test.sh

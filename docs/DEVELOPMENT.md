@@ -90,7 +90,7 @@ make run LOG=sshalperen=debug,warn
 
 1. `cargo fmt --check`
 2. `cargo clippy -D warnings` (workspace lint kuralları `Cargo.toml`de)
-3. `cargo test`
+3. `make test`
 4. `scripts/smoke.sh`: arayüz duman testi. Tüm `.ui` dosyalarının XML'ini
    denetler, uygulamayı geçici bir ev dizini ve sahte hostlarla açar,
    pencere eylemlerini D-Bus üzerinden tetikler. Günlükte **tek bir** GTK
