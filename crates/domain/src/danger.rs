@@ -729,6 +729,9 @@ fn parse(text: &str, inherited: Option<&Constants>) -> Parsed {
     let mut shifts = text.contains("$[") || text.matches("<<").count() > MAX_HEREDOCS;
     // Bu satırda başlayan ilk komut.
     let mut line = 0;
+    // `case … in` görüldü; sıradaki sözcük komut değil dal kalıbıdır.
+    let mut in_case = false;
+    let mut at_pattern = false;
     let mut command = Simple::default();
     let mut word: Option<Word> = None;
     let mut redirect = Redirect::None;
@@ -737,6 +740,15 @@ fn parse(text: &str, inherited: Option<&Constants>) -> Parsed {
     while i < chars.len() {
         let c = chars[i];
         let next = chars.get(i + 1).copied();
+        // Satır sonu, boşluk ve açıklama aşağıda her zamanki gibi okunur.
+        if at_pattern && !c.is_whitespace() && c != '#' && !(c == '\\' && next == Some('\n')) {
+            at_pattern = false;
+            // Tanınmayan kalıp eskisi gibi komut sayılır.
+            if let Some(end) = case_pattern(&chars, i, &mut out) {
+                i = end;
+                continue;
+            }
+        }
         match c {
             '\\' => {
                 if let Some(n) = next
@@ -834,6 +846,12 @@ fn parse(text: &str, inherited: Option<&Constants>) -> Parsed {
             ';' | '|' | '&' | '\n' | '(' | ')' => {
                 end_word(&mut word, &mut redirect, &mut command);
                 redirect = Redirect::None;
+                if c == '\n' && opens_case(&command) {
+                    command = Simple::default();
+                    preamble = false;
+                    in_case = true;
+                    at_pattern = true;
+                }
                 shifts |= c == '(' && next == Some('(');
                 if !command.is_empty() {
                     assignments += command.words.len();
@@ -850,13 +868,30 @@ fn parse(text: &str, inherited: Option<&Constants>) -> Parsed {
                 if matches!(c, '|' | '&') && next == Some(c) {
                     i += 1;
                 }
+                // `;;`, `;&`, `;;&`: sıradaki dal. `for ((;;))` değil.
+                if in_case && !shifts && c == ';' && matches!(next, Some(';' | '&')) {
+                    at_pattern = true;
+                    i += 2;
+                    if next == Some(';') && chars.get(i) == Some(&'&') {
+                        i += 1;
+                    }
+                    continue;
+                }
                 if c == '\n' {
                     i = bodies(&chars, i + 1, line, &mut out);
                     line = out.commands.len();
                     continue;
                 }
             }
-            c if c.is_whitespace() => end_word(&mut word, &mut redirect, &mut command),
+            c if c.is_whitespace() => {
+                end_word(&mut word, &mut redirect, &mut command);
+                if opens_case(&command) {
+                    command = Simple::default();
+                    preamble = false;
+                    in_case = true;
+                    at_pattern = true;
+                }
+            }
             _ => {
                 let start = word.is_none();
                 let w = word.get_or_insert_default();
@@ -877,6 +912,54 @@ fn parse(text: &str, inherited: Option<&Constants>) -> Parsed {
         out.commands.push(command);
     }
     out
+}
+
+/// Komut tam olarak `case sözcük in` mi (önünde `if`, `do` gibi kabuk
+/// sözcükleri olabilir)?
+fn opens_case(command: &Simple) -> bool {
+    if command.words.last().is_none_or(|w| w.text != "in")
+        || !command.outputs.is_empty()
+        || !command.heredocs.is_empty()
+    {
+        return false;
+    }
+    let start = command
+        .words
+        .iter()
+        .take_while(|w| !w.quoted_name && KEYWORDS.contains(&w.text.as_str()))
+        .count();
+    matches!(&command.words[start..], [case, _, end]
+        if case.text == "case" && !case.quoted_name && !end.quoted_name)
+}
+
+/// `case` dalının kalıbı (`*.*)`, `(a|"b c")`) ya da `esac`; sonraki konumu
+/// döner. Kalıp çalışmaz ama içindeki `$(…)` çalışır, o yüzden denetlenir.
+fn case_pattern(chars: &[char], start: usize, out: &mut Parsed) -> Option<usize> {
+    let word: String = chars[start..].iter().take(4).collect();
+    let ends = chars
+        .get(start + 4)
+        .is_none_or(|c| c.is_whitespace() || ";|&)<>".contains(*c));
+    if word == "esac" && ends {
+        return Some(start + 4);
+    }
+    let mut i = start + usize::from(chars[start] == '(');
+    let mut quoted = false;
+    while let Some(&c) = chars.get(i) {
+        match c {
+            '\\' => i += 2,
+            '"' => {
+                quoted = !quoted;
+                i += 1;
+            }
+            '$' | '`' => i = expansion(chars, i, &mut Word::default(), out),
+            _ if quoted => i += 1,
+            '\'' => i += 2 + chars[i + 1..].iter().position(|&c| c == '\'')?,
+            ')' => return Some(i + 1),
+            '(' | '\n' | ';' | '&' | '<' | '>' => return None,
+            _ => i += 1,
+        }
+    }
+    None
 }
 
 /// `${ad}` dışında köşeli/küme parantezi yok: `${a:1 <<C}` içindeki `<<`
@@ -1242,6 +1325,29 @@ if $N -t; then $N -s reload; echo HAZIR; else : > "$F"; echo "Geri alindi"; exit
             "cat > a <<'C'\nreboot",
             "cat > a <<C\nx\\\nC\n'\nC\nreboot",
             "cat > a <<'C' | sh\nls\nC",
+            // `case` dallarının içi, kalıptaki `$(…)` ve sonrası denetlenir.
+            "case a in *) rm -rf x ;; esac",
+            "case a in\n  a|b)\n    ls ;;\n  *)\n    reboot\nesac",
+            "case a in a) ls ;; esac; reboot",
+            "case a in a) ls ;; esac\nreboot",
+            "case a in a) ls ;;& (b) reboot ;; esac",
+            "case a in a) ls ;& b) reboot ;; esac",
+            "case $(reboot) in *) ls ;; esac",
+            "case a in $(reboot)) ls ;; esac",
+            "case a in \"`reboot`\") ls ;; esac",
+            "case a in ')') reboot ;; esac",
+            "case a in \\)) reboot ;; esac",
+            "case a in \")\") reboot ;; esac",
+            "case a in *) $X ;; esac",
+            "case a in *) case b in *) reboot ;; esac ;; esac",
+            "case a in a) ls ;; esac | sh",
+            "case a in esac; reboot",
+            "case a in a) cat <<C ;;\nx\nC\n*) reboot ;; esac",
+            "echo a; for ((;;)); do reboot; done",
+            "case a in a) ls ;; esac; for ((;;)) do reboot; done",
+            "\"case\" a in a; *) ls",
+            "echo case a in *; $X",
+            "for x in *; do $x; done",
         ] {
             assert!(forbidden(bad).is_some(), "yasak olmalı: {bad}");
         }
@@ -1297,6 +1403,11 @@ if $N -t; then $N -s reload; echo HAZIR; else : > "$F"; echo "Geri alindi"; exit
             "sudo tee /etc/a.conf > /dev/null <<'C'\n$x reboot\nC",
             "cat > a <<C\nproxy_set_header Host $host;\nC\ngrep Host a",
             "cat <<'C'\nmerhaba\nC",
+            "case \"$ad\" in *.*) ;; *) continue ;; esac",
+            "case \"$ad\" in [0-9]*.[0-9]*|\\**|127.*) echo \"ELLE $ad\"; continue ;; esac",
+            "while read -r a; do case \"$a\" in\n # not\n (x|'y z') ls ;;\n *) echo b\nesac; done",
+            "if case a in *) true ;; esac; then ls; fi",
+            "case \"${1:-bak}\" in\nbak)\n  case a in ?) ls ;; esac\n  ;;\n*) echo \"bak | oyun\"; exit 1 ;;\nesac",
             NGINX,
         ] {
             assert_eq!(forbidden(ok), None, "serbest olmalı: {ok}");
@@ -1323,6 +1434,9 @@ if $N -t; then $N -s reload; echo HAZIR; else : > "$F"; echo "Geri alindi"; exit
             "a <<C\n\\\nC",
             "cat > ğ <<C\nğ\nC\nğ",
             "tee <<C >/dev/null\nC",
+            "case a in (ğ|\"b\"|'c') ls ;;& *) `x` ;; esac",
+            "case a in \\",
+            "case a in '",
         ] {
             let _ = forbidden(text);
             for (i, _) in text.char_indices() {

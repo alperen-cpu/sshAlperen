@@ -63,6 +63,8 @@ denetlenir; değişkenin değişebileceği her durumda eski kural geçerlidir. (
 dosya aynı metinde çalıştırılıyorsa, `cat` yeniden tanımlıysa ya da çıktı
 başka yere gidiyorsa komut gibi denetlenir. Sonraki bir komutla çalıştırılan
 dosya görülmez; `dosya_gonder` ile gönderilen betikte de durum aynıdır.
+`case` kalıpları (`*)`) komut sayılmaz; dalların içi ve kalıptaki `$(…)`
+denetlenir, çözülemeyen kalıp eski kurala düşer.
 Bu bir korkuluktur, sandbox değil: betik dosyası ya da `python -c` ile
 aşılabilir. Asıl önlem onaydır; süreli izin verirken bu bilinmelidir.
 
