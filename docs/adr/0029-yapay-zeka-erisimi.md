@@ -52,6 +52,13 @@ veritabanı ve tablo silme, kapsayıcı birimi ve `kubectl delete`. `sudo`, `sh
 -c`, `$(…)`, `docker exec`, `ssh` içindekiler de görülür. Ne çalışacağı
 görünmüyorsa (`curl … | sh`, `$X`, `rm $X`) yine reddedilir. Ayarla
 kapatılamaz; kullanıcı böyle bir komutu kendi terminalinde çalıştırır.
+İki istisna yanlış alarmı önler: (1) metnin başında, koşulsuz ve bir kez, düz
+bir değerle atanan değişken çözülür (`N=/usr/sbin/nginx; $N -t`), sonuç yine
+denetlenir; değişkenin değişebileceği her durumda eski kural geçerlidir. (2)
+`cat > dosya <<SON` ya da `tee dosya > /dev/null <<SON` gövdesi veridir;
+dosya aynı metinde çalıştırılıyorsa, `cat` yeniden tanımlıysa ya da çıktı
+başka yere gidiyorsa komut gibi denetlenir. Sonraki bir komutla çalıştırılan
+dosya görülmez; `dosya_gonder` ile gönderilen betikte de durum aynıdır.
 Bu bir korkuluktur, sandbox değil: betik dosyası ya da `python -c` ile
 aşılabilir. Asıl önlem onaydır; süreli izin verirken bu bilinmelidir.
 

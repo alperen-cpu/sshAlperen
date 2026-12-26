@@ -127,6 +127,7 @@ iş "ileride" diye koda yarım bırakılmaz; buraya yazılır.
 - Yapay zekâ erişimi (ADR 0029: MCP köprüsü; varsayılan kapalı)
   - [x] İlk sürüm: `sshalperen mcp`, izinli host listesi, onay penceresinde komut (bir kez / 15 dk), "Durdur" şeridi, işlem kaydı
   - [x] Yasak komutlar: toplu silme, disk bozma, kapatma, veritabanı silme onaya sunulmadan reddedilir
+  - [x] Yasak komut yanlış alarmları: sabit değişken (`$N -t`) ve dosyaya yazılan metin (`cat > dosya <<SON`)
   - [ ] Açık sekmeyi paylaşma (salt okunur; komutu yalnızca önerir)
   - [x] Dosya aktarımı: `dosya_gonder`, `dosya_al` (SFTP; tek dosya, onaylı ya da 15 dk izinli)
   - [ ] Klasör aktarımı

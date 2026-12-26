@@ -4,17 +4,25 @@
 //! Komut, kabuğun yaptığına yakın biçimde sözcüklere ayrılır; tırnak, ters
 //! bölü, `sudo`/`env` gibi sarmalayıcılar, `sh -c "…"`, `$(…)` görülür.
 //! Programın adı bir değişkenden geliyorsa ya da kabuğa boruyla içerik
-//! veriliyorsa ne çalışacağı bilinemez; o da reddedilir.
+//! veriliyorsa ne çalışacağı bilinemez; o da reddedilir. İki istisna:
+//! metnin başında bir kez, sabit değerle atanan değişken (`N=/usr/sbin/nginx`)
+//! çözülür; `cat > dosya <<'SON'` ile dosyaya yazılan metin komut sayılmaz
+//! (aynı metinde çalıştırılıyorsa sayılır).
 //!
 //! Bu bir korkuluktur, sandbox değil: betik dosyası ya da `python -c` gibi
 //! yollarla aşılabilir. Asıl önlem kullanıcının onayıdır.
 
 use std::cell::Cell;
+use std::collections::HashMap;
 
 const DEPTH: u32 = 8;
 /// Toplam iş sınırı. İç içe `ssh ssh …` denemeleri üstel büyür; arayüzü
 /// dondurmasın diye sınırı aşan komut reddedilir.
 const STEPS: usize = 300_000;
+/// Her biri metni baştan taradığı için sayıları sınırlıdır; aşılırsa kalanlar
+/// eskisi gibi (değişken bilinmiyor, gövde komut) denetlenir.
+const MAX_ASSIGNMENTS: usize = 32;
+const MAX_HEREDOCS: usize = 16;
 
 #[derive(Clone, Copy)]
 struct Limit<'a> {
@@ -76,6 +84,32 @@ const WRAPPERS: &[(&str, &[&str], usize)] = &[
     ),
 ];
 
+/// Değişken atayabilen yerleşikler; sabit sanılan değeri değiştirebilirler.
+const SETTERS: &[&str] = &[
+    "read",
+    "readarray",
+    "mapfile",
+    "export",
+    "declare",
+    "typeset",
+    "local",
+    "readonly",
+    "unset",
+    "getopts",
+    "let",
+    "printf",
+    "eval",
+    "source",
+    ".",
+];
+
+/// Değerini kabuğun kendisi değiştiren değişkenler.
+const SPECIAL: &[&str] = &[
+    "REPLY", "MAPFILE", "OPTARG", "OPTIND", "PWD", "OLDPWD", "FUNCNAME", "DIRSTACK", "RANDOM",
+    "SECONDS", "LINENO", "UID", "EUID", "PPID", "GROUPS", "COPROC", "MATCH", "reply", "match",
+    "path", "argv", "status",
+];
+
 const DATABASES: &[&str] = &["mysql", "mariadb", "psql", "sqlite3", "mongosh", "mongo"];
 
 const DISKS: &[&str] = &[
@@ -100,9 +134,14 @@ pub fn forbidden(command: &str) -> Option<&'static str> {
     check(command, limit)
 }
 
+/// Sabit değişkenler: ad → değer.
+type Constants = HashMap<String, String>;
+
 #[derive(Debug, Default, Clone)]
 struct Word {
     text: String,
+    /// `=` görülmeden tırnak ya da ters bölü var: `"N=x"` atama değildir.
+    quoted_name: bool,
     /// Değişken, `$(…)`, ters tırnak, kalıp ya da küme parantezi içeriyor.
     dynamic: bool,
 }
@@ -112,6 +151,7 @@ struct Parsed {
     commands: Vec<Simple>,
     /// `$(…)` ve ters tırnakların içi.
     nested: Vec<String>,
+    constants: Constants,
 }
 
 #[derive(Debug, Default)]
@@ -119,9 +159,62 @@ struct Simple {
     words: Vec<Word>,
     /// `>` ile yazılan dosyalar.
     outputs: Vec<String>,
+    /// `>&3` gibi tanıtıcı kopyalama var.
+    duplicates: bool,
+    /// Çıktısı başka komuta gidiyor.
+    piped: bool,
+    heredocs: Vec<Heredoc>,
+}
+
+/// `<<SON`; gövde satır bitince okunur.
+#[derive(Debug, Default)]
+struct Heredoc {
+    end: String,
+    /// `<<-`: satır başındaki sekmeler atılır.
+    tabs: bool,
+    /// Tırnaklı son sözcük: gövdede `$(…)` çalışmaz.
+    quoted: bool,
+    body: String,
+}
+
+impl Simple {
+    fn is_empty(&self) -> bool {
+        self.words.is_empty() && self.outputs.is_empty() && self.heredocs.is_empty()
+    }
+
+    /// Gövde yalnızca bir dosyaya mı yazılıyor (`cat > dosya <<SON`,
+    /// `tee dosya > /dev/null <<SON`)? Öyleyse dosyalar.
+    fn written_files(&self) -> Option<Vec<&str>> {
+        if self.piped || self.duplicates || self.heredocs.len() != 1 {
+            return None;
+        }
+        let words = unwrap(&self.words);
+        let output = match self.outputs.as_slice() {
+            [one] => one.as_str(),
+            _ => return None,
+        };
+        let files = match words.first()?.text.as_str() {
+            "cat" | "/bin/cat" | "/usr/bin/cat" if words.len() == 1 => vec![output],
+            "tee" | "/bin/tee" | "/usr/bin/tee" if output == "/dev/null" => words[1..]
+                .iter()
+                .map(|w| w.text.as_str())
+                .filter(|w| !w.starts_with('-'))
+                .collect(),
+            _ => return None,
+        };
+        let ordinary =
+            |f: &&str| !f.is_empty() && !f.starts_with("/dev/") && !f.starts_with("/proc/");
+        (!files.is_empty() && files.iter().all(ordinary)).then_some(files)
+    }
 }
 
 fn check(text: &str, limit: Limit) -> Option<&'static str> {
+    check_with(text, &Constants::new(), limit)
+}
+
+/// `inherited`: `$(…)` içinde de geçerli olan dış sabitler. `sh -c`, `ssh` gibi
+/// yeni kabuklara geçmez; orada değişken boş olurdu.
+fn check_with(text: &str, inherited: &Constants, limit: Limit) -> Option<&'static str> {
     if !limit.spend(text.len()) {
         return Some(HIDDEN);
     }
@@ -129,9 +222,49 @@ fn check(text: &str, limit: Limit) -> Option<&'static str> {
     if squeezed.contains(":|:&") {
         return Some("süreç bombası");
     }
-    let parsed = parse(text);
-    if let Some(reason) = parsed.nested.iter().find_map(|t| check(t, limit.deeper())) {
+    let mut parsed = parse(text, Some(inherited));
+    if !parsed.constants.is_empty()
+        && parsed
+            .commands
+            .iter()
+            .any(|c| may_reassign(c, &parsed.constants))
+    {
+        if !limit.spend(text.len()) {
+            return Some(HIDDEN);
+        }
+        parsed = parse(text, None);
+    }
+    if let Some(reason) = parsed
+        .nested
+        .iter()
+        .find_map(|t| check_with(t, &parsed.constants, limit.deeper()))
+    {
         return Some(reason);
+    }
+    // `cat() { . /dev/stdin; }`: `cat` artık bildiğimiz `cat` değil.
+    let redefined = [
+        "cat(",
+        "tee(",
+        "functioncat",
+        "functiontee",
+        "aliascat",
+        "aliastee",
+    ]
+    .iter()
+    .any(|s| squeezed.contains(s));
+    for command in &parsed.commands {
+        let data = !redefined
+            && command
+                .written_files()
+                .is_some_and(|files| !files.iter().any(|f| runs_file(&parsed.commands, f)));
+        if !data
+            && let Some(reason) = command
+                .heredocs
+                .iter()
+                .find_map(|h| check(&h.body, limit.deeper()))
+        {
+            return Some(reason);
+        }
     }
     // SQL, istemciye boruyla da verilebilir: bütün metne bakılır.
     if parsed
@@ -175,7 +308,7 @@ fn check_simple(command: &Simple, limit: Limit) -> Option<&'static str> {
                 if matches!(arg.text.as_str(), "-exec" | "-execdir" | "-ok" | "-okdir") {
                     let run = Simple {
                         words: args[i + 1..].to_vec(),
-                        outputs: Vec::new(),
+                        ..Simple::default()
                     };
                     if unwrap(&run.words)
                         .first()
@@ -315,11 +448,145 @@ fn check_suffixes(args: &[Word], limit: Limit) -> Option<&'static str> {
         check_simple(
             &Simple {
                 words: args[i..].to_vec(),
-                outputs: Vec::new(),
+                ..Simple::default()
             },
             limit.deeper(),
         )
     })
+}
+
+/// Komutlardan biri `file`ı çalıştırıyor mu? Dizin değişmiş olabilir; yalnızca
+/// dosya adı karşılaştırılır.
+fn runs_file(commands: &[Simple], file: &str) -> bool {
+    // `sh -c "./a; ls"`: metnin içindeki sözcüklere de bakılır.
+    let same = |w: &Word| {
+        w.text
+            .split(|c: char| c.is_whitespace() || ";&|()<>'\"".contains(c))
+            .any(|part| !part.is_empty() && base(part) == base(file))
+    };
+    commands.iter().any(|c| {
+        let words = unwrap(&c.words);
+        words.first().is_some_and(|name| {
+            let program = base(&name.text);
+            let runner = SHELLS.contains(&program)
+                || matches!(
+                    program,
+                    "source"
+                        | "."
+                        | "eval"
+                        | "su"
+                        | "script"
+                        | "runuser"
+                        | "watch"
+                        | "crontab"
+                        | "at"
+                        | "batch"
+                        | "ssh"
+                        | "docker"
+                        | "podman"
+                        | "parallel"
+                        | "find"
+                        | "systemd-run"
+                );
+            same(name) || (runner && words[1..].iter().any(same))
+        })
+    })
+}
+
+/// Sabit sanılan bir değişkeni değiştirebilir mi? Emin olunamıyorsa evet.
+fn may_reassign(command: &Simple, constants: &Constants) -> bool {
+    let words = unwrap(&command.words);
+    let Some(program) = words.first().map(|w| base(&w.text)) else {
+        return false;
+    };
+    let args = &words[1..];
+    if !SETTERS.contains(&program) {
+        return false;
+    }
+    match program {
+        "printf"
+            if !args.iter().any(|a| a.text.starts_with("-v"))
+                && !args.first().is_some_and(|a| a.dynamic) =>
+        {
+            return false;
+        }
+        "eval" | "source" | "." if args.iter().any(|a| a.dynamic) => return true,
+        _ => {}
+    }
+    args.iter().any(|a| {
+        let target = a.text.split('=').next().unwrap_or_default();
+        (a.dynamic && (target.contains('$') || target.is_empty()))
+            || a.text.contains("IFS")
+            || constants.keys().any(|name| target.contains(name.as_str()))
+    })
+}
+
+/// `name` metinde bir kez atanıyor, geri kalan her yerde `$name` ya da
+/// `${name}` olarak mı geçiyor? `read name`, `for name in`, `${name:=x}`
+/// görülürse sabit sayılmaz.
+fn assigned_once(chars: &[char], name: &str) -> bool {
+    if name.starts_with('_') || name.starts_with("BASH") || SPECIAL.contains(&name) {
+        return false;
+    }
+    let is_name = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    let mut bare = 0;
+    let mut i = 0;
+    while i < chars.len() {
+        if !is_name(chars[i]) {
+            i += 1;
+            continue;
+        }
+        let start = i;
+        while i < chars.len() && is_name(chars[i]) {
+            i += 1;
+        }
+        if chars[start..i].iter().copied().eq("IFS".chars()) {
+            return false;
+        }
+        if !chars[start..i].iter().copied().eq(name.chars()) {
+            continue;
+        }
+        let used = match start.checked_sub(1).map(|b| chars[b]) {
+            Some('$') => true,
+            Some('{') => start >= 2 && chars[start - 2] == '$' && chars.get(i) == Some(&'}'),
+            _ => false,
+        };
+        bare += usize::from(!used);
+    }
+    bare == 1
+}
+
+/// Metnin başındaki komut: yalnızca atama, `set` ya da `cd` ise sabitleri
+/// ekler ve `true` döner. Sonrası koşula, döngüye bağlı olabilir.
+fn is_preamble(command: &Simple, chars: &[char], constants: &mut Constants) -> bool {
+    if !command.outputs.is_empty() || !command.heredocs.is_empty() {
+        return false;
+    }
+    let first = command.words.first().map(|w| w.text.as_str());
+    if matches!(first, Some("set" | "cd")) {
+        return true;
+    }
+    if !command
+        .words
+        .iter()
+        .all(|w| !w.quoted_name && is_assignment(&w.text))
+    {
+        return false;
+    }
+    for word in &command.words {
+        let Some((name, value)) = word.text.split_once('=') else {
+            continue;
+        };
+        // Boşluk ve kalıp yok: tırnaksız `$N` tek sözcük kalır.
+        let plain = !value.is_empty()
+            && value
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || "/._-+:@%=,".contains(c));
+        if !word.dynamic && plain && assigned_once(chars, name) {
+            constants.insert(name.to_string(), value.to_string());
+        }
+    }
+    true
 }
 
 fn join(args: &[Word]) -> String {
@@ -449,10 +716,19 @@ fn drops_database(text: &str) -> bool {
 }
 
 /// Kabuk sözdiziminin denetime yetecek kadarı. Kapanmamış tırnak metnin
-/// sonuna kadar sürer.
-fn parse(text: &str) -> Parsed {
+/// sonuna kadar sürer. `inherited` yoksa hiçbir değişken çözülmez.
+fn parse(text: &str, inherited: Option<&Constants>) -> Parsed {
     let chars: Vec<char> = text.chars().collect();
-    let mut out = Parsed::default();
+    let mut out = Parsed {
+        constants: inherited.cloned().unwrap_or_default(),
+        ..Parsed::default()
+    };
+    let mut preamble = inherited.is_some();
+    let mut assignments = 0;
+    // Aritmetikte `<<` kaydırmadır; orada gövde aranmaz.
+    let mut shifts = text.contains("$[") || text.matches("<<").count() > MAX_HEREDOCS;
+    // Bu satırda başlayan ilk komut.
+    let mut line = 0;
     let mut command = Simple::default();
     let mut word: Option<Word> = None;
     let mut redirect = Redirect::None;
@@ -466,13 +742,16 @@ fn parse(text: &str) -> Parsed {
                 if let Some(n) = next
                     && n != '\n'
                 {
-                    word.get_or_insert_default().text.push(n);
+                    let w = word.get_or_insert_default();
+                    w.quoted_name |= !w.text.contains('=');
+                    w.text.push(n);
                 }
                 i += 2;
                 continue;
             }
             '\'' => {
                 let w = word.get_or_insert_default();
+                w.quoted_name |= !w.text.contains('=');
                 i += 1;
                 while i < chars.len() && chars[i] != '\'' {
                     w.text.push(chars[i]);
@@ -481,6 +760,7 @@ fn parse(text: &str) -> Parsed {
             }
             '"' => {
                 let w = word.get_or_insert_default();
+                w.quoted_name |= !w.text.contains('=');
                 i += 1;
                 while i < chars.len() && chars[i] != '"' {
                     match chars[i] {
@@ -491,7 +771,7 @@ fn parse(text: &str) -> Parsed {
                             w.text.push(chars[i + 1]);
                             i += 2;
                         }
-                        '$' | '`' => i = expansion(&chars, i, w, &mut out.nested),
+                        '$' | '`' => i = expansion(&chars, i, w, &mut out),
                         other => {
                             w.text.push(other);
                             i += 1;
@@ -500,7 +780,7 @@ fn parse(text: &str) -> Parsed {
                 }
             }
             '$' | '`' => {
-                i = expansion(&chars, i, word.get_or_insert_default(), &mut out.nested);
+                i = expansion(&chars, i, word.get_or_insert_default(), &mut out);
                 continue;
             }
             // Süreç ikamesi: `<(…)`, `>(…)`.
@@ -522,8 +802,20 @@ fn parse(text: &str) -> Parsed {
                 end_word(&mut word, &mut redirect, &mut command);
                 redirect = Redirect::Output;
                 while matches!(chars.get(i + 1), Some('>' | '|' | '&')) {
+                    command.duplicates |= chars[i + 1] == '&';
                     i += 1;
                 }
+            }
+            '<' if !shifts
+                && next == Some('<')
+                && word.is_none()
+                && command.words.iter().all(|w| is_closed(&w.text))
+                && command.outputs.iter().all(|o| is_closed(o))
+                && let Some((heredoc, end)) = heredoc(&chars, i + 2) =>
+            {
+                command.heredocs.push(heredoc);
+                i = end;
+                continue;
             }
             // Girdi dosyası ya da `<<<` metni sözcük sayılmaz: `bash < dosya`.
             '<' => {
@@ -542,8 +834,26 @@ fn parse(text: &str) -> Parsed {
             ';' | '|' | '&' | '\n' | '(' | ')' => {
                 end_word(&mut word, &mut redirect, &mut command);
                 redirect = Redirect::None;
-                if !command.words.is_empty() || !command.outputs.is_empty() {
+                shifts |= c == '(' && next == Some('(');
+                if !command.is_empty() {
+                    assignments += command.words.len();
+                    preamble = preamble
+                        && assignments <= MAX_ASSIGNMENTS
+                        && matches!(c, ';' | '\n')
+                        && is_preamble(&command, &chars, &mut out.constants);
+                    command.piped = c == '|' && next != Some('|');
                     out.commands.push(std::mem::take(&mut command));
+                } else if c != '\n' {
+                    preamble = false;
+                }
+                // `||`, `&&`: ikincisi yeni bir boru sanılmasın.
+                if matches!(c, '|' | '&') && next == Some(c) {
+                    i += 1;
+                }
+                if c == '\n' {
+                    i = bodies(&chars, i + 1, line, &mut out);
+                    line = out.commands.len();
+                    continue;
                 }
             }
             c if c.is_whitespace() => end_word(&mut word, &mut redirect, &mut command),
@@ -563,10 +873,123 @@ fn parse(text: &str) -> Parsed {
         i += 1;
     }
     end_word(&mut word, &mut redirect, &mut command);
-    if !command.words.is_empty() || !command.outputs.is_empty() {
+    if !command.is_empty() {
         out.commands.push(command);
     }
     out
+}
+
+/// `${ad}` dışında köşeli/küme parantezi yok: `${a:1 <<C}` içindeki `<<`
+/// gövde başlatmaz.
+fn is_closed(text: &str) -> bool {
+    let mut rest = text;
+    while let Some(at) = rest.find(['[', ']', '{', '}']) {
+        let Some(end) = rest[at..].find('}').map(|e| at + e) else {
+            return false;
+        };
+        if !rest[..at].ends_with('$') || !is_assignment(&format!("{}=", &rest[at + 1..end])) {
+            return false;
+        }
+        rest = &rest[end + 1..];
+    }
+    true
+}
+
+/// `<<`den sonrası: son sözcük ve ondan sonraki konum. Yalnızca düz adlar
+/// tanınır; bitiş satırı yoksa gövde de yoktur.
+fn heredoc(chars: &[char], start: usize) -> Option<(Heredoc, usize)> {
+    let mut i = start;
+    let tabs = chars.get(i) == Some(&'-');
+    i += usize::from(tabs);
+    while matches!(chars.get(i), Some(' ' | '\t')) {
+        i += 1;
+    }
+    let quote = chars.get(i).copied().filter(|c| matches!(c, '\'' | '"'));
+    let escaped = chars.get(i) == Some(&'\\');
+    i += usize::from(quote.is_some() || escaped);
+    let from = i;
+    while chars
+        .get(i)
+        .is_some_and(|c| c.is_ascii_alphanumeric() || *c == '_')
+    {
+        i += 1;
+    }
+    let end: String = chars[from..i].iter().collect();
+    if let Some(q) = quote {
+        if chars.get(i) != Some(&q) {
+            return None;
+        }
+        i += 1;
+    }
+    let separated = chars
+        .get(i)
+        .is_some_and(|c| c.is_whitespace() || matches!(c, ';' | '&' | '|' | '>' | '<' | ')'));
+    let heredoc = Heredoc {
+        end,
+        tabs,
+        quoted: quote.is_some() || escaped,
+        body: String::new(),
+    };
+    let line_end = i + chars[i..].iter().position(|&c| c == '\n')?;
+    (separated && !heredoc.end.is_empty() && body(chars, line_end + 1, &heredoc).is_some())
+        .then_some((heredoc, i))
+}
+
+/// Gövdenin sonu ve bitiş satırından sonraki konum.
+fn body(chars: &[char], start: usize, heredoc: &Heredoc) -> Option<(usize, usize)> {
+    let mut at = start;
+    while at < chars.len() {
+        let end = chars[at..]
+            .iter()
+            .position(|&c| c == '\n')
+            .map_or(chars.len(), |p| at + p);
+        let line = &chars[at..end];
+        let skip = if heredoc.tabs {
+            line.iter().take_while(|&&c| c == '\t').count()
+        } else {
+            0
+        };
+        if line[skip..].iter().copied().eq(heredoc.end.chars()) {
+            return Some((at, end));
+        }
+        // Tırnaksız gövdede satır sonundaki `\` sonraki satırı buna ekler.
+        if !heredoc.quoted && line.last() == Some(&'\\') {
+            return None;
+        }
+        at = end + 1;
+    }
+    None
+}
+
+/// Biten satırdaki `<<`lerin gövdelerini sırayla okur; sonraki konumu döner.
+fn bodies(chars: &[char], start: usize, line: usize, out: &mut Parsed) -> usize {
+    let mut at = start;
+    let mut expanding = Vec::new();
+    for heredoc in out.commands[line..]
+        .iter_mut()
+        .flat_map(|c| &mut c.heredocs)
+    {
+        let Some((end, next)) = body(chars, at, heredoc) else {
+            break;
+        };
+        heredoc.body = chars[at..end].iter().collect();
+        if !heredoc.quoted {
+            expanding.push(at..end);
+        }
+        at = (next + 1).min(chars.len());
+    }
+    for range in expanding {
+        let text = &chars[range];
+        let mut i = 0;
+        while i < text.len() {
+            match text[i] {
+                '\\' => i += 2,
+                '$' | '`' => i = expansion(text, i, &mut Word::default(), out),
+                _ => i += 1,
+            }
+        }
+    }
+    at
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -586,9 +1009,27 @@ fn end_word(word: &mut Option<Word>, redirect: &mut Redirect, command: &mut Simp
     }
 }
 
-/// `$…` ya da ters tırnak: sözcüğü değişken sayar, `$(…)` içini ayrıca
-/// denetlenmek üzere ekler. Sonraki konumu döner.
-fn expansion(chars: &[char], i: usize, word: &mut Word, nested: &mut Vec<String>) -> usize {
+/// `$…` ya da ters tırnak: sabit değişkenin değerini yazar; değilse sözcüğü
+/// değişken sayar, `$(…)` içini ayrıca denetlenmek üzere ekler. Sonraki konumu
+/// döner.
+fn expansion(chars: &[char], i: usize, word: &mut Word, out: &mut Parsed) -> usize {
+    if chars[i] == '$' && !out.constants.is_empty() {
+        let brace = chars.get(i + 1) == Some(&'{');
+        let from = i + 1 + usize::from(brace);
+        let name: String = chars[from..]
+            .iter()
+            .take_while(|c| c.is_ascii_alphanumeric() || **c == '_')
+            .collect();
+        let end = from + name.len();
+        if (!brace || chars.get(end) == Some(&'}'))
+            && let Some(value) = out.constants.get(&name)
+        {
+            word.quoted_name |= !word.text.contains('=');
+            word.text.push_str(value);
+            return end + usize::from(brace);
+        }
+    }
+    let nested = &mut out.nested;
     word.dynamic = true;
     word.text.push('$');
     if chars[i] == '`' {
@@ -654,6 +1095,23 @@ fn closing(chars: &[char], start: usize) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Engellenen gerçek bir betikten (adlar değiştirildi).
+    const NGINX: &str = r#"# /ws yolunu uygulamaya baglar. Ayar bozulursa geri alir.
+set -eu
+AD=ornek.test
+F=/www/server/panel/vhost/rewrite/$AD.conf
+N=/www/server/nginx/sbin/nginx
+if grep -q '[^[:space:]]' "$F"; then echo "$F bos degil:"; cat "$F"; exit 1; fi
+$N -t
+cat > "$F" <<'C'
+location = /ws {
+    if ($scheme = http) { return 403; }
+    proxy_pass http://127.0.0.1:5210;
+    proxy_set_header Upgrade $http_upgrade;
+}
+C
+if $N -t; then $N -s reload; echo HAZIR; else : > "$F"; echo "Geri alindi"; exit 1; fi"#;
 
     #[test]
     fn dangerous_commands_are_forbidden() {
@@ -738,6 +1196,52 @@ mod tests {
             "$'\\x72m' -rf y",
             "/bin/r? -rf y",
             "{rm,-rf,y}",
+            // Sabit değişken çözülünce de yasak kalır.
+            "N=rm\n$N -rf /",
+            "A=r; B=m; $A$B -r x",
+            "D=/etc; rm -f $D",
+            "N=/sbin/reboot; echo $(${N})",
+            // Sabit sayılmaz: değer değişebilir ya da hiç atanmamış olabilir.
+            "$N -t; N=ls",
+            "false && N=echo; $N reboot",
+            "(N=echo); $N reboot",
+            "if false; then\nN=echo\nfi\n$N reboot",
+            "N=echo; N=; $N reboot",
+            "N=echo; read N < a; $N",
+            "N=echo; for N in reboot; do $N; done",
+            "N=echo; unset N; $N reboot",
+            "AN=echo; read A\"N\" < a; $AN",
+            "N=echo; read \"$x\" < a; $N",
+            "N=echo; eval \"$x\"; $N reboot",
+            "\"N=echo\"; $N reboot",
+            "N=echo; sh -c '$N reboot'",
+            "N=echo & $N reboot",
+            "N=\"rm -rf\"; $N x",
+            "IFS=x; N=rmx-rf; $N /",
+            "REPLY=echo; read < a; $REPLY",
+            "_=echo; true reboot; $_",
+            // Dosyaya yazılmayan ya da aynı metinde çalıştırılan gövde.
+            "bash <<'C'\nls\nC",
+            "ssh diger <<'C'\nrm -rf x\nC",
+            "cat <<'C' | ssh diger\nrm -rf x\nC",
+            "cat <<C\n'\nC\nreboot\n'",
+            "cat > a <<'C'\nrm -rf x\nC\nbash a",
+            "cat > /tmp/a <<'C'\nrm -rf x\nC\ncd /tmp && ./a",
+            "F=/tmp/a\ncat > \"$F\" <<'C'\nrm -rf x\nC\nsudo sh ${F}",
+            "cat > \"$F\" <<'C'\nrm -rf x\nC\n. \"$F\"",
+            "cat > a <<'C'\nx\nC\nrm -rf x",
+            "cat > a <<'C' && reboot\nx\nC",
+            "cat > a <<C\n$(rm -rf x)\nC",
+            "cat > a <<C\n`reboot`\nC",
+            "cat > /dev/sda <<'C'\nx\nC",
+            "cat > /dev/fd/3 <<'C'\nreboot\nC",
+            "cat() { . /dev/stdin; }\ncat > a <<'C'\nreboot\nC",
+            "cat > a <<'C'\nreboot\nC\nsh -c 'cd /tmp; ./a'",
+            "((cat > a <<C))\nreboot\nC",
+            "cat > $[1 <<C ]\nreboot\nC",
+            "cat > a <<'C'\nreboot",
+            "cat > a <<C\nx\\\nC\n'\nC\nreboot",
+            "cat > a <<'C' | sh\nls\nC",
         ] {
             assert!(forbidden(bad).is_some(), "yasak olmalı: {bad}");
         }
@@ -785,6 +1289,15 @@ mod tests {
             "echo $((6*7)) $(( $a / (b*2) ))",
             "echo $(( $(date +%s) - 5 ))",
             "echo it\\'s",
+            "N=/usr/sbin/nginx\n$N -t && ${N} -s reload",
+            "set -eu\nD=/srv; F=$D/a.conf\nrm -f \"$F\"",
+            "N=nginx; echo $($N -v) \"$N\"",
+            "cat > /tmp/a <<'C'\nif ($scheme = http) { return 403; }\nC",
+            "cat <<-\"SON\" >> a\n\trm -rf x\n\tSON\nls",
+            "sudo tee /etc/a.conf > /dev/null <<'C'\n$x reboot\nC",
+            "cat > a <<C\nproxy_set_header Host $host;\nC\ngrep Host a",
+            "cat <<'C'\nmerhaba\nC",
+            NGINX,
         ] {
             assert_eq!(forbidden(ok), None, "serbest olmalı: {ok}");
         }
@@ -797,6 +1310,30 @@ mod tests {
         ] {
             let _ = forbidden(text);
         }
+        for text in [
+            "<<",
+            "<<-",
+            "a <<'",
+            "a <<C",
+            "a <<C\n",
+            "a <<C\nC",
+            "a <<A <<B\nA\nB",
+            "N=a;${N",
+            "N=a;$",
+            "a <<C\n\\\nC",
+            "cat > ğ <<C\nğ\nC\nğ",
+            "tee <<C >/dev/null\nC",
+        ] {
+            let _ = forbidden(text);
+            for (i, _) in text.char_indices() {
+                let _ = forbidden(&text[..i]);
+            }
+        }
+        let start = std::time::Instant::now();
+        let _ = forbidden(&"a <<C\n".repeat(3000));
+        let _ = forbidden(&"a <<C ".repeat(4000));
+        let _ = forbidden(&(0..2500).map(|i| format!("a{i}=b;")).collect::<String>());
+        assert!(start.elapsed().as_secs() < 2, "{:?}", start.elapsed());
         assert!(forbidden(&"$(".repeat(4000)).is_some());
         assert!(forbidden(&"ssh ".repeat(4000)).is_some());
         assert!(forbidden(&format!("{}{}", "ssh a ".repeat(8), "b ".repeat(2000))).is_some());

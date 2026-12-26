@@ -176,6 +176,10 @@ boyutunu da yazar.
 - Sistem dizinlerinde `chmod -R` / `chown -R`
 - Ne çalışacağı görünmeyenler: `curl … | sh`, `rm $X`
 
+Betiğin başında bir kez sabit değerle atanan değişken (`N=/usr/sbin/nginx`)
+çözülür, `$N -t` çalışır. `cat > dosya <<'SON'` ile dosyaya yazılan metin komut
+sayılmaz; aynı komutta o dosya çalıştırılıyorsa sayılır.
+
 `sudo`, `sh -c`, `docker exec` ve `ssh` içindekiler de yakalanır. Liste ayardan
 kapatılamaz; gerekirse komutu kendi terminalinde sen çalıştırırsın.
 
