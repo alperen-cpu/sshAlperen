@@ -52,7 +52,7 @@ Termius'un rahatlığı, GNOME'un görünüşü. Electron yok, abonelik yok.
 - 🔑 **Kasa ve anahtarlık:** parolalar ve SSH anahtarları şifreli kasada. Ed25519 anahtar üretebilir, anahtar içe aktarabilir, hostların diskteki anahtarlarını tek seferde kasaya alabilirsin. Ana parola istenirse GNOME Anahtarlığı'nda hatırlanır.
 - ☁️ **Eşitleme ve yedek:** Google ile giriş yap, ana parolanı gir, o kadar. Değişiklikler birkaç saniyede öbür bilgisayarlarına gider. Her gün yedek alınır, yedekler 3 gün saklanır. Nextcloud ya da Syncthing klasörü de kullanılabilir.
 - 📜 **Oturum kayıtları:** her ssh oturumunun ekran dökümü saatleriyle tutulur: hangi sunucu, ne zaman, ne çalıştı, ne çıktı verdi.
-- 🤖 **Yapay zekâ erişimi (isteğe bağlı):** Claude Code gibi bir araç seçtiğin hostlarda komut çalıştırmayı isteyebilir; komutu görür, onaylar ya da reddedersin. Parolalar ve anahtarlar araca verilmez, her işlem kaydedilir. Varsayılan kapalıdır.
+- 🤖 **Yapay zekâ erişimi (isteğe bağlı):** Claude Code gibi bir araç seçtiğin hostlarda komut çalıştırmayı ve dosya gönderip almayı isteyebilir; isteği görür, onaylar ya da reddedersin. Parolalar ve anahtarlar araca verilmez, her işlem kaydedilir. Varsayılan kapalıdır.
 - 🛡️ **Güvenli onaylar:** bilinmeyen sunucunun parmak izi pencerede gösterilir; `known_hosts` denetimi asla gevşetilmez.
 - 🔄 **Kendini günceller:** yeni sürüm çıkınca haber verir; tek tıkla indirir, imzasını doğrular ve kurar.
 - 🌗 **Açık ve koyu tema:** sistemi izler; yazı tipi ve kaydırma geçmişi ayarlanır.
@@ -241,6 +241,9 @@ kasadaki parola) kurulur; parola gibi sorular pencerede sorulur.
    ya da **15 dk izin ver**. "Durdur" çalışan komutu keser, izinleri siler.
 
 - Uygulama açık, kasa (varsa) kilitsiz olmalı.
+- Dosya da gönderip alabilir (tek dosya, en çok 1 GB). "15 dk izin
+  ver" komutları da dosyaları da kapsar. `~/.ssh` ve kasa gibi yerlerden dosya gönderilemez,
+  bilgisayarındaki dosyanın üzerine yazılmaz.
 - `rm -rf`, disk biçimleme, sunucuyu kapatma ve veritabanı silme gibi komutlar
   sana sorulmadan reddedilir. Bu bir korkuluktur; süreli izni yine dikkatli ver.
 - Komutların çıktısı araca, dolayısıyla onun sağlayıcısına gider.

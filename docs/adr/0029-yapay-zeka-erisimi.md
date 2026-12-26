@@ -18,8 +18,8 @@ Unix soketiyle iletir. Kararı, bağlantıyı ve kaydı **uygulama** yapar; köp
 yetki yoktur. Ağ dinleyicisi açılmaz.
 
 **Araçlar.** `host_listele` (yalnızca izin verilen hostlar) ve
-`komut_calistir` (host kimliği, komut, süre). Dosya aktarımı ve açık sekmeyi
-okuma bu sürümde yok.
+`komut_calistir` (host kimliği, komut, süre). Dosya aktarımı sonradan eklendi
+(aşağıdaki ek); açık sekmeyi okuma yok.
 
 **İzin katmanları.** Bir komutun çalışması için hepsi gerekir:
 1. Tercihler › Yapay zekâ açık (**varsayılan kapalı**; kapalıyken soket yok).
@@ -79,3 +79,26 @@ komut çalıştırılmaz. Komut çıktısı kayda girmez, yalnızca boyutu yazı
 - "Durdur" ve süre aşımı ssh'yi keser; sunucuda başlamış komut, terminali
   olmadığı için çalışmayı sürdürebilir. Sonuç metni bunu söyler.
 - Terminal olmadığı için parola soran `sudo` ve tam ekran programlar çalışmaz.
+
+## Ek: dosya aktarımı
+`dosya_gonder` ve `dosya_al`; istek başına tek dosya, en çok 1 GB. Kurallar
+`domain::ai_files`, aktarım `model::ai_transfer`; taşıma ADR 0011'deki SFTP'dir.
+
+- Komutla **aynı onay**: bir kez ya da o hosta 15 dk; tek süreli izin komutu da
+  dosyayı da (üzerine yazma dahil) kapsar. Önce her aktarımın ayrı sorulması
+  düşünüldü, kullanıcı çok dosyada kullanışsız bulduğu için vazgeçildi. Bedeli:
+  o sürede yerel dosyalar da sorulmadan gönderilebilir; aşağıdaki yasaklar ve
+  işlem kaydı süreli izinde de geçerlidir. Onaydan önce sunucuya bağlanılmaz.
+- Pencerede **çözülmüş yerel yol** (üst dizin bağlantıları izlenmiş) görünür;
+  sembolik bağlantının kendisi gönderilmez. Dosya (boy, zaman, inode) onay
+  beklerken değişirse aktarım yapılmaz.
+- Anahtar/parola tutan bilinen yerler, uygulamanın dizinleri, `/run`, `/proc`,
+  `/sys`, `/dev` gönderilemez. Liste eksiksiz olamaz; asıl önlem onaydır (süreli izinde yoktur).
+- İndirme var olan dosyanın üzerine yazmaz ve gizli adlara (`~/.bashrc`,
+  `~/.config/autostart`) yazmaz: oraya konan dosya sonradan kendiliğinden
+  çalışabilir. İnen dosya `0600`dır.
+- Göndermede sunucudaki dosya ancak `uzerine_yaz` ile değişir. Yan dosyaya
+  yazılıp taşınır; SFTP v3 üzerine taşımadığı için eskisi önce kenara alınır,
+  olmazsa geri konur. Bedeli: dosyanın sahibi bağlanan kullanıcı olur.
+- Gönderilen bir betik sonra komutla çalıştırılabilir; yasak komut denetimi
+  betiğin içini görmez. İki adım da ayrı onaydan geçer (süreli izin hariç).

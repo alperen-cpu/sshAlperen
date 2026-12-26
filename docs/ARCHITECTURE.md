@@ -73,6 +73,7 @@ src/
     vault_service.rs     şifreli kasanın tek sahibi: kilit aç/kilitle, değişiklik (ADR 0007)
     askpass.rs           askpass soketi: kasadaki parolayı doğru soruya verir (ADR 0008)
     ai_service.rs        yapay zekâ erişimi: soket, süreli izinler, çalışan istekler, işlem kaydı (ADR 0029)
+    ai_transfer.rs       onaylanan dosya aktarımı: yerel yol denetimi, SFTP ile gönder/al (ADR 0029 eki)
     ai_exec.rs           onaylanan komut: ssh süreci, süre sınırı, durdurma, sınırlı çıktı (ADR 0029)
     ssh_keys.rs          ssh-keygen ile anahtar üretme/okuma (Anahtarlık)
     sftp.rs              SFTP v3 istemcisi: `ssh -s sftp` sürecinin borularında (ADR 0011)

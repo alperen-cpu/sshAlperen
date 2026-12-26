@@ -65,7 +65,7 @@ impl RemoteCommand {
 
 /// Ekranda görünmeyen, yazı yönünü değiştiren ya da boşluk gibi görünen
 /// karakter mi? Komutta reddedilir, sunucu çıktısından atılır.
-fn is_deceptive(c: char) -> bool {
+pub(crate) fn is_deceptive(c: char) -> bool {
     matches!(u32::from(c),
         0xA0 | 0xAD | 0x34F | 0x61C | 0x115F | 0x1160 | 0x1680
         | 0x17B4 | 0x17B5 | 0x180B..=0x180F | 0x2000..=0x200F
@@ -87,6 +87,19 @@ pub enum Request {
         host: String,
         command: String,
         timeout: u32,
+    },
+    /// Bu bilgisayardan sunucuya dosya.
+    Send {
+        host: String,
+        local: String,
+        remote: String,
+        overwrite: bool,
+    },
+    /// Sunucudan bu bilgisayara dosya.
+    Fetch {
+        host: String,
+        remote: String,
+        local: String,
     },
 }
 
@@ -376,7 +389,7 @@ impl Decision {
         match self {
             Decision::Once => "Bir kez izin verildi",
             Decision::Granted => "15 dk izin verildi",
-            Decision::ByGrant => "Süreli izinle çalıştı",
+            Decision::ByGrant => "Süreli izinle, sorulmadan",
             Decision::Rejected => "Reddedildi",
             Decision::Expired => "Cevaplanmadı, reddedildi",
             Decision::Cancelled => "İstek geri çekildi",
@@ -385,30 +398,21 @@ impl Decision {
     }
 }
 
-/// Karar satırı ve komut. Komutun her satırı `    | ` ile başlar: çok satırlı
+/// Karar satırı ve istenen iş (komut ya da aktarım). Metnin her satırı `    | ` ile başlar: çok satırlı
 /// komut sahte bir kayıt satırı üretemez.
-pub fn log_decision(
-    time: &str,
-    id: u64,
-    host: &str,
-    decision: Decision,
-    command: &RemoteCommand,
-) -> String {
+pub fn log_decision(time: &str, id: u64, host: &str, decision: Decision, what: &str) -> String {
     let mut text = crate::session_log::line(
         time,
         &format!("#{id} {} · {}", one_line(host), decision.text()),
     );
-    for line in command.as_str().split('\n') {
+    for line in what.split('\n') {
         text.push_str(&format!("    | {line}\n"));
     }
     text
 }
 
-pub fn log_result(time: &str, id: u64, result: &str, sent: u64) -> String {
-    crate::session_log::line(
-        time,
-        &format!("#{id} {} · çıktı {sent} bayt", one_line(result)),
-    )
+pub fn log_result(time: &str, id: u64, result: &str) -> String {
+    crate::session_log::line(time, &format!("#{id} {}", one_line(result)))
 }
 
 fn one_line(s: &str) -> String {
@@ -538,7 +542,7 @@ mod tests {
     #[test]
     fn log_cannot_be_forged() {
         let cmd = RemoteCommand::new("ls\n[10:00:00] #2 web · Reddedildi").unwrap();
-        let text = log_decision("10:00:00", 1, "web\n[x]", Decision::Once, &cmd);
+        let text = log_decision("10:00:00", 1, "web\n[x]", Decision::Once, cmd.as_str());
         assert_eq!(
             text,
             "[10:00:00] #1 web [x] · Bir kez izin verildi\n    | ls\n    \

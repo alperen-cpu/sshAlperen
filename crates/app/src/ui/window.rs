@@ -697,6 +697,7 @@ impl Window {
             "create" => vault_ui::show_sample(self, &vault, true),
             "change" => vault_ui::change_password(self, &vault, || {}),
             "ai" => self.show_sample_ai_request(),
+            "ai-file" => self.show_sample_ai_file(),
             "ai-prefs" => {
                 let ctx = self.ctx();
                 let dialog = PreferencesDialog::new(&ctx.settings, &ctx.vault, &ctx.sync);

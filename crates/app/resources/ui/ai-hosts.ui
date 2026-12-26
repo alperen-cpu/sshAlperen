@@ -22,7 +22,7 @@
             <property name="margin-bottom">16</property>
             <child>
               <object class="GtkLabel">
-                <property name="label">Yapay zekâ aracı yalnızca işaretlediklerini görür. Süreli izin vermediğin sürece her komut sana sorulur.</property>
+                <property name="label">Yapay zekâ aracı yalnızca işaretlediklerini görür. Süreli izin vermediğin sürece her istek sana sorulur.</property>
                 <property name="wrap">true</property>
                 <property name="xalign">0</property>
                 <style>

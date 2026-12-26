@@ -14,7 +14,7 @@ use std::rc::{Rc, Weak};
 use std::time::Duration;
 
 use domain::HostKey;
-use domain::ai::{self, Decision, Grants, MAX_ACTIVE, MAX_REQUEST, RemoteCommand, Reply, Request};
+use domain::ai::{self, Decision, Grants, MAX_ACTIVE, MAX_REQUEST, Reply, Request};
 use futures_channel::oneshot;
 use gtk::gio::prelude::*;
 use gtk::{gio, glib};
@@ -380,20 +380,15 @@ impl AiService {
     // --- İşlem kaydı ---
 
     /// Kararı yazar; kaydın numarasını döner. Hata olursa komut çalıştırılmaz.
-    pub fn log_decision(
-        &self,
-        host: &str,
-        decision: Decision,
-        command: &RemoteCommand,
-    ) -> Result<u64, String> {
+    pub fn log_decision(&self, host: &str, decision: Decision, what: &str) -> Result<u64, String> {
         let id = self.0.log_id.get() + 1;
         self.0.log_id.set(id);
-        append(|time| ai::log_decision(time, id, host, decision, command))?;
+        append(|time| ai::log_decision(time, id, host, decision, what))?;
         Ok(id)
     }
 
-    pub fn log_result(&self, id: u64, result: &str, sent: u64) {
-        if let Err(e) = append(|time| ai::log_result(time, id, result, sent)) {
+    pub fn log_result(&self, id: u64, result: &str) {
+        if let Err(e) = append(|time| ai::log_result(time, id, result)) {
             tracing::warn!("yapay zekâ işlem kaydı yazılamadı: {e}");
         }
     }

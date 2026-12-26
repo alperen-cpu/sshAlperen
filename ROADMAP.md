@@ -128,7 +128,8 @@ iş "ileride" diye koda yarım bırakılmaz; buraya yazılır.
   - [x] İlk sürüm: `sshalperen mcp`, izinli host listesi, onay penceresinde komut (bir kez / 15 dk), "Durdur" şeridi, işlem kaydı
   - [x] Yasak komutlar: toplu silme, disk bozma, kapatma, veritabanı silme onaya sunulmadan reddedilir
   - [ ] Açık sekmeyi paylaşma (salt okunur; komutu yalnızca önerir)
-  - [ ] Dosya aktarımı (SFTP; onaylı)
+  - [x] Dosya aktarımı: `dosya_gonder`, `dosya_al` (SFTP; tek dosya, onaylı ya da 15 dk izinli)
+  - [ ] Klasör aktarımı
 
 ## Görsel kimlik (Faz 3 sonrası)
 

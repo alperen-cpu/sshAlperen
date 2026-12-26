@@ -3,6 +3,7 @@
 
 pub mod ai_exec;
 pub mod ai_service;
+pub mod ai_transfer;
 pub mod askpass;
 pub mod connection_share;
 pub mod files;

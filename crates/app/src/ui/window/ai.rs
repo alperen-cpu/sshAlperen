@@ -2,17 +2,19 @@
 //! kullanıcıya sorar, onaylanırsa çalıştırır. İzin kuralları `domain::ai`de,
 //! soket ve izinlerin durumu `model::AiService`tedir.
 
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::Duration;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use domain::ai::{self, APPROVAL_SECS, Access, Decision, Outcome, RemoteCommand, Reply, Request};
+use domain::ai_files::{Direction, FileRequest, describe};
 use domain::{HostItem, HostKey};
 use gtk::{gio, glib};
 
 use super::Window;
-use crate::model::ai_exec;
+use crate::model::{ai_exec, ai_transfer};
 use crate::ui::ai_hosts::AiHosts;
 use crate::ui::confirm_dialog::{ConfirmDialog, Look, Tone};
 
@@ -75,9 +77,7 @@ impl Window {
                     Err(e) => return Reply::error(format!("Komut kabul edilmedi: {e}")),
                 };
                 let Some(key) = HostKey::from_token(&host) else {
-                    return Reply::error(
-                        "Host kimliği geçersiz; host_listele'nin verdiği kimliği kullan.",
-                    );
+                    return Reply::error(BAD_HOST);
                 };
                 let timeout = ai::clamp_timeout(timeout);
                 match self.run_ai(&key, &command, timeout, cancel).await {
@@ -85,6 +85,42 @@ impl Window {
                     Err(reason) => Reply::error(reason),
                 }
             }
+            Request::Send {
+                host,
+                local,
+                remote,
+                overwrite,
+            } => {
+                let request = FileRequest::new(Direction::Send, &local, &remote, overwrite);
+                self.answer_ai_file(&host, request, cancel).await
+            }
+            Request::Fetch {
+                host,
+                remote,
+                local,
+            } => {
+                let request = FileRequest::new(Direction::Fetch, &local, &remote, false);
+                self.answer_ai_file(&host, request, cancel).await
+            }
+        }
+    }
+
+    async fn answer_ai_file(
+        &self,
+        host: &str,
+        request: Result<FileRequest, String>,
+        cancel: &gio::Cancellable,
+    ) -> Reply {
+        let request = match request {
+            Ok(request) => request,
+            Err(reason) => return Reply::error(reason),
+        };
+        let Some(key) = HostKey::from_token(host) else {
+            return Reply::error(BAD_HOST);
+        };
+        match self.run_ai_file(&key, &request, cancel).await {
+            Ok(text) => Reply::ok(text),
+            Err(reason) => Reply::error(reason),
         }
     }
 
@@ -134,9 +170,10 @@ impl Window {
         let decision = if forbidden.is_some() {
             Decision::Forbidden
         } else {
-            self.decide_ai(&asked, command, cancel).await
+            self.decide_ai(&asked, || approval_dialog(&asked, command), cancel)
+                .await
         };
-        let logged = service.log_decision(&asked.label, decision, command);
+        let logged = service.log_decision(&asked.label, decision, command.as_str());
         self.home().logs_changed();
         if !decision.runs() {
             if let Err(e) = logged {
@@ -148,12 +185,7 @@ impl Window {
                      deneme. Gerekiyorsa kullanıcıya söyle, kendisi terminalde çalıştırsın."
                 ));
             }
-            return Err(match decision {
-                Decision::Expired => "Kullanıcı süresinde cevaplamadı; komut çalışmadı.",
-                Decision::Cancelled => "Durduruldu; komut çalışmadı.",
-                _ => "Kullanıcı reddetti; komut çalışmadı. Yeniden denemeden önce kullanıcıya sor.",
-            }
-            .into());
+            return Err(refused(decision, "komut çalışmadı"));
         }
         let id = logged.map_err(|e| {
             self.toast(&format!(
@@ -165,8 +197,10 @@ impl Window {
             .execute_ai(key, &asked, command, timeout, cancel, decision)
             .await;
         match &result {
-            Ok((outcome, _, sent)) => service.log_result(id, &outcome.describe(), *sent),
-            Err(e) => service.log_result(id, e, 0),
+            Ok((outcome, _, sent)) => {
+                service.log_result(id, &format!("{} · çıktı {sent} bayt", outcome.describe()));
+            }
+            Err(e) => service.log_result(id, e),
         }
         self.home().logs_changed();
         result.map(|(_, reply, _)| reply)
@@ -220,7 +254,7 @@ impl Window {
     async fn decide_ai(
         &self,
         item: &HostItem,
-        command: &RemoteCommand,
+        dialog: impl FnOnce() -> ConfirmDialog,
         cancel: &gio::Cancellable,
     ) -> Decision {
         let service = self.ctx().ai.clone();
@@ -235,8 +269,17 @@ impl Window {
         if service.has_grant(&item.key, &target) {
             return Decision::ByGrant;
         }
+        self.ask_ai(item, &dialog(), cancel).await
+    }
+
+    /// Onay penceresini gösterir ve cevabı bekler; çağıran sırasını almıştır.
+    async fn ask_ai(
+        &self,
+        item: &HostItem,
+        dialog: &ConfirmDialog,
+        cancel: &gio::Cancellable,
+    ) -> Decision {
         self.notify_ai_request(item);
-        let dialog = approval_dialog(item, command);
         let choice = glib::future_with_timeout(
             Duration::from_secs(APPROVAL_SECS),
             gio::CancellableFuture::new(dialog.choose(self), cancel.clone()),
@@ -262,18 +305,111 @@ impl Window {
         }
     }
 
+    /// Dosya aktarımı (ADR 0029 eki). Komutla aynı izin kuralları geçerlidir;
+    /// onaydan önce sunucuya bağlanılmaz.
+    async fn run_ai_file(
+        &self,
+        key: &HostKey,
+        request: &FileRequest,
+        cancel: &gio::Cancellable,
+    ) -> Result<String, String> {
+        let service = self.ctx().ai.clone();
+        let asked = self.ai_host(key)?;
+        let local = LocalSide::check(request).await?;
+        let what = describe(request, &local.path().display().to_string());
+        let decision = self
+            .decide_ai(
+                &asked,
+                || file_dialog(&asked, request, &what, local.size()),
+                cancel,
+            )
+            .await;
+        let logged = service.log_decision(&asked.label, decision, &what);
+        self.home().logs_changed();
+        if !decision.runs() {
+            if let Err(e) = logged {
+                tracing::warn!("yapay zekâ işlem kaydı yazılamadı: {e}");
+            }
+            return Err(refused(decision, "dosya aktarılmadı"));
+        }
+        let id = logged.map_err(|e| {
+            self.toast(&format!("Dosya aktarılmadı, kayıt yazılamadı: {e}"));
+            "İşlem kaydı yazılamadığı için dosya aktarılmadı.".to_string()
+        })?;
+        let result = self
+            .execute_ai_file(key, &asked, request, &local, cancel, decision)
+            .await;
+        match &result {
+            Ok(bytes) => service.log_result(id, &format!("Aktarıldı · {bytes} bayt")),
+            Err(e) => service.log_result(id, e),
+        }
+        self.home().logs_changed();
+        result.map(|bytes| format!("Aktarıldı ({bytes} bayt).\n{what}"))
+    }
+
+    async fn execute_ai_file(
+        &self,
+        key: &HostKey,
+        asked: &HostItem,
+        request: &FileRequest,
+        local: &LocalSide,
+        cancel: &gio::Cancellable,
+        decision: Decision,
+    ) -> Result<u64, String> {
+        // Onay beklerken değişmiş olabilecekler yeniden denetlenir.
+        let item = self.ai_host(key)?;
+        let target = target_of(&item);
+        if target != target_of(asked) {
+            return Err("Hostun adresi onay beklerken değişti; dosya aktarılmadı.".into());
+        }
+        if LocalSide::check(request).await? != *local {
+            return Err("Yerel dosya onay beklerken değişti; dosya aktarılmadı.".into());
+        }
+        let service = self.ctx().ai.clone();
+        if decision == Decision::Granted {
+            service.grant(key.clone(), target, item.label.clone());
+        }
+        let _running = service.mark_running(&item.label);
+        let client = gio::CancellableFuture::new(self.open_sftp(item.session()), cancel.clone())
+            .await
+            .map_err(|_| "Durduruldu; dosya aktarılmadı.".to_string())??;
+        let result = match local {
+            LocalSide::Source(source) => {
+                ai_transfer::upload(&client, source, &request.remote, request.overwrite, cancel)
+                    .await
+            }
+            LocalSide::Target(path) => {
+                ai_transfer::download(&client, &request.remote, path, cancel).await
+            }
+        };
+        client.disconnect();
+        result
+    }
+
     /// Pencere arkadaysa masaüstü bildirimi; komut metni bildirimde yazmaz.
     fn notify_ai_request(&self, item: &HostItem) {
         let Some(app) = self.application().filter(|_| !self.is_active()) else {
             return;
         };
         let notification = gio::Notification::new("Yapay zekâ onay bekliyor");
-        notification.set_body(Some(&format!(
-            "“{}” üzerinde komut çalıştırmak istiyor.",
-            item.label
-        )));
+        notification.set_body(Some(&format!("“{}” için bir istek var.", item.label)));
         notification.set_priority(gio::NotificationPriority::High);
         app.send_notification(Some(NOTIFICATION), &notification);
+    }
+
+    pub(super) fn show_sample_ai_file(&self) {
+        if let (Some(item), Ok(request)) = (
+            self.host_items().into_iter().next(),
+            FileRequest::new(
+                Direction::Send,
+                "~/app-v2.4.1.tar.gz",
+                "/srv/app/app-v2.4.1.tar.gz",
+                true,
+            ),
+        ) {
+            let what = describe(&request, "/home/deniz/app-v2.4.1.tar.gz");
+            file_dialog(&item, &request, &what, Some(48_000_000)).present(Some(self));
+        }
     }
 
     /// Ekran görüntüsü için örnek onay penceresi (`devtools`).
@@ -291,19 +427,51 @@ const REJECT: &str = "reject";
 const ONCE: &str = "once";
 const GRANT: &str = "grant";
 
-fn approval_dialog(item: &HostItem, command: &RemoteCommand) -> ConfirmDialog {
-    let lines = match command.line_count() {
-        1 => String::new(),
-        n => format!(" Komut {n} satır; hepsini oku."),
-    };
-    let dialog = ConfirmDialog::new(
-        "✦",
-        Tone::Warn,
-        "Yapay zekâ komut çalıştırmak istiyor",
-        &format!("Sunucu: “{}” ({}).{lines}", item.label, item.subtitle),
-    );
+const BAD_HOST: &str = "Host kimliği geçersiz; host_listele'nin verdiği kimliği kullan.";
+
+fn refused(decision: Decision, consequence: &str) -> String {
+    match decision {
+        Decision::Expired => format!("Kullanıcı süresinde cevaplamadı; {consequence}."),
+        Decision::Cancelled => format!("Durduruldu; {consequence}."),
+        _ => format!("Kullanıcı reddetti; {consequence}. Yeniden denemeden önce kullanıcıya sor."),
+    }
+}
+
+/// Aktarımın bu bilgisayardaki ucu.
+#[derive(Debug, PartialEq, Eq)]
+enum LocalSide {
+    Source(ai_transfer::Source),
+    Target(PathBuf),
+}
+
+impl LocalSide {
+    async fn check(request: &FileRequest) -> Result<Self, String> {
+        match request.direction {
+            Direction::Send => ai_transfer::source(&request.local).await.map(Self::Source),
+            Direction::Fetch => ai_transfer::target(&request.local).await.map(Self::Target),
+        }
+    }
+
+    fn path(&self) -> &Path {
+        match self {
+            LocalSide::Source(source) => &source.path,
+            LocalSide::Target(path) => path,
+        }
+    }
+
+    fn size(&self) -> Option<u64> {
+        match self {
+            LocalSide::Source(source) => Some(source.size),
+            LocalSide::Target(_) => None,
+        }
+    }
+}
+
+/// İzin düğmeleri olan onay penceresinin ortak kısmı: istenen iş olduğu gibi
+/// gösterilir, Enter izin vermez, düğmeler gecikmeli etkinleşir.
+fn finish_approval(dialog: &ConfirmDialog, what: &str, allow: &[(&'static str, &str, Look)]) {
     let label = gtk::Label::builder()
-        .label(command.as_str())
+        .label(what)
         .xalign(0.0)
         .yalign(0.0)
         .wrap(true)
@@ -319,31 +487,99 @@ fn approval_dialog(item: &HostItem, command: &RemoteCommand) -> ConfirmDialog {
             .child(&label)
             .build(),
     );
-    dialog.set_note(
-        "Çıktı yapay zekâ aracına gider. 15 dk izin verirsen bu sunucudaki sonraki komutlar \
-         sorulmadan çalışır.",
-    );
     dialog.set_close_response(REJECT);
     dialog.add_response(REJECT, "Reddet", Look::Plain);
-    dialog.add_response(GRANT, "15 dk izin ver", Look::Plain);
-    dialog.add_response(ONCE, "Bir kez izin ver", Look::Primary);
+    for (id, label, look) in allow {
+        dialog.add_response(id, label, *look);
+        dialog.set_response_enabled(id, false);
+    }
     // Enter hiçbir izin düğmesine bağlı değil; odak "Reddet"te.
     dialog.set_default_widget(None::<&gtk::Widget>);
     dialog.focus_response(REJECT);
-    for id in [ONCE, GRANT] {
-        dialog.set_response_enabled(id, false);
-    }
+    let ids: Vec<&'static str> = allow.iter().map(|(id, ..)| *id).collect();
     glib::timeout_add_local_once(
         ARM_DELAY,
         glib::clone!(
             #[weak]
             dialog,
             move || {
-                for id in [ONCE, GRANT] {
+                for id in ids {
                     dialog.set_response_enabled(id, true);
                 }
             }
         ),
+    );
+}
+
+fn file_dialog(
+    item: &HostItem,
+    request: &FileRequest,
+    what: &str,
+    size: Option<u64>,
+) -> ConfirmDialog {
+    let size = size
+        .map(|s| format!(" Boyut: {}.", glib::format_size(s)))
+        .unwrap_or_default();
+    let (heading, button, note) = match request.direction {
+        Direction::Send if request.overwrite => (
+            "Yapay zekâ dosya göndermek istiyor",
+            "Gönder",
+            "Sunucuda bu adla bir dosya varsa DEĞİŞTİRİLİR. 15 dk izin verirsen bu \
+             sunucudaki sonraki komutlar ve dosya aktarımları (değiştirme dahil) sorulmaz.",
+        ),
+        Direction::Send => (
+            "Yapay zekâ dosya göndermek istiyor",
+            "Gönder",
+            "Sunucuda bu adla bir dosya varsa dokunulmaz. 15 dk izin verirsen bu \
+             sunucudaki sonraki komutlar ve dosya aktarımları (değiştirme dahil) sorulmaz.",
+        ),
+        Direction::Fetch => (
+            "Yapay zekâ dosya indirmek istiyor",
+            "İndir",
+            "İnen dosyayı yapay zekâ aracı okuyabilir; içeriği sağlayıcısına gidebilir. 15 dk \
+             izin verirsen bu sunucudaki sonraki komutlar ve dosya aktarımları sorulmaz.",
+        ),
+    };
+    let dialog = ConfirmDialog::new(
+        "✦",
+        Tone::Warn,
+        heading,
+        &format!("Sunucu: “{}” ({}).{size}", item.label, item.subtitle),
+    );
+    dialog.set_note(note);
+    finish_approval(
+        &dialog,
+        what,
+        &[
+            (GRANT, "15 dk izin ver", Look::Plain),
+            (ONCE, button, Look::Primary),
+        ],
+    );
+    dialog
+}
+
+fn approval_dialog(item: &HostItem, command: &RemoteCommand) -> ConfirmDialog {
+    let lines = match command.line_count() {
+        1 => String::new(),
+        n => format!(" Komut {n} satır; hepsini oku."),
+    };
+    let dialog = ConfirmDialog::new(
+        "✦",
+        Tone::Warn,
+        "Yapay zekâ komut çalıştırmak istiyor",
+        &format!("Sunucu: “{}” ({}).{lines}", item.label, item.subtitle),
+    );
+    dialog.set_note(
+        "Çıktı yapay zekâ aracına gider. 15 dk izin verirsen bu sunucudaki sonraki komutlar \
+         ve dosya aktarımları sorulmaz.",
+    );
+    finish_approval(
+        &dialog,
+        command.as_str(),
+        &[
+            (GRANT, "15 dk izin ver", Look::Plain),
+            (ONCE, "Bir kez izin ver", Look::Primary),
+        ],
     );
     dialog
 }

@@ -1,7 +1,7 @@
 # Yapay zekâ erişimi kılavuzu (MCP)
 
 sshAlperen, Claude gibi bir yapay zekâ aracının **seçtiğin sunucularda, senin
-onayınla** komut çalıştırmasını sağlar. Araç uygulamaya MCP (Model Context
+onayınla** komut çalıştırmasını ve dosya aktarmasını sağlar. Araç uygulamaya MCP (Model Context
 Protocol) ile bağlanır. Özellik varsayılan olarak kapalıdır.
 
 ![Onay penceresi](screenshots/yapay-zeka-onay.png)
@@ -11,6 +11,7 @@ Protocol) ile bağlanır. Özellik varsayılan olarak kapalıdır.
 - [Hemen dene](#hemen-dene)
 - [Örnek istekler](#örnek-istekler)
 - [Onay ve izinler](#onay-ve-izinler)
+- [Dosya aktarımı](#dosya-aktarımı)
 - [Yasak komutlar](#yasak-komutlar)
 - [Sınırlar](#sınırlar)
 - [Güvenlik ve gizlilik](#güvenlik-ve-gizlilik)
@@ -114,6 +115,8 @@ sshAlperen'in onayının yerini tutmaz.
 - "db sunucusunda bellek ve işlemci durumuna bak, özetle."
 - "nginx web-2'de neden başlamıyor? Son günlük satırlarını incele."
 - "web-1 ve web-2'deki nginx ayarlarını karşılaştır."
+- "Masaüstümdeki `site.tar.gz` dosyasını web-1'de `/srv/app` altına gönder ve aç."
+- "web-2'nin nginx hata günlüğünü İndirilenler klasörüme al, içinde sorun ara."
 - "Hangi sunucularımda bekleyen güvenlik güncellemesi var? Kurma, yalnızca listele."
 
 İyi sonuç için sunucunun adını yaz ve ne yapılmamasını istediğini söyle ("yalnızca
@@ -124,9 +127,12 @@ bak, değiştirme").
 | Düğme | Ne olur |
 |---|---|
 | **Reddet** | Komut çalışmaz; araca reddettiğin bildirilir. |
-| **Bir kez izin ver** | Yalnızca gördüğün komut çalışır. |
-| **15 dk izin ver** | O sunucudaki sonraki komutlar 15 dakika **sorulmadan** çalışır. |
+| **Bir kez izin ver** / **Gönder** / **İndir** | Yalnızca gördüğün istek yapılır. |
+| **15 dk izin ver** | O sunucudaki sonraki komutlar ve dosya aktarımları 15 dakika **sorulmadan** yapılır. |
 
+- Süreli izin sunucu başınadır: komutta ya da dosyada verebilirsin, ikisini de
+  kapsar. Sunucudaki dosyayı değiştirmek de sorulmaz. Yasak komutlar ve
+  gönderilemeyen yerler yine kapalıdır. Süre dolunca sonraki istek yeniden sorulur.
 - 5 dakika cevap vermezsen istek reddedilmiş sayılır.
 - İzin düğmeleri pencere açıldıktan kısa süre sonra etkinleşir; yazarken
   yanlışlıkla onaylamazsın.
@@ -134,6 +140,29 @@ bak, değiştirme").
   **Durdur** bağlantıyı keser ve bütün süreli izinleri siler.
 - Süreli izin; kasa kilitlenince, host izinli listeden çıkınca, adresi değişince,
   özellik ya da uygulama kapanınca da biter.
+
+## Dosya aktarımı
+
+Araç, SFTP ile bu bilgisayardan sunucuya dosya gönderebilir ve sunucudan dosya
+alabilir. Onay penceresi iki tarafın tam yolunu gösterir; göndermede dosyanın
+boyutunu da yazar.
+
+![Dosya gönderme onayı](screenshots/yapay-zeka-dosya.png)
+
+- Her istek **tek dosyadır**, en çok 1 GB. Klasör için araç önce arşiv yapar
+  (`tar`), sonra arşivi aktarır. Hedef klasör var olmalıdır.
+- **Gönderirken:** sunucuda aynı adlı dosya varsa dokunulmaz. Araç değiştirmek
+  isterse bunu ayrıca belirtir ve pencerede "DEĞİŞTİRİLİR" yazar (süreli izin
+  varken pencere açılmaz). Yarıda kalan
+  aktarım eski dosyayı bozmaz. Değişen dosyanın izinleri korunur, ama sahibi
+  bağlandığın kullanıcı olur.
+- **Alırken:** bilgisayarındaki dosyanın üzerine yazılmaz, adı `.` ile başlayan
+  dosya ve klasörlere indirilmez. İnen dosyayı yalnızca sen okuyabilirsin ve
+  çalıştırılabilir değildir.
+- **Gönderilemeyen yerler:** `~/.ssh`, `~/.gnupg`, `~/.aws`, `~/.kube`, tarayıcı
+  profilleri, sshAlperen'in kendi dosyaları gibi anahtar ve parola tutan bilinen
+  yerler. Liste her gizli dosyayı bilemez (ör. projendeki `.env`); yolu oku.
+- Onay beklerken yerel dosya değişirse aktarım yapılmaz.
 
 ## Yasak komutlar
 
@@ -164,20 +193,23 @@ kapatılamaz; gerekirse komutu kendi terminalinde sen çalıştırırsın.
 - **Çıktı:** stdout ve stderr'in her birinden en çok 40 KiB gider; uzunsa ortası
   atlanır.
 - **Aynı anda** en çok 5 istek bekler ya da çalışır.
-- Dosya aktarımı (SFTP) ve açık sekmelerini okuma yoktur.
+- **Dosya:** her istekte tek dosya, en çok 1 GB; klasör aktarılmaz.
+- Açık sekmelerini okuma yoktur.
 - Süre dolunca ya da **Durdur** deyince bağlantı kesilir; sunucuda başlamış komut
   yine de sürebilir.
 
 ## Güvenlik ve gizlilik
 
 - **Araca giden:** izinli hostların adı ve adresi, onayladığın komutların çıktısı.
+  İndirdiği dosyayı da okuyabilir.
   Bunlar aracın sağlayıcısına da ulaşır; gizli veri basan komutları
   (`cat .env` gibi) onaylamadan önce düşün.
 - **Araca gitmeyen:** parolalar, anahtarlar, ana parola, izinli olmayan hostlar.
 - **Yanıltma:** sunucudaki bir dosya ya da günlük, aracı kandırmaya çalışan metin
   içerebilir. Beklemediğin bir komut görürsen reddet.
-- **Kayıt:** her istek, kararın ve sonucu **Oturum kayıtları**nda "Yapay zekâ
-  işlemleri" adıyla durur. Komut metni yazılır, çıktı yazılmaz. Kayıt
+- **Kayıt:** sana sorulan her istek, kararın ve sonucu (engellenen yasak
+  komutlar da) **Oturum kayıtları**nda "Yapay zekâ
+  işlemleri" adıyla durur. Komut metni ve dosya yolları yazılır; çıktı ve dosya içeriği yazılmaz. Kayıt
   yazılamazsa komut da çalışmaz.
 - İzinli host listesi bu bilgisayara özgüdür, eşitlenmez.
 
@@ -198,6 +230,9 @@ Ayrıntılı kararlar: [ADR 0029](adr/0029-yapay-zeka-erisimi.md),
 | "Çıkış kodu: 255" | ssh bağlanamadı. Aynı hostu uygulamada bir sekmede aç; parmak izi ya da parola sorusu varsa orada tamamla. |
 | `sudo` parola istiyor | Terminal olmadığı için girilemez; komutu kendin çalıştır. |
 | "Süre doldu" | Araçtan daha uzun süre (en çok 600 sn) ya da daha dar bir komut iste. |
+| "Sunucuda bu adla bir dosya var" | Değiştirilmesini istiyorsan araca "üzerine yaz" de; yeniden sorulur. |
+| "Bu yer anahtar ya da parola tutar" | Bilinçli engel. Gerekliyse SFTP sekmesinden sen gönder. |
+| Araç dosya gönderemediğini söylüyor | sshAlperen 0.3.22 ya da yenisi gerekir. Güncelledikten sonra aracı da yeniden başlat. |
 | "Bekleyen çok fazla istek var" | Açık onayları cevapla, sonra yinele. |
 
 Köprünün kendisini denemek için (yolu kendine göre değiştir):
@@ -206,7 +241,7 @@ Köprünün kendisini denemek için (yolu kendine göre değiştir):
 echo '{"jsonrpc":"2.0","id":1,"method":"tools/list"}' | ~/.local/bin/sshalperen mcp
 ```
 
-`host_listele` ve `komut_calistir` geçen bir satır görmelisin. Bu yalnızca
+`host_listele`, `komut_calistir`, `dosya_gonder` ve `dosya_al` geçen bir satır görmelisin. Bu yalnızca
 programı denetler; hiçbir sunucuya bağlanmaz.
 
 ## Kapatma ve kaldırma
@@ -227,3 +262,7 @@ programı denetler; hiçbir sunucuya bağlanmaz.
 |---|---|---|
 | `host_listele` | yok | Her satırda kimlik, ad, adres |
 | `komut_calistir` | `host` (kimlik), `komut` (en çok 8 KiB), `sure_sn` (1–600, varsayılan 60) | Çıkış kodu, stdout, stderr |
+| `dosya_gonder` | `host`, `yerel`, `uzak`, `uzerine_yaz` (varsayılan hayır) | Aktarılan bayt, yollar |
+| `dosya_al` | `host`, `uzak`, `yerel` | Aktarılan bayt, yollar |
+
+Dosya yolları tamdır: `/` ya da `~/` ile başlar, dosya adıyla biter.

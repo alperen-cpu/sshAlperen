@@ -51,6 +51,7 @@ erişim, kullanıcının config dosyaları.
 | Uzak sunucudan gelen kötü niyetli terminal kaçış dizileri | Terminal motoru VTE (GNOME Terminal ile aynı, sürekli bakımı yapılan kod) |
 | Tedarik zinciri | Sabitlenmiş `Cargo.lock`, `cargo-deny` (açıklar, lisanslar, yalnızca crates.io), `cargo-audit`; ikisi de `make check` içinde |
 | Yapay zekâ aracının (ya da onu yanıltan sunucu çıktısının) istenmeyen komut çalıştırması | Varsayılan kapalı; host ayrıca izinli olmalı, kasa açık olmalı, her komut pencerede onaylanır (ya da o hosta 15 dk). Görünmeyen/yön değiştiren karakterli komut reddedilir: onayda görülen, çalışandır. `rm -rf`, disk biçimleme gibi yasak komutlar onaya sunulmadan, süreli izinde de reddedilir (`domain::danger`; korkuluktur, sandbox değil). Şeritteki "Durdur" hepsini keser; karar ve sonuç kayda yazılır, yazılamazsa komut çalışmaz (ADR 0029) |
+| Yapay zekâ aracının dosya sızdırması ya da bilgisayara zararlı dosya koyması | Aktarım iki tam yolla onaylanır (ya da o hosta 15 dk); süreli izinde de anahtar/parola tutan bilinen yerler gönderilemez; indirme üzerine yazmaz, gizli adlara yazmaz, `0600`dır (`domain::ai_files`, ADR 0029 eki) |
 | Yapay zekâ köprüsünden parola/anahtar ya da host listesi sızması | Köprü yalnızca izinli hostların adını/adresini ve onaylanan komutun çıktısını alır; parola ve anahtar askpass yolundan yalnızca ssh'ye gider. Soket `0700` dizinde, bağlananın kullanıcı kimliği denetlenir, özellik kapalıyken yoktur (ADR 0029) |
 | Bellek güvenliği | Rust; çekirdek crate'lerde `#![forbid(unsafe_code)]` |
 
