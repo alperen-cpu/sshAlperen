@@ -139,7 +139,9 @@ fn tools() -> Value {
                 döner. Kullanıcı komutu uygulamada onaylayana kadar bekler. Her çağrı ayrı bir \
                 oturumdur (cd ve değişkenler sonrakine kalmaz). Terminal yoktur: parola soran \
                 sudo, vim, top gibi programlar çalışmaz. Çıktı uzunsa ortası atlanır; gereken \
-                kısmı süz. Kısa, tek amaçlı ve okunması kolay komutlar yaz.",
+                kısmı süz. Kısa, tek amaçlı ve okunması kolay komutlar yaz. Toplu silme (rm -r), \
+                disk biçimleme, kapatma, veritabanı silme ve ne çalıştıracağı görünmeyen \
+                komutlar (curl | sh) yasaktır.",
             "inputSchema": {
                 "type": "object",
                 "properties": {

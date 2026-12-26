@@ -106,10 +106,9 @@ mod tests {
     use super::*;
 
     fn block<T>(future: impl Future<Output = T>) -> T {
-        let _guard = crate::model::MAIN_CONTEXT_LOCK
-            .lock()
-            .unwrap_or_else(std::sync::PoisonError::into_inner);
-        glib::MainContext::default().block_on(future)
+        let ctx = glib::MainContext::new();
+        ctx.with_thread_default(|| ctx.block_on(future))
+            .expect("test bağlamı")
     }
 
     #[test]
@@ -132,7 +131,10 @@ mod tests {
         let cancel = gio::Cancellable::new();
         let stop = cancel.clone();
         let done = block(async {
-            glib::timeout_add_local_once(Duration::from_millis(300), move || stop.cancel());
+            glib::spawn_future_local(async move {
+                glib::timeout_future(Duration::from_millis(300)).await;
+                stop.cancel();
+            });
             run(&cmd, &[], 20, &cancel).await
         })
         .unwrap();

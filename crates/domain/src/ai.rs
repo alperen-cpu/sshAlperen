@@ -363,6 +363,8 @@ pub enum Decision {
     Rejected,
     Expired,
     Cancelled,
+    /// Yasak komut (`domain::danger`); kullanıcıya sorulmadı.
+    Forbidden,
 }
 
 impl Decision {
@@ -378,6 +380,7 @@ impl Decision {
             Decision::Rejected => "Reddedildi",
             Decision::Expired => "Cevaplanmadı, reddedildi",
             Decision::Cancelled => "İstek geri çekildi",
+            Decision::Forbidden => "Yasak komut, engellendi",
         }
     }
 }

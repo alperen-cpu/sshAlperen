@@ -126,6 +126,7 @@ iş "ileride" diye koda yarım bırakılmaz; buraya yazılır.
 - [x] Oturum kayıtları ekranı: kenar çubuğunda liste, panelde salt okunur görüntüleme, kayıtta bul, dosyayı aç, sil (ADR 0024 eki)
 - Yapay zekâ erişimi (ADR 0029: MCP köprüsü; varsayılan kapalı)
   - [x] İlk sürüm: `sshalperen mcp`, izinli host listesi, onay penceresinde komut (bir kez / 15 dk), "Durdur" şeridi, işlem kaydı
+  - [x] Yasak komutlar: toplu silme, disk bozma, kapatma, veritabanı silme onaya sunulmadan reddedilir
   - [ ] Açık sekmeyi paylaşma (salt okunur; komutu yalnızca önerir)
   - [ ] Dosya aktarımı (SFTP; onaylı)
 

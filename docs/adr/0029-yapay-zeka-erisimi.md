@@ -42,6 +42,17 @@ Onay penceresinde Enter hiçbir izin düğmesine bağlı değildir ve düğmeler
 pencere açıldıktan kısa süre sonra etkinleşir (yazarken/tıklarken yanlışlıkla
 onaylanmasın).
 
+**Yasak komutlar.** `domain::danger`; onaya sunulmadan, süreli izin varken de
+reddeder ve kayda "Yasak komut, engellendi" yazar: özyinelemeli `rm`, `find
+-delete`, `xargs rm`, sistem dizinini silme ya da izinlerini topluca
+değiştirme, disk/bölüm yazma ve biçimleme, kapatma/yeniden başlatma,
+veritabanı ve tablo silme, kapsayıcı birimi ve `kubectl delete`. `sudo`, `sh
+-c`, `$(…)`, `docker exec`, `ssh` içindekiler de görülür. Ne çalışacağı
+görünmüyorsa (`curl … | sh`, `$X`, `rm $X`) yine reddedilir. Ayarla
+kapatılamaz; kullanıcı böyle bir komutu kendi terminalinde çalıştırır.
+Bu bir korkuluktur, sandbox değil: betik dosyası ya da `python -c` ile
+aşılabilir. Asıl önlem onaydır; süreli izin verirken bu bilinmelidir.
+
 **Çalıştırma.** `SessionSpec::remote_command`: `ssh -T … -- host <komut>`;
 yönlendirmeler kapalı, stdin boş, yeni ana bağlantı açılmaz. Kimlik bilgileri
 ADR 0008/0011'deki gibi askpass köprüsünden gider. Yerelde kabuk yoktur;

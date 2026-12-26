@@ -129,12 +129,24 @@ impl Window {
     ) -> Result<Reply, String> {
         let service = self.ctx().ai.clone();
         let asked = self.ai_host(key)?;
-        let decision = self.decide_ai(&asked, command, cancel).await;
+        // Yasak komut onaya sunulmaz; süreli izin de geçirmez.
+        let forbidden = domain::danger::forbidden(command.as_str());
+        let decision = if forbidden.is_some() {
+            Decision::Forbidden
+        } else {
+            self.decide_ai(&asked, command, cancel).await
+        };
         let logged = service.log_decision(&asked.label, decision, command);
         self.home().logs_changed();
         if !decision.runs() {
             if let Err(e) = logged {
                 tracing::warn!("yapay zekâ işlem kaydı yazılamadı: {e}");
+            }
+            if let Some(reason) = forbidden {
+                return Err(format!(
+                    "Yasak komut ({reason}); çalışmadı ve kullanıcıya sorulmadı. Başka yolla \
+                     deneme. Gerekiyorsa kullanıcıya söyle, kendisi terminalde çalıştırsın."
+                ));
             }
             return Err(match decision {
                 Decision::Expired => "Kullanıcı süresinde cevaplamadı; komut çalışmadı.",

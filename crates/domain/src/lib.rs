@@ -13,6 +13,7 @@ pub mod ai;
 pub mod askpass;
 pub mod authorized_keys;
 pub mod browse;
+pub mod danger;
 pub mod forward;
 pub mod gdrive;
 pub mod host;

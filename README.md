@@ -240,6 +240,8 @@ kasadaki parola) kurulur; parola gibi sorular pencerede sorulur.
    ya da **15 dk izin ver**. "Durdur" çalışan komutu keser, izinleri siler.
 
 - Uygulama açık, kasa (varsa) kilitsiz olmalı.
+- `rm -rf`, disk biçimleme, sunucuyu kapatma ve veritabanı silme gibi komutlar
+  sana sorulmadan reddedilir. Bu bir korkuluktur; süreli izni yine dikkatli ver.
 - Komutların çıktısı araca, dolayısıyla onun sağlayıcısına gider.
 - İşlemler "Oturum kayıtları"nda "Yapay zekâ işlemleri" adıyla durur.
 
