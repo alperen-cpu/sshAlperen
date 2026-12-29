@@ -412,7 +412,7 @@ dependencies = [
 
 [[package]]
 name = "domain"
-version = "0.3.25"
+version = "0.3.26"
 dependencies = [
  "serde",
  "serde_json",
@@ -1576,7 +1576,7 @@ dependencies = [
 
 [[package]]
 name = "ssh-config"
-version = "0.3.25"
+version = "0.3.26"
 dependencies = [
  "domain",
  "glob",
@@ -1585,7 +1585,7 @@ dependencies = [
 
 [[package]]
 name = "sshalperen"
-version = "0.3.25"
+version = "0.3.26"
 dependencies = [
  "domain",
  "futures-channel",
@@ -1608,7 +1608,7 @@ dependencies = [
 
 [[package]]
 name = "store"
-version = "0.3.25"
+version = "0.3.26"
 dependencies = [
  "argon2",
  "chacha20poly1305",
