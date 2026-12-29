@@ -117,3 +117,29 @@ komut çalıştırılmaz. Komut çıktısı kayda girmez, yalnızca boyutu yazı
   olmazsa geri konur. Bedeli: dosyanın sahibi bağlanan kullanıcı olur.
 - Gönderilen bir betik sonra komutla çalıştırılabilir; yasak komut denetimi
   betiğin içini görmez. İki adım da ayrı onaydan geçer (süreli izin hariç).
+
+## Ek: root olarak çalıştırma
+
+Sunuculara root ile değil normal kullanıcıyla bağlanılıp `su` ile geçiliyor;
+terminalsiz oturumda parola sorusunu cevaplayan yoktu.
+
+- `komut_calistir`ın `root` seçeneği: uzak komut `env LC_ALL=C /bin/su - root -c
+  '…'` olur (`domain::ai_root`). Parola hostun **kasadaki parolasıdır** (kullanıcı
+  giriş ve root için aynısını kullanıyor); ayrı root parolası alanı yoktur.
+- Parola ssh'ye değil, şifreli bağlantının içinden `su`nun girdisine yazılır:
+  argv'ye, ortama, kayda ve araca giden çıktıya girmez. Yalnızca `su` sorunca ve
+  **bir kez** gönderilir; kullanıcı zaten root ise `su` sormaz, parola da gitmez.
+- Root kabuğu önce rastgele bir işaret yazar: işaretten önceki stderr `su`nundur
+  ve atılır, işaret gelmediyse komut çalışmamıştır. Komutun girdisi `/dev/null`dur.
+- Host başına ayrıca açılır (`root_hosts`, başta boş). Root izni ayrıdır, en çok 1
+  saattir; normal izin onu kapsamaz. Yanlış parolada izin silinir.
+- Yasak komutlar aynen geçerlidir.
+- Terminalsiz `su`: util-linux `su` parolayı girdiden okur (2.41 ile denendi).
+  Terminal şart koşan eski sürümlerde komut çalışmaz, neden araca bildirilir.
+
+Kalan riskler: SSH ve root parolası aynı olduğundan kasa ele geçerse ikisi de
+gider. Bağlanan kullanıcının kabuk başlangıç dosyasını (`~/.bashrc`)
+değiştirebilen biri `su`yu taklit edip parolayı alabilir; bu, elle `su` yazarken
+de böyledir. Normal izinli araç da o dosyayı değiştirebilir: root açık hostta
+süreli normal izin bu yüzden dikkatle verilmelidir. Daha dar yetki için sunucuda
+komuta özel `sudoers` kuralı önerilir.

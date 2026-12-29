@@ -244,6 +244,9 @@ kasadaki parola) kurulur; parola gibi sorular pencerede sorulur.
 - Dosya da gönderip alabilir (tek dosya, en çok 1 GB). Süreli
   izin komutları da dosyaları da kapsar. `~/.ssh` ve kasa gibi yerlerden dosya gönderilemez,
   bilgisayarındaki dosyanın üzerine yazılmaz.
+- Root'a `su` ile geçilen sunucularda, izinli hostun **Root** düğmesini açarsan
+  araç root olarak da çalışabilir: kasadaki parolayı uygulama verir, araç görmez.
+  Root ayrıca sorulur ([ayrıntı](docs/YAPAY-ZEKA.md#root-olarak-çalıştırma)).
 - `rm -rf`, disk biçimleme, sunucuyu kapatma ve veritabanı silme gibi komutlar
   sana sorulmadan reddedilir. Bu bir korkuluktur; süreli izni yine dikkatli ver.
 - Komutların çıktısı araca, dolayısıyla onun sağlayıcısına gider.

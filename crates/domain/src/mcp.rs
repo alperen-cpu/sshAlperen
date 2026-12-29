@@ -109,12 +109,18 @@ fn call(id: Value, params: &Value) -> Incoming {
                     None => return error(id, -32602, "sure_sn pozitif tamsayı olmalı"),
                 },
             };
+            let root = match args.get("root") {
+                None | Some(Value::Null) => false,
+                Some(Value::Bool(on)) => *on,
+                Some(_) => return error(id, -32602, "root true ya da false olmalı"),
+            };
             Incoming::Call {
                 id,
                 request: Request::Run {
                     host,
                     command,
                     timeout,
+                    root,
                 },
             }
         }
@@ -155,7 +161,7 @@ fn tools() -> Value {
             "name": "host_listele",
             "title": "İzinli hostlar",
             "description": "Kullanıcının yapay zekâ erişimine açtığı SSH hostlarını listeler. \
-                Her satır: kimlik, ad, adres (sekmeyle ayrılmış).",
+                Her satır: kimlik, ad, adres, root istenebilir mi (sekmeyle ayrılmış).",
             "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
             "annotations": { "readOnlyHint": true, "openWorldHint": false },
         },
@@ -183,6 +189,13 @@ fn tools() -> Value {
                         "maximum": MAX_TIMEOUT,
                         "default": DEFAULT_TIMEOUT,
                         "description": "En çok kaç saniye beklensin (onay süresi hariç)",
+                    },
+                    "root": {
+                        "type": "boolean",
+                        "default": false,
+                        "description": "Komut root olarak çalışsın (parolayı uygulama verir; \
+                            komuta su ya da sudo yazma). Yalnızca gerçekten gerekiyorsa iste; \
+                            kullanıcıya ayrıca sorulur",
                     },
                 },
                 "required": ["host", "komut"],
@@ -344,13 +357,22 @@ mod tests {
                     host: "s:1".into(),
                     command: "ls".into(),
                     timeout: MAX_TIMEOUT,
+                    root: false,
                 }
             }
         );
+        assert!(matches!(
+            call(r#"{"host":"s:1","komut":"id","root":true}"#),
+            Incoming::Call {
+                request: Request::Run { root: true, .. },
+                ..
+            }
+        ));
         for bad in [
             r#"{"host":"s:1"}"#,
             r#"{"host":1,"komut":"ls"}"#,
             r#"{"host":"s:1","komut":"ls","sure_sn":-1}"#,
+            r#"{"host":"s:1","komut":"ls","root":"evet"}"#,
             "null",
         ] {
             assert!(matches!(call(bad), Incoming::Reply(_)), "{bad}");

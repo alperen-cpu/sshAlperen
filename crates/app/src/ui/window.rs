@@ -465,6 +465,9 @@ impl Window {
                 if let Ok(id) = domain::vault::KeyId::new("0a01") {
                     data.set_credential(&HostKey::Saved(1), None, Some(id), None);
                 }
+                // Uçtan uca denemede root'a geçiş için; örnek hostlarda bu numara yok.
+                let password = domain::Secret::new("ornek parola'");
+                data.set_credential(&HostKey::Saved(9), Some(password), None, None);
             });
             if let Err(e) = result {
                 tracing::warn!("örnek anahtarlar eklenemedi: {e}");
@@ -696,7 +699,8 @@ impl Window {
             "unlock" => vault_ui::show_sample(self, &vault, false),
             "create" => vault_ui::show_sample(self, &vault, true),
             "change" => vault_ui::change_password(self, &vault, || {}),
-            "ai" => self.show_sample_ai_request(),
+            "ai" => self.show_sample_ai_request(false),
+            "ai-root" => self.show_sample_ai_request(true),
             "ai-file" => self.show_sample_ai_file(),
             "ai-prefs" => {
                 let ctx = self.ctx();

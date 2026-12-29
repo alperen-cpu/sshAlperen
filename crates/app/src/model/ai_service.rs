@@ -160,10 +160,9 @@ impl AiService {
         }
         let locked = self.vault_locked();
         let before = self.0.grants.borrow().clone();
-        self.0
-            .grants
-            .borrow_mut()
-            .retain(now(), |host| !locked && ai.enabled && ai.is_allowed(host));
+        self.0.grants.borrow_mut().retain(now(), |host, root| {
+            !locked && ai.enabled && ai.is_allowed(host) && (!root || ai.is_root_allowed(host))
+        });
         if before != *self.0.grants.borrow() {
             self.emit_changed();
         }
@@ -308,17 +307,26 @@ impl AiService {
 
     // --- Pencerenin kullandığı durum ---
 
-    pub fn has_grant(&self, host: &HostKey, target: &str) -> bool {
-        self.0.grants.borrow().is_allowed(host, target, now())
+    pub fn has_grant(&self, host: &HostKey, target: &str, root: bool) -> bool {
+        self.0.grants.borrow().is_allowed(host, target, root, now())
     }
 
-    pub fn grant(&self, host: HostKey, target: String, label: String, time: GrantTime) {
+    pub fn grant(&self, host: HostKey, target: String, label: String, root: bool, time: GrantTime) {
         self.0
             .grants
             .borrow_mut()
-            .allow(host, target, label, time, now());
+            .allow(host, target, label, root, time, now());
         self.emit_changed();
         self.start_ticking();
+    }
+
+    /// Root'a geçilemedi: aynı parola sorulmadan yeniden denenmesin.
+    pub fn revoke_root(&self, host: &HostKey) {
+        self.0
+            .grants
+            .borrow_mut()
+            .retain(now(), |h, root| !root || h != host);
+        self.emit_changed();
     }
 
     /// Kalan süre şeritte güncellensin, izin bitince şerit kapansın.
@@ -331,7 +339,7 @@ impl AiService {
             let Some(this) = Self::upgrade(&weak) else {
                 return glib::ControlFlow::Break;
             };
-            this.0.grants.borrow_mut().retain(now(), |_| true);
+            this.0.grants.borrow_mut().retain(now(), |_, _| true);
             this.emit_changed();
             if *this.0.grants.borrow() == Grants::default() {
                 this.0.ticking.set(false);

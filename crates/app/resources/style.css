@@ -914,6 +914,11 @@ button.pill.pill-small {
   font-weight: 400;
 }
 
+button.ai-root:checked {
+  background-color: var(--ls-banner-error-bg);
+  color: var(--ls-banner-error-fg);
+}
+
 .view-switch.time-switch > button {
   padding: 0 12px;
 }

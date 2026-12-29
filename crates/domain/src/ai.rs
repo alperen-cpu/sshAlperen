@@ -22,6 +22,8 @@ pub enum GrantTime {
 
 impl GrantTime {
     pub const ALL: [Self; 3] = [Self::Quarter, Self::Hour, Self::Day];
+    /// Root izni en çok 1 saattir.
+    pub const ROOT: [Self; 2] = [Self::Quarter, Self::Hour];
 
     pub fn secs(self) -> u64 {
         match self {
@@ -123,6 +125,9 @@ pub enum Request {
         host: String,
         command: String,
         timeout: u32,
+        /// `su` ile root olarak.
+        #[serde(default)]
+        root: bool,
     },
     /// Bu bilgisayardan sunucuya dosya.
     Send {
@@ -168,12 +173,13 @@ pub fn clamp_timeout(secs: u32) -> u32 {
 }
 
 /// Host listesinin araca giden bir satırı.
-pub fn host_line(key: &HostKey, label: &str, address: &str) -> String {
+pub fn host_line(key: &HostKey, label: &str, address: &str, root: bool) -> String {
     format!(
-        "{}\t{}\t{}",
+        "{}\t{}\t{}\t{}",
         one_line(&key.token()),
         one_line(label),
-        one_line(address)
+        one_line(address),
+        if root { "evet" } else { "hayır" }
     )
 }
 
@@ -207,7 +213,8 @@ impl Access {
 }
 
 /// Süreli izinler. Zaman, uygulamanın verdiği tekdüze saniyedir. İzin hosta
-/// ve o andaki hedefine bağlıdır: hostun adresi değişirse geçmez.
+/// ve o andaki hedefine bağlıdır: hostun adresi değişirse geçmez. Root izni
+/// ayrıdır: normal izin root'u kapsamaz, root izni ikisini de kapsar.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Grants(Vec<Grant>);
 
@@ -216,6 +223,7 @@ struct Grant {
     host: HostKey,
     target: String,
     label: String,
+    root: bool,
     until: u64,
 }
 
@@ -225,27 +233,29 @@ impl Grants {
         host: HostKey,
         target: String,
         label: String,
+        root: bool,
         time: GrantTime,
         now: u64,
     ) {
-        self.0.retain(|g| g.host != host);
+        self.0.retain(|g| g.host != host || g.root != root);
         self.0.push(Grant {
             host,
             target,
             label,
+            root,
             until: now.saturating_add(time.secs()),
         });
     }
 
-    pub fn is_allowed(&self, host: &HostKey, target: &str, now: u64) -> bool {
+    pub fn is_allowed(&self, host: &HostKey, target: &str, root: bool, now: u64) -> bool {
         self.0
             .iter()
-            .any(|g| g.host == *host && g.target == target && now < g.until)
+            .any(|g| g.host == *host && g.target == target && (g.root || !root) && now < g.until)
     }
 
-    /// Süresi dolanları ve `keep`in istemediklerini siler.
-    pub fn retain(&mut self, now: u64, keep: impl Fn(&HostKey) -> bool) {
-        self.0.retain(|g| now < g.until && keep(&g.host));
+    /// Süresi dolanları ve `keep`in (host, root izni mi) istemediklerini siler.
+    pub fn retain(&mut self, now: u64, keep: impl Fn(&HostKey, bool) -> bool) {
+        self.0.retain(|g| now < g.until && keep(&g.host, g.root));
     }
 
     pub fn clear(&mut self) {
@@ -257,7 +267,10 @@ impl Grants {
         self.0
             .iter()
             .filter(|g| now < g.until)
-            .map(|g| (g.label.clone(), (g.until - now).div_ceil(60)))
+            .map(|g| {
+                let root = if g.root { " ROOT" } else { "" };
+                (format!("{}{root}", g.label), (g.until - now).div_ceil(60))
+            })
             .collect()
     }
 }
@@ -309,7 +322,7 @@ impl Capture {
 
 /// Çıktıdan kaçış dizilerini, denetim ve görünmeyen karakterleri atar; satır
 /// sonu ve sekme kalır.
-fn clean(bytes: &[u8]) -> String {
+pub(crate) fn clean(bytes: &[u8]) -> String {
     let text = String::from_utf8_lossy(bytes);
     let mut out = String::with_capacity(text.len());
     let mut chars = text.chars().peekable();
@@ -530,10 +543,17 @@ mod tests {
     fn grants_expire_and_are_bound_to_host_and_target() {
         let mut g = Grants::default();
         for time in GrantTime::ALL {
-            g.allow(saved(1), "h:a@web:22|".into(), "web".into(), time, 100);
+            g.allow(
+                saved(1),
+                "h:a@web:22|".into(),
+                "web".into(),
+                false,
+                time,
+                100,
+            );
             let end = 100 + time.secs();
-            assert!(g.is_allowed(&saved(1), "h:a@web:22|", end - 1));
-            assert!(!g.is_allowed(&saved(1), "h:a@web:22|", end));
+            assert!(g.is_allowed(&saved(1), "h:a@web:22|", false, end - 1));
+            assert!(!g.is_allowed(&saved(1), "h:a@web:22|", false, end));
             assert!(Decision::Granted(time).text().starts_with(time.label()));
         }
         // Yeni izin eskisinin yerine geçer; kısası uzununu kısaltır.
@@ -541,13 +561,29 @@ mod tests {
             saved(1),
             "h:a@web:22|".into(),
             "web".into(),
+            false,
             GrantTime::Quarter,
             100,
         );
-        assert!(!g.is_allowed(&saved(1), "h:a@baska:22|", 101));
-        assert!(!g.is_allowed(&saved(2), "h:a@web:22|", 101));
+        assert!(!g.is_allowed(&saved(1), "h:a@baska:22|", false, 101));
+        assert!(!g.is_allowed(&saved(2), "h:a@web:22|", false, 101));
         assert_eq!(g.active(101), vec![("web".to_string(), 15)]);
-        g.retain(101, |h| *h != saved(1));
+        // Normal izin root'u kapsamaz; root izni ikisini de kapsar.
+        assert!(!g.is_allowed(&saved(1), "h:a@web:22|", true, 101));
+        g.allow(
+            saved(1),
+            "h:a@web:22|".into(),
+            "web".into(),
+            true,
+            GrantTime::Hour,
+            100,
+        );
+        assert!(g.is_allowed(&saved(1), "h:a@web:22|", true, 101));
+        assert!(g.is_allowed(&saved(1), "h:a@web:22|", false, 100 + 16 * 60));
+        assert_eq!(g.active(101).len(), 2);
+        g.retain(101, |_, root| !root);
+        assert!(!g.is_allowed(&saved(1), "h:a@web:22|", true, 101));
+        g.retain(101, |h, _| *h != saved(1));
         assert_eq!(g, Grants::default());
         assert_eq!(remaining(15), "15 dk");
         assert_eq!(remaining(60), "1 sa");
@@ -622,6 +658,7 @@ mod tests {
             host: "s:1".into(),
             command: "a\nb".into(),
             timeout: 5,
+            root: true,
         };
         let json = serde_json::to_string(&r).unwrap();
         assert!(!json.contains('\n'));

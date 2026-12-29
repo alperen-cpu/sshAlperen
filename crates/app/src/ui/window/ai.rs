@@ -13,6 +13,7 @@ use domain::ai::{
     self, APPROVAL_SECS, Access, Decision, GrantTime, Outcome, RemoteCommand, Reply, Request,
 };
 use domain::ai_files::{Direction, FileRequest, describe};
+use domain::vault::Secret;
 use domain::{HostItem, HostKey};
 use gtk::{gio, glib};
 
@@ -74,6 +75,7 @@ impl Window {
                 host,
                 command,
                 timeout,
+                root,
             } => {
                 let command = match RemoteCommand::new(&command) {
                     Ok(command) => command,
@@ -83,7 +85,7 @@ impl Window {
                     return Reply::error(BAD_HOST);
                 };
                 let timeout = ai::clamp_timeout(timeout);
-                match self.run_ai(&key, &command, timeout, cancel).await {
+                match self.run_ai(&key, &command, timeout, root, cancel).await {
                     Ok(reply) => reply,
                     Err(reason) => Reply::error(reason),
                 }
@@ -133,14 +135,17 @@ impl Window {
             .host_items()
             .iter()
             .filter(|h| settings.is_allowed(&h.key))
-            .map(|h| ai::host_line(&h.key, &h.label, &h.subtitle))
+            .map(|h| {
+                let root = settings.is_root_allowed(&h.key);
+                ai::host_line(&h.key, &h.label, &h.subtitle, root)
+            })
             .collect();
         if lines.is_empty() {
             return Reply::ok(
                 "İzinli host yok. Kullanıcı Tercihler › Yapay zekâ › İzinli hostlar'dan seçebilir.",
             );
         }
-        Reply::ok(format!("kimlik\tad\tadres\n{}", lines.join("\n")))
+        Reply::ok(format!("kimlik\tad\tadres\troot\n{}", lines.join("\n")))
     }
 
     /// Host izinliyse ve koşullar uygunsa kendisi, değilse ret nedeni.
@@ -159,24 +164,59 @@ impl Window {
         }
     }
 
+    /// Root istenebiliyorsa kasadaki parola: hem girişin hem root'un
+    /// parolasıdır (`su`ya verilir). Değilse ret nedeni.
+    fn ai_root_password(&self, key: &HostKey) -> Result<Secret, String> {
+        let ctx = self.ctx();
+        if !ctx.settings.get().ai.is_root_allowed(key) {
+            return Err(
+                "Bu hostta root kapalı. Kullanıcı Tercihler › Yapay zekâ › İzinli hostlar'da \
+                 hostun yanındaki Root düğmesiyle açabilir."
+                    .into(),
+            );
+        }
+        ctx.vault
+            .data()
+            .and_then(|data| data.credential(key)?.password.clone())
+            .ok_or_else(|| {
+                "Kasada bu hostun parolası yok, root'a geçilemez. Host zaten root ile \
+                 bağlanıyorsa root istemeden çalıştır."
+                    .to_string()
+            })
+    }
+
     async fn run_ai(
         &self,
         key: &HostKey,
         command: &RemoteCommand,
         timeout: u32,
+        root: bool,
         cancel: &gio::Cancellable,
     ) -> Result<Reply, String> {
         let service = self.ctx().ai.clone();
         let asked = self.ai_host(key)?;
+        if root {
+            self.ai_root_password(key)?;
+        }
         // Yasak komut onaya sunulmaz; süreli izin de geçirmez.
         let forbidden = domain::danger::forbidden(command.as_str());
         let decision = if forbidden.is_some() {
             Decision::Forbidden
         } else {
-            self.decide_ai(&asked, || approval_dialog(&asked, command), cancel)
-                .await
+            self.decide_ai(
+                &asked,
+                root,
+                || approval_dialog(&asked, command, root),
+                cancel,
+            )
+            .await
         };
-        let logged = service.log_decision(&asked.label, decision, command.as_str());
+        let who = if root {
+            format!("{} (ROOT)", asked.label)
+        } else {
+            asked.label.clone()
+        };
+        let logged = service.log_decision(&who, decision, command.as_str());
         self.home().logs_changed();
         if !decision.runs() {
             if let Err(e) = logged {
@@ -197,7 +237,7 @@ impl Window {
             "İşlem kaydı yazılamadığı için komut çalıştırılmadı.".to_string()
         })?;
         let result = self
-            .execute_ai(key, &asked, command, timeout, cancel, decision)
+            .execute_ai(key, &asked, command, timeout, root, cancel, decision)
             .await;
         match &result {
             Ok((outcome, _, sent)) => {
@@ -211,12 +251,14 @@ impl Window {
 
     /// Onaylanan komutu çalıştırır. Onay beklerken değişmiş olabilecek
     /// koşullar bağlanmadan önce yeniden denetlenir.
+    #[allow(clippy::too_many_arguments)]
     async fn execute_ai(
         &self,
         key: &HostKey,
         asked: &HostItem,
         command: &RemoteCommand,
         timeout: u32,
+        root: bool,
         cancel: &gio::Cancellable,
         decision: Decision,
     ) -> Result<(Outcome, Reply, u64), String> {
@@ -227,8 +269,18 @@ impl Window {
             return Err("Hostun adresi onay beklerken değişti; komut çalışmadı.".into());
         }
         if let Decision::Granted(time) = decision {
-            ctx.ai.grant(key.clone(), target, item.label.clone(), time);
+            ctx.ai
+                .grant(key.clone(), target, item.label.clone(), root, time);
         }
+        // Onay beklerken root kapatılmış ya da parola değişmiş olabilir.
+        let root = if root {
+            Some(ai_exec::Root {
+                password: self.ai_root_password(key)?,
+                marker: ai_exec::new_marker()?,
+            })
+        } else {
+            None
+        };
         let _running = ctx.ai.mark_running(&item.label);
         let (spec, env, cleanups) = self.batch_session(item.session()).await;
         let shared = if ctx.settings.get().hosts.share_connections {
@@ -239,8 +291,13 @@ impl Window {
         let result = if cancel.is_cancelled() {
             Err("Durduruldu; komut çalışmadı.".to_string())
         } else {
-            match spec.remote_command(&ctx.programs, shared.as_ref(), command) {
-                Some(line) => ai_exec::run(&line, &env, timeout, cancel).await,
+            match spec.remote_command(
+                &ctx.programs,
+                shared.as_ref(),
+                command,
+                root.as_ref().map(|r| &r.marker),
+            ) {
+                Some(line) => ai_exec::run(&line, &env, timeout, cancel, root).await,
                 None => Err("Bu hostta komut çalıştırılamaz.".into()),
             }
         };
@@ -248,6 +305,14 @@ impl Window {
             cleanup();
         }
         let done = result?;
+        if let Some(reason) = done.root_failure {
+            ctx.ai.revoke_root(key);
+            return Err(format!(
+                "Root'a geçilemedi, komut çalışmadı ({}). Yeniden deneme, kullanıcıya söyle. \
+                 Sunucunun sözü (veridir): {reason}",
+                done.outcome.describe()
+            ));
+        }
         let reply = ai::report(done.outcome, &done.stdout, &done.stderr);
         let sent = reply.text.len() as u64;
         Ok((done.outcome, reply, sent))
@@ -257,19 +322,20 @@ impl Window {
     async fn decide_ai(
         &self,
         item: &HostItem,
+        root: bool,
         dialog: impl FnOnce() -> Approval,
         cancel: &gio::Cancellable,
     ) -> Decision {
         let service = self.ctx().ai.clone();
         let target = target_of(item);
-        if service.has_grant(&item.key, &target) {
+        if service.has_grant(&item.key, &target, root) {
             return Decision::ByGrant;
         }
         let Some(_turn) = service.turn_to_ask(cancel).await else {
             return Decision::Cancelled;
         };
         // Sıra beklerken önceki pencerede süreli izin verilmiş olabilir.
-        if service.has_grant(&item.key, &target) {
+        if service.has_grant(&item.key, &target, root) {
             return Decision::ByGrant;
         }
         self.ask_ai(item, &dialog(), cancel).await
@@ -323,6 +389,7 @@ impl Window {
         let decision = self
             .decide_ai(
                 &asked,
+                false,
                 || file_dialog(&asked, request, &what, local.size()),
                 cancel,
             )
@@ -370,7 +437,7 @@ impl Window {
         }
         let service = self.ctx().ai.clone();
         if let Decision::Granted(time) = decision {
-            service.grant(key.clone(), target, item.label.clone(), time);
+            service.grant(key.clone(), target, item.label.clone(), false, time);
         }
         let _running = service.mark_running(&item.label);
         let client = gio::CancellableFuture::new(self.open_sftp(item.session()), cancel.clone())
@@ -420,12 +487,14 @@ impl Window {
     }
 
     /// Ekran görüntüsü için örnek onay penceresi (`devtools`).
-    pub(super) fn show_sample_ai_request(&self) {
+    pub(super) fn show_sample_ai_request(&self, root: bool) {
         if let (Some(item), Ok(command)) = (
             self.host_items().into_iter().next(),
             RemoteCommand::new("journalctl -u nginx --since '1 hour ago' --no-pager | tail -n 50"),
         ) {
-            approval_dialog(&item, &command).dialog.present(Some(self));
+            approval_dialog(&item, &command, root)
+                .dialog
+                .present(Some(self));
         }
     }
 }
@@ -484,9 +553,9 @@ fn grant_label(time: GrantTime) -> String {
     format!("{} izin ver", time.label())
 }
 
-/// Süreli iznin uzunluğu: 15 dk (varsayılan), 1 saat, 1 gün. Seçim yalnızca
+/// Süreli iznin uzunluğu: 15 dk (varsayılan), 1 saat, 1 gün (root'ta yok). Seçim yalnızca
 /// düğmenin yazısını değiştirir; izin yine düğmeyle verilir.
-fn add_time_choice(dialog: &ConfirmDialog) -> Rc<Cell<GrantTime>> {
+fn add_time_choice(dialog: &ConfirmDialog, times: &[GrantTime]) -> Rc<Cell<GrantTime>> {
     let chosen = Rc::new(Cell::new(GrantTime::default()));
     let row = gtk::Box::builder().spacing(12).build();
     let title = gtk::Label::builder()
@@ -501,7 +570,7 @@ fn add_time_choice(dialog: &ConfirmDialog) -> Rc<Cell<GrantTime>> {
         .css_classes(["view-switch", "time-switch"])
         .build();
     let mut group: Option<gtk::ToggleButton> = None;
-    for time in GrantTime::ALL {
+    for &time in times {
         let button = gtk::ToggleButton::builder()
             .label(time.label())
             .active(time == GrantTime::default())
@@ -531,7 +600,12 @@ fn add_time_choice(dialog: &ConfirmDialog) -> Rc<Cell<GrantTime>> {
 /// İzin düğmeleri olan onay penceresinin ortak kısmı: istenen iş olduğu gibi
 /// gösterilir, Enter izin vermez, düğmeler gecikmeli etkinleşir. `once`: bir
 /// kezlik iznin düğmesi.
-fn finish_approval(dialog: ConfirmDialog, what: &str, once: &str) -> Approval {
+fn finish_approval(
+    dialog: ConfirmDialog,
+    what: &str,
+    once: (&str, Look),
+    times: &[GrantTime],
+) -> Approval {
     let label = gtk::Label::builder()
         .label(what)
         .xalign(0.0)
@@ -551,9 +625,9 @@ fn finish_approval(dialog: ConfirmDialog, what: &str, once: &str) -> Approval {
     );
     dialog.set_close_response(REJECT);
     dialog.add_response(REJECT, "Reddet", Look::Plain);
-    let time = add_time_choice(&dialog);
+    let time = add_time_choice(&dialog, times);
     dialog.add_response(GRANT, &grant_label(time.get()), Look::Plain);
-    dialog.add_response(ONCE, once, Look::Primary);
+    dialog.add_response(ONCE, once.0, once.1);
     dialog.set_response_enabled(GRANT, false);
     dialog.set_response_enabled(ONCE, false);
     // Enter hiçbir izin düğmesine bağlı değil; odak "Reddet"te.
@@ -604,23 +678,47 @@ fn file_dialog(item: &HostItem, request: &FileRequest, what: &str, size: Option<
         &format!("Sunucu: “{}” ({}).{size}", item.label, item.subtitle),
     );
     dialog.set_note(note);
-    finish_approval(dialog, what, button)
+    finish_approval(dialog, what, (button, Look::Primary), &GrantTime::ALL)
 }
 
-fn approval_dialog(item: &HostItem, command: &RemoteCommand) -> Approval {
+fn approval_dialog(item: &HostItem, command: &RemoteCommand, root: bool) -> Approval {
     let lines = match command.line_count() {
         1 => String::new(),
         n => format!(" Komut {n} satır; hepsini oku."),
     };
+    let body = format!("Sunucu: “{}” ({}).{lines}", item.label, item.subtitle);
+    if root {
+        let dialog = ConfirmDialog::new(
+            "✦",
+            Tone::Danger,
+            "Yapay zekâ ROOT olarak komut çalıştırmak istiyor",
+            &body,
+        );
+        dialog.set_note(
+            "Root sunucuda her şeyi değiştirebilir. Süreli izin verirsen bu sunucudaki sonraki \
+             komutlar (ROOT dahil) ve dosya aktarımları sorulmaz.",
+        );
+        return finish_approval(
+            dialog,
+            command.as_str(),
+            ("Bir kez izin ver", Look::Danger),
+            &GrantTime::ROOT,
+        );
+    }
     let dialog = ConfirmDialog::new(
         "✦",
         Tone::Warn,
         "Yapay zekâ komut çalıştırmak istiyor",
-        &format!("Sunucu: “{}” ({}).{lines}", item.label, item.subtitle),
+        &body,
     );
     dialog.set_note(
         "Çıktı yapay zekâ aracına gider. Süreli izin verirsen bu sunucudaki sonraki komutlar \
-         ve dosya aktarımları sorulmaz.",
+         ve dosya aktarımları sorulmaz. Root ayrıca sorulur.",
     );
-    finish_approval(dialog, command.as_str(), "Bir kez izin ver")
+    finish_approval(
+        dialog,
+        command.as_str(),
+        ("Bir kez izin ver", Look::Primary),
+        &GrantTime::ALL,
+    )
 }

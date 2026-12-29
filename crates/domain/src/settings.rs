@@ -76,13 +76,31 @@ pub struct AiSettings {
     pub enabled: bool,
     /// İzinli hostlar (`HostKey::token`); sıralı ve tekrarsız.
     hosts: Vec<String>,
+    /// Root'a geçmenin istenebildiği hostlar; izinli değilse anlamsızdır.
+    root_hosts: Vec<String>,
+}
+
+fn tidy(tokens: &mut Vec<String>) {
+    tokens.retain(|t| HostKey::from_token(t).is_some());
+    tokens.sort();
+    tokens.dedup();
+}
+
+fn set_member(tokens: &mut Vec<String>, host: &HostKey, member: bool) {
+    let token = host.token();
+    match (tokens.binary_search(&token), member) {
+        (Err(i), true) => tokens.insert(i, token),
+        (Ok(i), false) => {
+            tokens.remove(i);
+        }
+        _ => {}
+    }
 }
 
 impl AiSettings {
     pub fn sanitized(mut self) -> Self {
-        self.hosts.retain(|t| HostKey::from_token(t).is_some());
-        self.hosts.sort();
-        self.hosts.dedup();
+        tidy(&mut self.hosts);
+        tidy(&mut self.root_hosts);
         self
     }
 
@@ -91,14 +109,19 @@ impl AiSettings {
     }
 
     pub fn set_allowed(&mut self, host: &HostKey, allowed: bool) {
-        let token = host.token();
-        match (self.hosts.binary_search(&token), allowed) {
-            (Err(i), true) => self.hosts.insert(i, token),
-            (Ok(i), false) => {
-                self.hosts.remove(i);
-            }
-            _ => {}
+        set_member(&mut self.hosts, host, allowed);
+        if !allowed {
+            set_member(&mut self.root_hosts, host, false);
         }
+    }
+
+    pub fn is_root_allowed(&self, host: &HostKey) -> bool {
+        self.is_allowed(host) && self.root_hosts.binary_search(&host.token()).is_ok()
+    }
+
+    pub fn set_root_allowed(&mut self, host: &HostKey, allowed: bool) {
+        let allowed = allowed && self.is_allowed(host);
+        set_member(&mut self.root_hosts, host, allowed);
     }
 }
 
@@ -447,10 +470,16 @@ mod tests {
         let mut ai = s.sanitized().ai;
         assert_eq!(ai.hosts, ["c:web", "s:2"]);
         assert!(ai.is_allowed(&web));
+        assert!(!ai.is_root_allowed(&web));
+        ai.set_root_allowed(&web, true);
+        assert!(ai.is_root_allowed(&web));
         ai.set_allowed(&web, false);
         ai.set_allowed(&web, false);
+        ai.set_root_allowed(&web, true);
+        assert!(!ai.is_root_allowed(&web));
         assert!(!ai.is_allowed(&web));
         ai.set_allowed(&web, true);
+        assert!(!ai.is_root_allowed(&web));
         assert_eq!(ai.hosts, ["c:web", "s:2"]);
     }
 }

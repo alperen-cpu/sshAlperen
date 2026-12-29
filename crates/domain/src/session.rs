@@ -6,6 +6,7 @@ use std::path::Path;
 use thiserror::Error;
 
 use crate::ai::RemoteCommand;
+use crate::ai_root::{Marker, su_command};
 use crate::forward::PortForward;
 use crate::library::HostKey;
 use crate::os::OS_PROBE;
@@ -395,12 +396,14 @@ impl SessionSpec {
     /// terminalsiz, yönlendirmesiz. Paylaşım soketi verilirse yalnızca açık
     /// ana bağlantı kullanılır, yenisi kurulmaz (arka plana geçen ana
     /// bağlantı çıktı borusunu açık tutardı). Komut `--` ve hosttan sonra tek
-    /// argümandır; yerelde kabuktan geçmez. Yerel kabukta `None`.
+    /// argümandır; yerelde kabuktan geçmez. `root` verilirse komut `su` ile
+    /// root'ta çalışır (`domain::ai_root`). Yerel kabukta `None`.
     pub fn remote_command(
         &self,
         programs: &Programs,
         shared: Option<&RuntimePath>,
         command: &RemoteCommand,
+        root: Option<&Marker>,
     ) -> Option<CommandLine> {
         match self {
             SessionSpec::Ssh { .. } => {
@@ -420,7 +423,9 @@ impl SessionSpec {
                 ] {
                     extra.extend(["-o".to_string(), opt.to_string()]);
                 }
-                Some(self.ssh_argv(programs, &extra, Some(command.as_str())))
+                let text = root.map(|marker| su_command(command, marker));
+                let text = text.as_deref().unwrap_or(command.as_str());
+                Some(self.ssh_argv(programs, &extra, Some(text)))
             }
             SessionSpec::LocalShell => None,
         }
@@ -1065,7 +1070,9 @@ Host key verification failed.\n";
         };
         let spec = SessionSpec::ssh(Destination::parse_address("root@web:2222").unwrap());
         let command = RemoteCommand::new("df -h; echo $HOME `id`").unwrap();
-        let line = spec.remote_command(&programs, None, &command).unwrap();
+        let line = spec
+            .remote_command(&programs, None, &command, None)
+            .unwrap();
         let argv = line.argv();
         assert_eq!(
             argv[argv.len() - 3..],
@@ -1083,8 +1090,15 @@ Host key verification failed.\n";
         assert!(!argv.iter().any(|a| a.contains("StrictHostKeyChecking")));
         assert!(
             SessionSpec::LocalShell
-                .remote_command(&programs, None, &command)
+                .remote_command(&programs, None, &command, None)
                 .is_none()
         );
+        let marker = Marker::new([0; 16]);
+        let line = spec
+            .remote_command(&programs, None, &command, Some(&marker))
+            .unwrap();
+        let argv = line.argv();
+        assert_eq!(argv[argv.len() - 3..argv.len() - 1], ["--", "web"]);
+        assert_eq!(argv[argv.len() - 1], su_command(&command, &marker));
     }
 }

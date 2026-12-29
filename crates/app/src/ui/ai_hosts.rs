@@ -192,12 +192,35 @@ impl AiHosts {
                     .child(&label)
                     .margin_top(6)
                     .margin_bottom(6)
+                    .hexpand(true)
                     .build();
+                let root = gtk::ToggleButton::builder()
+                    .label("Root")
+                    .valign(gtk::Align::Center)
+                    .tooltip_text("Kasadaki parolayla root'a geçmeyi isteyebilsin")
+                    .css_classes(["ai-root"])
+                    .build();
+                root.connect_toggled(glib::clone!(
+                    #[weak]
+                    dialog,
+                    #[weak]
+                    row,
+                    move |root| {
+                        if let Some(host) = host_of(&row) {
+                            let on = root.is_active();
+                            dialog
+                                .settings()
+                                .update(|s| s.ai.set_root_allowed(&host.key, on));
+                        }
+                    }
+                ));
                 check.connect_toggled(glib::clone!(
                     #[weak]
                     dialog,
                     #[weak]
                     row,
+                    #[weak]
+                    root,
                     move |check| {
                         let Some(host) = host_of(&row) else {
                             return;
@@ -208,11 +231,17 @@ impl AiHosts {
                         dialog
                             .settings()
                             .update(|s| s.ai.set_allowed(&host.key, on));
+                        // İzin kalkınca root da kalkar.
+                        root.set_sensitive(on);
+                        root.set_active(dialog.settings().get().ai.is_root_allowed(&host.key));
                         dialog.refresh();
                     }
                 ));
+                let line = gtk::Box::builder().spacing(8).margin_end(8).build();
+                line.append(&check);
+                line.append(&root);
                 row.set_activatable(false);
-                row.set_child(Some(&check));
+                row.set_child(Some(&line));
             }
         ));
         factory.connect_bind(glib::clone!(
@@ -222,15 +251,23 @@ impl AiHosts {
                 let Some(row) = row.downcast_ref::<gtk::ListItem>() else {
                     return;
                 };
-                let (Some(host), Some(check)) =
-                    (host_of(row), row.child().and_downcast::<gtk::CheckButton>())
-                else {
+                let line = row.child();
+                let check = line.as_ref().and_then(gtk::Widget::first_child);
+                let root = line.as_ref().and_then(gtk::Widget::last_child);
+                let (Some(host), Some(check), Some(root)) = (
+                    host_of(row),
+                    check.and_downcast::<gtk::CheckButton>(),
+                    root.and_downcast::<gtk::ToggleButton>(),
+                ) else {
                     return;
                 };
                 if let Some(label) = check.child().and_downcast::<gtk::Label>() {
                     label.set_label(&format!("{}  ·  {}", host.label, host.subtitle));
                 }
-                check.set_active(dialog.settings().get().ai.is_allowed(&host.key));
+                let ai = dialog.settings().get().ai;
+                check.set_active(ai.is_allowed(&host.key));
+                root.set_sensitive(ai.is_allowed(&host.key));
+                root.set_active(ai.is_root_allowed(&host.key));
             }
         ));
         factory

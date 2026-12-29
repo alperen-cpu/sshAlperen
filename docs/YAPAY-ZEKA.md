@@ -12,6 +12,7 @@ Protocol) ile bağlanır. Özellik varsayılan olarak kapalıdır.
 - [Örnek istekler](#örnek-istekler)
 - [Onay ve izinler](#onay-ve-izinler)
 - [Dosya aktarımı](#dosya-aktarımı)
+- [Root olarak çalıştırma](#root-olarak-çalıştırma)
 - [Yasak komutlar](#yasak-komutlar)
 - [Sınırlar](#sınırlar)
 - [Güvenlik ve gizlilik](#güvenlik-ve-gizlilik)
@@ -168,6 +169,29 @@ boyutunu da yazar.
   yerler. Liste her gizli dosyayı bilemez (ör. projendeki `.env`); yolu oku.
 - Onay beklerken yerel dosya değişirse aktarım yapılmaz.
 
+## Root olarak çalıştırma
+
+Sunucuya normal kullanıcıyla bağlanıp `su` ile root'a geçiyorsan araç da öyle
+yapabilir. Parolayı sshAlperen verir; araç görmez.
+
+1. Hostun parolası kasada kayıtlı olsun. Root'a geçerken **aynı parola**
+   kullanılır; root parolası farklıysa bu özellik çalışmaz.
+2. **Tercihler › Yapay zekâ › İzinli hostlar**'da hostun yanındaki **Root**
+   düğmesini aç (başta kapalıdır).
+3. Araca root gerektiğini söyle: "nginx ayarını root olarak dene".
+
+![Root onayı](screenshots/yapay-zeka-root.png)
+
+- Root **ayrıca** sorulur; normal izin root'u kapsamaz. Root izni en çok 1
+  saattir ve o sürede normal komutlarla dosya aktarımlarını da kapsar.
+- Yasak komutlar root'ta da yasaktır. İşlem kaydında hostun yanında `(ROOT)` yazar.
+- Parola yanlışsa komut çalışmaz, yeniden denenmez ve root izni silinir.
+- Dosya aktarımı root ile yapılmaz: araç dosyayı `/tmp`ye gönderip root
+  komutuyla yerine koyabilir.
+
+> [!WARNING]
+> Root'ta hatanın bedeli büyüktür. Canlı sunucularda "Bir kez izin ver"i kullan.
+
 ## Yasak komutlar
 
 Şunlar sana sorulmadan, süreli izin varken de reddedilir:
@@ -237,7 +261,8 @@ Ayrıntılı kararlar: [ADR 0029](adr/0029-yapay-zeka-erisimi.md),
 | "Yasak komut (…)" | Bilinçli engel. Gerekliyse kendi terminalinde çalıştır. |
 | "Kullanıcı süresinde cevaplamadı" | Onay penceresi 5 dakika bekler; yeniden iste. |
 | "Çıkış kodu: 255" | ssh bağlanamadı. Aynı hostu uygulamada bir sekmede aç; parmak izi ya da parola sorusu varsa orada tamamla. |
-| `sudo` parola istiyor | Terminal olmadığı için girilemez; komutu kendin çalıştır. |
+| `sudo` parola istiyor | Terminal olmadığı için girilemez. Hostta [Root](#root-olarak-çalıştırma)'u aç ya da komutu kendin çalıştır. |
+| "Root'a geçilemedi" | Kasadaki parola root'unkiyle aynı değil ya da kullanıcının `su` yetkisi yok. Terminalde `su - root` ile dene. |
 | "Süre doldu" | Araçtan daha uzun süre (en çok 600 sn) ya da daha dar bir komut iste. |
 | "Sunucuda bu adla bir dosya var" | Değiştirilmesini istiyorsan araca "üzerine yaz" de; yeniden sorulur. |
 | "Bu yer anahtar ya da parola tutar" | Bilinçli engel. Gerekliyse SFTP sekmesinden sen gönder. |

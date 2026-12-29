@@ -131,6 +131,9 @@ iş "ileride" diye koda yarım bırakılmaz; buraya yazılır.
   - [ ] Açık sekmeyi paylaşma (salt okunur; komutu yalnızca önerir)
   - [x] Dosya aktarımı: `dosya_gonder`, `dosya_al` (SFTP; tek dosya, onaylı ya da 15 dk izinli)
   - [x] İzin süresi seçimi (15 dk, 1 saat, 1 gün); onay bildirimi cevap verilene kadar ekranda kalır
+  - [x] Root olarak komut: kasadaki parolayla `su`, host başına açılır, ayrı ve en çok 1 saatlik izin
+  - [ ] Root'un parolası girişten farklıysa kasada ayrı alan
+  - [ ] Root ile dosya aktarımı
   - [ ] Klasör aktarımı
 
 ## Görsel kimlik (Faz 3 sonrası)
